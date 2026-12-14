@@ -287,6 +287,8 @@ python3 tools/generate_image_references.py \
   --recipe images/recipes/encodings-current.json --resume
 python3 tools/verify_image_references.py \
   --recipe images/recipes/encodings-current.json --require-files
+node tools/validate_image_references_wasm.js docs/decoder.wasm \
+  current-prepared-8bit images/recipes/encodings-current.json
 ```
 
 The media are ignored by Git and written under

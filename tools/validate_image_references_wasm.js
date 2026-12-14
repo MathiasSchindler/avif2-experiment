@@ -7,7 +7,7 @@ const path = require("node:path");
 
 const root = path.resolve(__dirname, "..");
 const imagesRoot = path.join(root, "images");
-const encodingsPath = path.join(imagesRoot, "recipes", "encodings.json");
+const defaultRecipe = path.join(imagesRoot, "recipes", "encodings.json");
 const formatContract = {
     i400: { channelCount: 1, chromaFormatIdc: 1 },
     i420: { channelCount: 3, chromaFormatIdc: 0 },
@@ -22,8 +22,8 @@ function sha256(bytes) {
     return crypto.createHash("sha256").update(bytes).digest("hex");
 }
 
-function loadSuites(selectedSuite) {
-    const encodings = JSON.parse(fs.readFileSync(encodingsPath, "utf8"));
+function loadSuites(selectedSuite, recipe) {
+    const encodings = JSON.parse(fs.readFileSync(recipe, "utf8"));
     const suites = selectedSuite === undefined
         ? encodings.suites
         : encodings.suites.filter((suite) => suite.id === selectedSuite);
@@ -131,11 +131,11 @@ function decodeRecord(exports, record) {
 }
 
 async function main() {
-    if (process.argv.length > 4) {
-        fail("usage: validate_image_references_wasm.js [WASM] [SUITE]");
+    if (process.argv.length > 5) {
+        fail("usage: validate_image_references_wasm.js [WASM] [SUITE] [RECIPE]");
     }
     const wasmPath = path.resolve(process.argv[2] || path.join(root, "docs", "decoder.wasm"));
-    const suites = loadSuites(process.argv[3]);
+    const suites = loadSuites(process.argv[3], process.argv[4] || defaultRecipe);
     const { instance } = await WebAssembly.instantiate(
         fs.readFileSync(wasmPath),
         {}
