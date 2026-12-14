@@ -1080,6 +1080,11 @@ test-decoder-evidence:
 	$(PYTHON) tools/generate_gdf_tables.py \
 		--output build/decoder-evidence/evidence/gdf_data.inc
 	@cmp src/decoder/gdf_data.inc build/decoder-evidence/evidence/gdf_data.inc
+	$(PYTHON) tools/generate_ist_tables.py \
+		--output build/decoder-evidence/evidence/ist_data.inc \
+		--reached-output build/decoder-evidence/evidence/ist_reached_gaps_data.inc
+	@cmp src/decoder/ist_data.inc build/decoder-evidence/evidence/ist_data.inc
+	@cmp src/decoder/ist_reached_gaps_data.inc build/decoder-evidence/evidence/ist_reached_gaps_data.inc
 	$(PYTHON) tools/generate_normative_prediction_tables.py \
 		--output-directory build/decoder-evidence/evidence
 	@cmp src/decoder/intra_dip_data.inc \

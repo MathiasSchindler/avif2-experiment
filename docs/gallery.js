@@ -297,7 +297,7 @@ async function initialize() {
   try {
     const [manifestResponse, wasmResponse] = await Promise.all([
       fetch("reference/manifest.json", { cache: "no-cache" }),
-      fetch("decoder.wasm?v=20261214-gdf", { cache: "no-cache" }),
+      fetch("decoder.wasm?v=20261214-compact", { cache: "no-cache" }),
     ]);
     if (!manifestResponse.ok || !wasmResponse.ok) throw new Error("Gallery assets are unavailable.");
     manifest = await manifestResponse.json();

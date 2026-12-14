@@ -22,6 +22,10 @@ def parse_args() -> argparse.Namespace:
         help="Clang executable or path (default: clang from PATH).",
     )
     parser.add_argument(
+        "--wasm-ld",
+        help="WebAssembly linker executable or path (default: Clang's linker).",
+    )
+    parser.add_argument(
         "--output-directory",
         type=Path,
         default=DEFAULT_OUTPUT,
@@ -33,11 +37,12 @@ def parse_args() -> argparse.Namespace:
 def require_tool(value: str) -> str:
     candidate = Path(value).expanduser()
     if candidate.is_file():
-        return str(candidate.resolve())
+        # Keep the wasm-ld symlink name: lld selects its driver from argv[0].
+        return str(candidate.absolute())
     resolved = shutil.which(value)
     if resolved is None:
         raise RuntimeError(f"missing required tool: {value}")
-    return resolved
+    return str(Path(resolved).absolute())
 
 
 def core_sources() -> list[Path]:
@@ -105,6 +110,8 @@ def main() -> None:
         str(output),
         *(str(source) for source in sources),
     ]
+    if args.wasm_ld is not None:
+        command.insert(1, f"-fuse-ld={require_tool(args.wasm_ld)}")
     subprocess.run(command, cwd=ROOT, check=True)
     print(f"Built {output} ({output.stat().st_size} bytes)")
 

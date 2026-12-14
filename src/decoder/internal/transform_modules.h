@@ -5,6 +5,13 @@
 #include "decoder/transform_type.h"
 #include "decoder/tx_geometry.h"
 
+/* Byte-wide 4x4 kernels regressed native decode time with x86-64 Clang. */
+#if defined(__clang__) && defined(__x86_64__)
+typedef int16_t Av2hSmallIstWeight;
+#else
+typedef int8_t Av2hSmallIstWeight;
+#endif
+
 Av2hIntraMode av2h_transform_mode(Av2hIntraMode mode, int8_t angle_delta, uint8_t mrl_index,
                                   const Av2hTxDescriptor *descriptor);
 Av2hStatus av2h_chroma_primary_type_map(const Av2hChromaLeafMode *mode,

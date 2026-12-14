@@ -15,16 +15,21 @@ From the repository root:
 make wasm
 ```
 
-The build requires Python and an LLVM installation containing the WebAssembly
-backend and `wasm-ld`. It rebuilds the quality viewer around the existing OBU
-assets, validates the result, then copies the shared module to
-`docs/decoder.wasm` for GitHub Pages. The C wrapper and portable Python build
-script remain in this directory. To build only the module or select a different
-compiler or output directory, invoke the script directly:
+The build requires Python, Clang with the WebAssembly backend and `wasm-ld`.
+It writes `docs/decoder.wasm` and validates the viewer against the existing
+assets. By default `clang` selects its own linker. To reproduce the compact
+build with Ubuntu Clang 22.1.2, LLD 21.1.8 and Binaryen 120 (`wasm-opt` on
+`PATH`, invoked by Clang), run:
+
+```sh
+make wasm VIEWER_BUILD_ARGS="--skip-assets --clang clang-22 --wasm-ld wasm-ld-21"
+```
+
+To build only the module in a separate directory:
 
 ```sh
 python3 experimental/wasm/build.py \
-	--clang /path/to/clang \
+	--clang clang-22 --wasm-ld wasm-ld-21 \
 	--output-directory build/wasm-validation
 ```
 

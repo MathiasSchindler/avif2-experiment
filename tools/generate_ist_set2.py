@@ -43,15 +43,10 @@ def parse_initializer(source: str, declaration: str) -> list:
 
 
 def format_array(name: str, rows: list[list[int]]) -> str:
-    lines = [f"static const int16_t {name}[32U][48U] = {{"]
-    for row in rows:
-        lines.append("    { " + ", ".join(map(str, row)) + " },")
-    lines.append("};")
-    return "\n".join(lines)
-
-
-def format_4x4_array(name: str, rows: list[list[int]]) -> str:
-    lines = [f"static const int16_t {name}[8U][16U] = {{"]
+    if any(not -128 <= value <= 127 for row in rows for value in row):
+        raise ValueError(f"{name} does not fit int8_t")
+    c_type = "Av2hSmallIstWeight" if len(rows) == 8 else "int8_t"
+    lines = [f"static const {c_type} {name}[{len(rows)}U][{len(rows[0])}U] = {{"]
     for row in rows:
         lines.append("    { " + ", ".join(map(str, row)) + " },")
     lines.append("};")
@@ -108,14 +103,14 @@ def main() -> None:
     if (len(set10_type1_kernel) != 8 or
             any(len(row) != 16 for row in set10_type1_kernel)):
         raise ValueError("unexpected 4x4 set-10/type-1 kernel dimensions")
-    set9_type1_content += format_4x4_array(
+    set9_type1_content += format_array(
         "av2h_ist_4x4_set10_type1_kernel", set10_type1_kernel
     ) + "\n\n"
     set12_type3_kernel = kernels_4x4[12][2]
     if (len(set12_type3_kernel) != 8 or
             any(len(row) != 16 for row in set12_type3_kernel)):
         raise ValueError("unexpected 4x4 set-12/type-3 kernel dimensions")
-    set9_type1_content += format_4x4_array(
+    set9_type1_content += format_array(
         "av2h_ist_4x4_set12_type3_kernel", set12_type3_kernel
     ) + "\n"
     SET9_TYPE1_OUTPUT.write_text(
@@ -128,7 +123,7 @@ def main() -> None:
         raise ValueError("unexpected 4x4 set-5/type-1 kernel dimensions")
     SET5_TYPE1_OUTPUT.write_text(
         "/* Generated from pinned AVM v1.0.0 normative tables. */\n"
-        + format_4x4_array(
+        + format_array(
             "av2h_ist_4x4_set5_type1_kernel", set5_type1_kernel
         )
         + "\n",
@@ -142,7 +137,7 @@ def main() -> None:
         raise ValueError("unexpected 4x4 set-4/type-3 kernel dimensions")
     SET4_TYPE3_OUTPUT.write_text(
         "/* Generated from pinned AVM v1.0.0 normative tables. */\n"
-        + format_4x4_array(
+        + format_array(
             "av2h_ist_4x4_set4_type3_kernel", set4_type3_kernel
         )
         + "\n",

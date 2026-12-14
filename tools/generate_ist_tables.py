@@ -20,8 +20,10 @@ TX4_OUTPUT_SCAN = (0, 1, 4, 8, 5, 2, 3, 6, 9, 12, 13, 10, 7, 11, 14, 15)
 TX8_INPUT_SCAN = (0, 8, 1, 16, 9, 2, 24, 17)
 TX8_OUTPUT_SCAN = (0, 1, 8, 16, 9, 2, 3, 10, 17, 24, 25, 18, 11, 19, 26, 27)
 REACHED_4X4_KERNELS = (
-    (0, 2), (1, 1), (2, 2), (6, 2), (7, 2), (7, 3), (13, 2),
-    (13, 3), (9, 2), (10, 2), (11, 1), (11, 2)
+    (0, 1), (0, 2), (0, 3), (1, 1), (1, 2), (1, 3), (3, 2), (3, 3),
+    (6, 3), (2, 1), (2, 2), (2, 3), (4, 1), (4, 2), (6, 2), (7, 1),
+    (7, 2), (7, 3), (8, 2), (12, 1), (13, 2), (13, 3), (9, 2), (10, 2),
+    (11, 1), (11, 2), (11, 3)
 )
 REACHED_8X8_KERNELS = (
     (2, 2), (7, 1), (7, 2), (7, 3), (8, 1), (8, 2), (8, 3), (9, 2), (9, 3),
@@ -75,6 +77,9 @@ def main() -> int:
         args.spec_dir / "ist_4x4_kernel.h", KERNEL_4X4_HASH,
         IST_4X4_SET_COUNT * IST_TYPE_COUNT *
         IST_4X4_HEIGHT * IST_4X4_WIDTH)
+    for size, coefficients in (("4x4", kernel_4x4), ("8x8", kernel)):
+        if min(coefficients) < -128 or max(coefficients) > 127:
+            raise ValueError(f"{size} IST kernel does not fit int8_t")
     kernels = {
         (selected_set, selected_type): selected_slice(
             kernel, selected_set, selected_type, IST_HEIGHT * IST_WIDTH)
@@ -85,9 +90,6 @@ def main() -> int:
             scan_map, selected_set, selected_type, IST_WIDTH)
         for selected_set, selected_type in SELECTED_SCAN_MAPS
     }
-    if any(min(values) < -32768 or max(values) > 32767
-           for values in kernels.values()):
-        raise ValueError("selected IST kernel does not fit int16_t")
     if any(min(values) < 0 or max(values) >= 64 or
            len(set(values)) != IST_WIDTH for values in scan_maps.values()):
         raise ValueError("selected IST scan map is invalid")
@@ -100,7 +102,7 @@ def main() -> int:
             kernel_4x4, selected_set, selected_type,
             IST_4X4_HEIGHT * IST_4X4_WIDTH)
         lines.append(
-            f"static const int16_t av2h_ist_4x4_set{selected_set}_type{selected_type}_kernel[8U][16U] = {{")
+            f"static const Av2hSmallIstWeight av2h_ist_4x4_set{selected_set}_type{selected_type}_kernel[8U][16U] = {{")
         for row in range(IST_4X4_HEIGHT):
             start = row * IST_4X4_WIDTH
             row_values = ", ".join(
@@ -121,7 +123,7 @@ def main() -> int:
         lines.extend(("};", ""))
     for (selected_set, selected_type), kernel_values in kernels.items():
         lines.append(
-            f"static const int16_t av2h_ist_8x8_set{selected_set}_type{selected_type}_kernel[32U][48U] = {{")
+            f"static const int8_t av2h_ist_8x8_set{selected_set}_type{selected_type}_kernel[32U][48U] = {{")
         for row in range(IST_HEIGHT):
             start = row * IST_WIDTH
             values = ", ".join(
@@ -147,7 +149,7 @@ def main() -> int:
                 kernel_4x4, selected_set, selected_type,
                 IST_4X4_HEIGHT * IST_4X4_WIDTH)
             reached_lines.append(
-                f"static const int16_t av2h_ist_4x4_set{selected_set}_type{selected_type}_kernel[8U][16U] = {{")
+                f"static const Av2hSmallIstWeight av2h_ist_4x4_set{selected_set}_type{selected_type}_kernel[8U][16U] = {{")
             for row in range(IST_4X4_HEIGHT):
                 start = row * IST_4X4_WIDTH
                 row_values = ", ".join(
@@ -160,7 +162,7 @@ def main() -> int:
                 kernel, selected_set, selected_type,
                 IST_HEIGHT * IST_WIDTH)
             reached_lines.append(
-                f"static const int16_t av2h_ist_8x8_set{selected_set}_type{selected_type}_kernel[32U][48U] = {{")
+                f"static const int8_t av2h_ist_8x8_set{selected_set}_type{selected_type}_kernel[32U][48U] = {{")
             for row in range(IST_HEIGHT):
                 start = row * IST_WIDTH
                 row_values = ", ".join(

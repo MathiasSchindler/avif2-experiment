@@ -1,5 +1,5 @@
 /* Generated from pinned AVM v1.0.0 normative tables. */
-static const int16_t av2h_ist_4x4_set4_type3_kernel[8U][16U] = {
+static const Av2hSmallIstWeight av2h_ist_4x4_set4_type3_kernel[8U][16U] = {
     { 104, -59, 35, -4, 11, -7, 1, -22, 14, 1, 1, 3, -1, -5, 3, 1 },
     { 33, 48, -45, -10, 80, -44, 2, 11, -14, -1, -6, 39, -23, 2, -3, 9 },
     { 45, 30, 11, 12, -37, 11, -15, 86, -38, -3, 3, -11, 0, 45, -21, -4 },

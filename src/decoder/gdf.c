@@ -24,11 +24,11 @@ typedef struct {
     int bottom;
 } GdfTileBounds;
 
-_Static_assert(sizeof(gdf_alpha) / sizeof(gdf_alpha[0]) >= 6U * 22U * 4U,
+_Static_assert(sizeof(gdf_alpha) / sizeof(gdf_alpha[0]) == 6U * 22U * 4U,
                "gdf_alpha must cover 6 QP buckets * 22 kernels * 4 classes");
-_Static_assert(sizeof(gdf_weight) / sizeof(gdf_weight[0]) >= 6U * 3U * 22U * 4U,
+_Static_assert(sizeof(gdf_weight) / sizeof(gdf_weight[0]) == 6U * 3U * 22U * 4U,
                "gdf_weight must cover 6 QP buckets * 3 outputs * 22 kernels * 4 classes");
-_Static_assert(sizeof(gdf_bias) / sizeof(gdf_bias[0]) >= 6U * 3U,
+_Static_assert(sizeof(gdf_bias) / sizeof(gdf_bias[0]) == 6U * 3U,
                "gdf_bias must cover 6 QP buckets * 3 outputs");
 _Static_assert(sizeof(gdf_intra_error) / sizeof(gdf_intra_error[0]) == 6U * 4096U,
                "gdf_intra_error must hold 6 QP buckets * 4096 LUT entries");

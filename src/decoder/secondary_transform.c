@@ -27,7 +27,7 @@ typedef struct {
     const uint8_t *output_scan;
 } Av2hSmallIstDescriptor;
 
-static const int16_t (*const ist_4x4_kernels[14U][3U])[16U] = {
+static const Av2hSmallIstWeight (*const ist_4x4_kernels[14U][3U])[16U] = {
     {av2h_ist_4x4_set0_type1_kernel, av2h_ist_4x4_set0_type2_kernel,
      av2h_ist_4x4_set0_type3_kernel},
     {av2h_ist_4x4_set1_type1_kernel, av2h_ist_4x4_set1_type2_kernel,
@@ -96,7 +96,8 @@ _Static_assert(sizeof(av2h_ist_64x64_set0_type1_transpose_positions) /
 _Static_assert(AV2H_COEFF_CAPACITY >= 256U,
                "AV2H_COEFF_CAPACITY must hold fixed uint8_t small-IST scan indices");
 
-static Av2hStatus inverse_small_ist(const int32_t input[8U], const int16_t kernel[8U][16U],
+static Av2hStatus inverse_small_ist(const int32_t input[8U],
+                                    const Av2hSmallIstWeight kernel[8U][16U],
                                     const uint16_t positions[16U], uint16_t capacity,
                                     int32_t dequantized[AV2H_COEFF_CAPACITY]) {
     uint16_t index;
@@ -181,7 +182,7 @@ static Av2hStatus inverse_secondary_transform_4x4(const Av2hLeafMode *mode,
                                                   const Av2hTransformType *transform,
                                                   const Av2hCoeffBlock *coefficients,
                                                   int32_t dequantized[AV2H_COEFF_CAPACITY]) {
-    const int16_t (*kernel)[16U];
+    const Av2hSmallIstWeight (*kernel)[16U];
     uint8_t transpose_output =
         (uint8_t)(mode->mode == AV2H_INTRA_HORIZONTAL || mode->mode == AV2H_INTRA_D157 ||
                   mode->mode == AV2H_INTRA_D67 || mode->mode == AV2H_INTRA_SMOOTH_HORIZONTAL);
@@ -215,7 +216,7 @@ Av2hStatus av2h_inverse_secondary_transform(const Av2hLeafMode *mode, const Av2h
     Av2hLeafMode mapped_mode;
     const Av2hTxDescriptor *descriptor;
     int32_t input[32U];
-    const int16_t (*kernel)[48U];
+    const int8_t (*kernel)[48U];
     const uint8_t *scan_map = av2h_ist_8x8_set1_type3_scan_map;
     const uint16_t *output_positions = NULL;
     uint8_t transpose_output;

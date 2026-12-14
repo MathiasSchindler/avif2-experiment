@@ -38,9 +38,9 @@ Resume an interrupted asset build without re-encoding completed files:
 make wasm VIEWER_BUILD_ARGS=--resume-assets
 ```
 
-The same commands work on macOS, Linux, and Windows. Use `--clang` or
-`--encoder` to select tools outside `PATH` and the default
-`build/reference/avm/` directory.
+The same commands work on macOS, Linux, and Windows. Use `--clang`, `--wasm-ld`
+or `--encoder` to select tools explicitly. See the [WebAssembly build](../wasm/README.md#build)
+for the Clang 22 command used for the published module.
 
 The build finishes by checking all 76 OBUs and 166 reference images under
 `docs/assets/`, including sizes, hashes, format metadata, the current

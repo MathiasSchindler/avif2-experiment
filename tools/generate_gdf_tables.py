@@ -38,6 +38,13 @@ TABLES = (
     ),
 )
 
+# The still decoder indexes only the first bank, covering all six intra QP buckets.
+INTRA_COUNTS = {
+    "gdf_alpha": 6 * 22 * 4,
+    "gdf_weight": 6 * 3 * 22 * 4,
+    "gdf_bias": 6 * 3,
+}
+
 
 def read_values(path: Path, expected_hash: str) -> list[int]:
     source = path.read_bytes()
@@ -72,8 +79,10 @@ def main() -> int:
             raise ValueError(
                 f"{filename}: range {min(values)}..{max(values)} does not "
                 f"fit {c_type}")
-        lines.append(f"static const {c_type} {name}[{count}] = {{")
-        for start in range(0, count, 16):
+        if name in INTRA_COUNTS:
+            values = values[:INTRA_COUNTS[name]]
+        lines.append(f"static const {c_type} {name}[{len(values)}] = {{")
+        for start in range(0, len(values), 16):
             row = ", ".join(str(value) for value in values[start:start + 16])
             lines.append(f"    {row},")
         lines.extend(("};", ""))

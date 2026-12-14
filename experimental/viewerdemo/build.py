@@ -32,6 +32,7 @@ def default_encoder() -> Path:
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--clang", default="clang")
+    parser.add_argument("--wasm-ld", help="Override Clang's WebAssembly linker.")
     parser.add_argument("--encoder", type=Path, default=default_encoder())
     parser.add_argument("--jobs", type=int, default=min(4, os.cpu_count() or 1))
     parser.add_argument("--site-directory", type=Path, default=DEFAULT_SITE)
@@ -77,16 +78,17 @@ def main() -> None:
             command.append("--resume")
         run(command)
 
-    run(
-        [
-            sys.executable,
-            str(ROOT / "experimental" / "wasm" / "build.py"),
-            "--clang",
-            args.clang,
-            "--output-directory",
-            str(site),
-        ]
-    )
+    command = [
+        sys.executable,
+        str(ROOT / "experimental" / "wasm" / "build.py"),
+        "--clang",
+        args.clang,
+        "--output-directory",
+        str(site),
+    ]
+    if args.wasm_ld is not None:
+        command.extend(["--wasm-ld", args.wasm_ld])
+    run(command)
     run([sys.executable, str(DEMO / "validate_site.py"), str(site)])
     for path in sorted(site.iterdir()):
         if path.is_file():
