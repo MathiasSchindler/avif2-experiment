@@ -1,13 +1,11 @@
-static AV2H_KERNEL_TYPE(uint8_t, uint16_t) AV2H_KERNEL_NAME(
-    gdf_source_sample,
-    gdf_source_sample_u16)(const AV2H_KERNEL_TYPE(Av2hFilterPlane, Av2hFilterPlaneU16) *cdef_luma,
-                                 const AV2H_KERNEL_TYPE(Av2hFilterPlane, Av2hFilterPlaneU16) *deblocked_luma, int x, int y,
-                                 int stripe_start, int stripe_end, const GdfTileBounds *bounds) {
+static void AV2H_KERNEL_NAME(gdf_source_row, gdf_source_row_u16)(
+    AV2H_KERNEL_TYPE(uint8_t, uint16_t) *samples,
+    const AV2H_KERNEL_TYPE(Av2hFilterPlane, Av2hFilterPlaneU16) *cdef_luma,
+    const AV2H_KERNEL_TYPE(Av2hFilterPlane, Av2hFilterPlaneU16) *deblocked_luma, int x, int y,
+    int stripe_start, int stripe_end, const GdfTileBounds *bounds) {
     const AV2H_KERNEL_TYPE(Av2hFilterPlane, Av2hFilterPlaneU16) *source = cdef_luma;
-    if (x < bounds->left)
-        x = bounds->left;
-    if (x >= bounds->right)
-        x = bounds->right - 1;
+    const AV2H_KERNEL_TYPE(uint8_t, uint16_t) *row;
+    int column;
     if (y < bounds->top)
         y = bounds->top;
     if (y >= bounds->bottom)
@@ -23,16 +21,20 @@ static AV2H_KERNEL_TYPE(uint8_t, uint16_t) AV2H_KERNEL_NAME(
             y = maximum;
         source = deblocked_luma;
     }
-    if (x < 0)
-        x = 0;
-    if ((size_t)x >= source->width)
-        x = (int)source->width - 1;
-    if (y < 0)
-        y = 0;
-    if ((size_t)y >= source->height)
-        y = (int)source->height - 1;
-    return source->data[(size_t)y * source->stride_samples + (size_t)x];
+    y = av2h_sample_clamp(y, 0, (int)source->height - 1);
+    row = source->data + (size_t)y * source->stride_samples;
+    if (x >= bounds->left && x + GDF_WINDOW_STRIDE <= bounds->right &&
+        x >= 0 && x + GDF_WINDOW_STRIDE <= (int)source->width) {
+        for (column = 0; column < GDF_WINDOW_STRIDE; ++column)
+            samples[column] = row[x + column];
+    } else {
+        for (column = 0; column < GDF_WINDOW_STRIDE; ++column) {
+            int tile_x = av2h_sample_clamp(x + column, bounds->left, bounds->right - 1);
+            samples[column] = row[av2h_sample_clamp(tile_x, 0, (int)source->width - 1)];
+        }
+    }
 }
+
 static void AV2H_KERNEL_NAME(gdf_filter_block, gdf_filter_block_u16)(
     AV2H_KERNEL_TYPE(Av2hFilterPlane, Av2hFilterPlaneU16) *destination, const AV2H_KERNEL_TYPE(Av2hFilterPlane, Av2hFilterPlaneU16) *cdef_luma,
                              const AV2H_KERNEL_TYPE(Av2hFilterPlane, Av2hFilterPlaneU16) *deblocked_luma, uint16_t block_x,
@@ -56,13 +58,9 @@ static void AV2H_KERNEL_NAME(gdf_filter_block, gdf_filter_block_u16)(
     if (stripe_end >= bounds->bottom)
         stripe_end = bounds->bottom - 1;
     for (row = 0U; row < GDF_WINDOW_STRIDE; ++row) {
-        unsigned int column;
-        for (column = 0U; column < GDF_WINDOW_STRIDE; ++column) {
-            samples[row * GDF_WINDOW_STRIDE + column] = AV2H_KERNEL_NAME(
-                gdf_source_sample,
-                gdf_source_sample_u16)(cdef_luma, deblocked_luma, (int)block_x - 6 + (int)column,
-                                  (int)block_y - 6 + (int)row, stripe_start, stripe_end, bounds);
-        }
+        AV2H_KERNEL_NAME(gdf_source_row, gdf_source_row_u16)(
+            samples + row * GDF_WINDOW_STRIDE, cdef_luma, deblocked_luma, (int)block_x - 6,
+            (int)block_y - 6 + (int)row, stripe_start, stripe_end, bounds);
     }
     for (row = 0U; row < 6U; ++row) {
         unsigned int column;

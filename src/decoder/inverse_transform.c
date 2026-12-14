@@ -729,28 +729,21 @@ static Av2hStatus recon_kind_supported(Av2hRecon1dKind kind, uint16_t size) {
     return AV2H_UNSUPPORTED;
 }
 
-static int32_t recon_kernel_value(Av2hRecon1dKind kind, uint16_t size, uint16_t frequency,
-                                  uint16_t output) {
+static const int8_t *recon_kernel_row(Av2hRecon1dKind kind, uint16_t size, uint16_t frequency) {
     if (kind == RECON_1D_DCT) {
         if (size == 4U)
-            return dct4[frequency][output];
+            return dct4[frequency];
         if (size == 8U)
-            return dct8[frequency][output];
+            return dct8[frequency];
         if (size == 16U)
-            return dct16[frequency][output];
-        return dct32[frequency][output];
-    }
-    if (kind == RECON_1D_FLIPADST) {
-        int32_t value = size == 4U   ? adst4[frequency][size - output - 1U]
-                        : size == 8U ? adst8[frequency][size - output - 1U]
-                                     : adst16[frequency][size - output - 1U];
-        return size != 8U && (frequency & 1U) != 0U ? -value : value;
+            return dct16[frequency];
+        return dct32[frequency];
     }
     if (size == 4U)
-        return adst4[frequency][output];
+        return adst4[frequency];
     if (size == 8U)
-        return adst8[frequency][output];
-    return adst16[frequency][output];
+        return adst8[frequency];
+    return adst16[frequency];
 }
 
 static void recon_transform_1d(const int32_t *input, int32_t *output, Av2hRecon1dKind kind,
@@ -769,12 +762,23 @@ static void recon_transform_1d(const int32_t *input, int32_t *output, Av2hRecon1
         }
         return;
     }
-    for (out = 0U; out < size; ++out) {
-        int64_t sum = 0;
-        for (frequency = 0U; frequency < size; ++frequency) {
-            sum += (int64_t)recon_kernel_value(kind, size, frequency, out) * input[frequency];
+    int64_t sums[32U] = {0};
+    for (frequency = 0U; frequency < size; ++frequency) {
+        int64_t value = input[frequency];
+        const int8_t *kernel;
+        if (value == 0)
+            continue;
+        /* FLIPADST reverses the outputs, but only sizes 4 and 16 negate odd frequencies. */
+        if (kind == RECON_1D_FLIPADST && size != 8U && (frequency & 1U) != 0U)
+            value = -value;
+        kernel = recon_kernel_row(kind, size, frequency);
+        for (out = 0U; out < size; ++out) {
+            sums[out] += value * kernel[out];
         }
-        output[out] = av2h_sample_clamp(av2h_sample_round_pow2(sum, shift), minimum, maximum);
+    }
+    for (out = 0U; out < size; ++out) {
+        unsigned int index = kind == RECON_1D_FLIPADST ? size - out - 1U : out;
+        output[index] = av2h_sample_clamp(av2h_sample_round_pow2(sums[out], shift), minimum, maximum);
     }
 }
 

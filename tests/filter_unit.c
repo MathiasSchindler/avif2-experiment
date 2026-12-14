@@ -1592,8 +1592,12 @@ static void test_gdf_frame_u16(void) {
 }
 
 static void test_gdf_u16_tile_stripe_corner(void) {
-    /* Scalar output at the right edge of the enabled tile, just below the stripe boundary. */
-    static const uint16_t expected[4][4] = {
+    /* Scalar output inside the enabled tile and at its right edge, just below the stripe. */
+    static const uint16_t interior[4][4] = {
+        {356U, 535U, 748U, 960U}, {428U, 599U, 822U, 1015U},
+        {482U, 695U, 871U, 21U}, {546U, 724U, 937U, 79U}
+    };
+    static const uint16_t edge[4][4] = {
         {456U, 644U, 864U, 2U}, {665U, 876U, 26U, 218U},
         {915U, 59U, 244U, 429U}, {76U, 285U, 457U, 654U}
     };
@@ -1635,7 +1639,8 @@ static void test_gdf_u16_tile_stripe_corner(void) {
         &destination, &cdef, &deblocked, &sequence, &frame, &controls,
         &av2h_sample_domain_10bit) == AV2H_OK);
     for (size_t y = 0U; y < 4U; ++y) {
-        CHECK(memcmp(output + (56U + y) * 135U + 60U, expected[y], sizeof(expected[y])) == 0);
+        CHECK(memcmp(output + (56U + y) * 135U + 8U, interior[y], sizeof(interior[y])) == 0);
+        CHECK(memcmp(output + (56U + y) * 135U + 60U, edge[y], sizeof(edge[y])) == 0);
         CHECK(memcmp(output + (56U + y) * 135U + 64U, cdef_data + (56U + y) * 130U + 64U,
                      64U * sizeof(uint16_t)) == 0);
     }

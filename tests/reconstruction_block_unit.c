@@ -132,6 +132,48 @@ static void test_specialized_wide_transform_policies(void) {
     }
 }
 
+static void test_sparse_flipadst(void) {
+    static const struct {
+        Av2hTxSize tx_size;
+        uint16_t size;
+        uint8_t row_shift;
+        uint8_t column_shift;
+    } cases[] = {
+        {AV2H_TX_4X4, 4U, 7U, 10U},
+        {AV2H_TX_8X8, 8U, 7U, 11U},
+        {AV2H_TX_16X16, 16U, 6U, 13U},
+    };
+    static Av2hReconstructionScratch scratch;
+    static Av2hBlockReconstruction output;
+    Av2hLeafMode mode = {0};
+    Av2hTransformType transform = {0};
+    transform.primary_type = AV2H_TX_FLIPADST_FLIPADST;
+    for (size_t i = 0U; i < sizeof(cases) / sizeof(cases[0]); ++i) {
+        uint16_t size = cases[i].size;
+        Av2hCoeffPrefix prefix = {0};
+        Av2hCoeffBlock coefficients = {0};
+        int32_t transposed[16U * 16U];
+        int32_t expected[16U * 16U];
+        prefix.tx_size = cases[i].tx_size;
+        prefix.q_index = 128U;
+        coefficients.width = coefficients.height = size;
+        coefficients.coefficient_count = (uint16_t)(size * size);
+        coefficients.nonzero_count = 3U;
+        coefficients.dequantized[1] = INT32_MIN;
+        coefficients.dequantized[size * 2U] = 517;
+        coefficients.dequantized[size * size - 1U] = -251;
+        CHECK(av2h_inverse_rows(coefficients.dequantized, transposed, size, size,
+                                cases[i].row_shift, 0U, 0U, 1U) == AV2H_OK);
+        CHECK(av2h_inverse_columns(transposed, expected, size, size,
+                                   cases[i].column_shift, 0U, 0U, 1U) == AV2H_OK);
+        CHECK(av2h_reconstruct_transform_generic(
+                  NULL, &mode, &prefix, &transform, &coefficients, NULL, 0U,
+                  &scratch, &output) == AV2H_OK);
+        for (size_t j = 0U; j < coefficients.coefficient_count; ++j)
+            CHECK(output.residual[j] == expected[j]);
+    }
+}
+
 static void test_zero_geometry(void) {
     static uint8_t predictor[AV2H_RECON_SAMPLE_CAPACITY];
     static uint16_t predictor_u16[AV2H_RECON_SAMPLE_CAPACITY];
@@ -730,6 +772,7 @@ static void test_s3_palette_ist_and_plane_bounds(void) {
 
 int main(void) {
     test_specialized_wide_transform_policies();
+    test_sparse_flipadst();
     test_zero_geometry();
     test_dpcm_rounding_and_clipping();
     test_dpcm_scale_and_stride();
