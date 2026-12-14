@@ -253,7 +253,7 @@ Depending on the leaf's mode, the predictor buffer (`scratch->predictor`) is fil
 2. **Inverse Secondary Transform (`IST`):** When `secondary_symbol > 0`, [`secondary_transform.c`](../src/decoder/secondary_transform.c) gathers the low-frequency 8, 20, or 32 dequantized coefficients, multiplies them by the selected non-separable kernel (`ist_*_data.inc`), and scatters the transformed low-frequency coefficients back into the 2D coefficient block. The kernel coefficients fit in signed 8-bit storage; the products and sums still use 64-bit arithmetic. Only x86-64 Clang builds retain 16-bit storage for the 4×4 kernels to avoid a measured native slowdown.
 3. **Inverse Primary 2D Transform:**
    - **Lossless 4×4 (`q_index == 0`):** [`inverse_transform.c`](../src/decoder/inverse_transform.c) (`av2h_inverse_lossless_4x4`) applies the exact reversible 4×4 Walsh-Hadamard Transform (`iwht4`) or identity shift, followed by horizontal/vertical DPCM prefix-sum accumulation.
-   - **Lossy Separable 2D (`DCT`, `ADST`, `FLIPADST`, `IDTX`):** Applies rectangular scaling ($\sqrt{2}$ factor `2896 >> 12` when aspect ratio is 1:2 or 1:8), runs 1D row transforms into `scratch->transposed`, and runs 1D column transforms into `scratch->residual`. The matrix transforms skip zero inputs and accumulate each nonzero frequency's kernel row into 64-bit sums before rounding and clipping. Identity transforms use direct scaling.
+   - **Lossy Separable 2D (`DCT`, `ADST`, `FLIPADST`, `IDTX`):** Applies rectangular scaling ($\sqrt{2}$ factor `2896 >> 12` when aspect ratio is 1:2 or 1:8), runs 1D row transforms into `scratch->transposed`, and runs 1D column transforms into `scratch->residual`. The matrix transforms skip zero inputs and accumulate each nonzero frequency's kernel row into 64-bit sums before rounding and clipping. Identity transforms use direct scaling. The [sample kernel](../src/decoder/internal/inverse_transform_kernel.inc) selects the 1D implementation once per 2D block.
 4. **Plane Commit:** Each residual sample is added to `scratch->predictor`, clipped to `Av2hSampleDomain` (`[0, 255]` or `[0, 1023]`/`[0, 4095]`), written to `workspace->coded[plane].data`, and the corresponding 4×4 cells in `plane->reconstructed` and `workspace->filter_workspace->deblock_map` are marked complete.
 
 ---
@@ -311,6 +311,8 @@ Reconstructed Coded Planes
    The [table generator](../tools/generate_gdf_tables.py) verifies the full attachments before emitting just the first bank of alpha, weight and bias values, covering all six intra QP buckets.
 
 **Active Stage Routing:** [`filter.c`](../src/decoder/filter.c) tracks active plane views so any disabled filter stage is bypassed without copying planes, while preserving the immutable pre-CDEF `deblocked` plane whenever downstream stages (`CCSO`, `Restoration`, `GDF`) need pre-CDEF stripe-boundary or luma-guide samples.
+
+**Native SIMD:** The [shared CDEF kernel](../src/arch/simd/cdef_vector.inc) uses 16-bit lanes for interior blocks four or eight samples wide. It processes one row per 128-bit vector or, for even heights on AVX2, two rows per 256-bit vector. It loads and stores only the active columns. Edges, other widths and overlapping planes keep scalar order. The [x86-64 probe](../src/arch/x86_64/avx2.c) caches CPU support and OS enablement of XMM/YMM state. GDF selects its implementation once per row range. GDF and inverse transforms use target-specific compilations of the same arithmetic, not separate coefficient tables or rounding rules.
 
 ---
 

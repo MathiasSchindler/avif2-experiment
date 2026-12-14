@@ -14,6 +14,8 @@ CCACHE ?= $(shell command -v ccache 2>/dev/null)
 COMPILE_CC = $(if $(filter 1,$(USE_CCACHE)),$(if $(CCACHE),$(CCACHE) ))$(CC)
 
 CORE_SOURCES := \
+	src/arch/simd/cdef_simd.c \
+	src/arch/x86_64/avx2.c \
 	src/base.c \
 	src/carriage.c \
 	src/bmff.c \
@@ -407,6 +409,7 @@ reference-gallery:
 
 
 MATH_KERNEL_SOURCES := \
+	src/arch/simd/cdef_simd.c \
 	src/decoder/ccso.c \
 	src/decoder/cdef.c \
 	src/decoder/chroma_prediction.c \

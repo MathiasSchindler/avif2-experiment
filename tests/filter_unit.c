@@ -1275,6 +1275,61 @@ static void test_cdef_interior(void) {
     }
 }
 
+static void test_cdef_vector_rows(void) {
+    static const struct {
+        uint16_t width, height;
+        uint8_t primary, secondary, damping;
+        const Av2hSampleDomain *domain;
+    } cases[] = {
+        {8U, 8U, 15U, 4U, 6U, &av2h_sample_domain_12bit},
+        {8U, 3U, 0U, 2U, 5U, &av2h_sample_domain_10bit},
+        {4U, 4U, 9U, 0U, 0U, &av2h_sample_domain_8bit},
+        {4U, 1U, 7U, 4U, 3U, &av2h_sample_domain_10bit},
+    };
+    uint8_t input[13U * 12U], actual[15U * 12U], expected[15U * 12U];
+    uint16_t input16[13U * 12U], actual16[15U * 12U], expected16[15U * 12U];
+    Av2hFilterPlane source = {input + 1, 13U, 12U, 12U};
+    Av2hFilterPlane result = {actual, 15U, 12U, 12U};
+    Av2hFilterPlane reference = {expected, 15U, 12U, 12U};
+    Av2hFilterPlaneU16 source16 = {input16 + 1, 13U, 12U, 12U};
+    Av2hFilterPlaneU16 result16 = {actual16, 15U, 12U, 12U};
+    Av2hFilterPlaneU16 reference16 = {expected16, 15U, 12U, 12U};
+    for (size_t i = 0U; i < sizeof(input); ++i)
+        input[i] = (uint8_t)(100U + (i * 13U + i * i) % 23U);
+    for (size_t c = 0U; c < sizeof(cases) / sizeof(cases[0]); ++c) {
+        const Av2hSampleDomain *domain = cases[c].domain;
+        for (size_t i = 0U; i < sizeof(input); ++i)
+            input16[i] = (uint16_t)((input[i] << (domain->bit_depth - 8U)) + i % 4U);
+        input16[5U * 13U + 5U] = domain->maximum;
+        for (uint8_t direction = 0U; direction < 8U; ++direction) {
+            memset(actual, 0xa5, sizeof(actual));
+            memset(expected, 0xa5, sizeof(expected));
+            memset(actual16, 0xa5, sizeof(actual16));
+            memset(expected16, 0xa5, sizeof(expected16));
+            CHECK(av2h_cdef_filter_block(
+                &result, &source, 2U, 2U, cases[c].width, cases[c].height, 1U,
+                cases[c].primary, cases[c].secondary, cases[c].damping, direction, 0U) == AV2H_OK);
+            CHECK(av2h_cdef_filter_block_u16(
+                &result16, &source16, 2U, 2U, cases[c].width, cases[c].height, 1U,
+                cases[c].primary, cases[c].secondary, cases[c].damping, direction, 0U,
+                domain) == AV2H_OK);
+            /* Single-pixel blocks use the scalar path. Compare the surrounding padding too. */
+            for (uint16_t y = 2U; y < 2U + cases[c].height; ++y) {
+                for (uint16_t x = 2U; x < 2U + cases[c].width; ++x) {
+                    CHECK(av2h_cdef_filter_block(
+                        &reference, &source, x, y, 1U, 1U, 1U, cases[c].primary,
+                        cases[c].secondary, cases[c].damping, direction, 0U) == AV2H_OK);
+                    CHECK(av2h_cdef_filter_block_u16(
+                        &reference16, &source16, x, y, 1U, 1U, 1U, cases[c].primary,
+                        cases[c].secondary, cases[c].damping, direction, 0U, domain) == AV2H_OK);
+                }
+            }
+            CHECK(memcmp(actual, expected, sizeof(actual)) == 0);
+            CHECK(memcmp(actual16, expected16, sizeof(actual16)) == 0);
+        }
+    }
+}
+
 static void test_cdef_u16_odd_geometry(void) {
     uint16_t source_y[24U * 16U];
     uint16_t source_u[12U * 8U];
@@ -2807,6 +2862,7 @@ int main(void) {
     test_cdef();
     test_cdef_u16();
     test_cdef_interior();
+    test_cdef_vector_rows();
     test_cdef_u16_odd_geometry();
     test_cdef_rounding_and_parameters();
     test_cdef_frame();

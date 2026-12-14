@@ -94,6 +94,26 @@ On Linux, build the same hosted decoder with GCC using `make decoder CC=gcc`.
 Use a separate `NATIVE_BUILD_DIR` when switching compilers to avoid reusing
 objects from another toolchain.
 
+### Native SIMD
+
+Clang and GCC 9+ use a shared 128-bit CDEF kernel on x86-64 with SSE2 and
+AArch64 with NEON. On x86-64 the decoder also checks CPU and OS support
+before selecting AVX2 kernels for GDF, CDEF and inverse transforms.
+No global `-mavx2` or `-march=native` flag is needed. Other targets, including
+the default WebAssembly build, keep the scalar paths.
+
+To compare the baseline SIMD and scalar paths, use separate build directories:
+
+```sh
+make decoder CC="clang -DAV2H_DISABLE_AVX2" NATIVE_BUILD_DIR=build/native-no-avx2
+make decoder CC="clang -DAV2H_DISABLE_SIMD" NATIVE_BUILD_DIR=build/native-scalar
+```
+
+These switches disable the decoder specializations, not the compiler's
+normal optimization of portable C.
+
+### Formatting
+
 Production C formatting uses clang-format 22.x and the root `.clang-format`:
 
 ```sh
@@ -109,6 +129,8 @@ includes. Generated data-only `.inc` tables retain their generator's layout;
 explicit `clang-format off/on` regions preserve compact transform matrices.
 Include sorting is deliberately disabled to preserve C2 ordering and typed
 instantiations.
+
+### Build targets
 
 The Makefile contains the authoritative source lists and invokes the compiler,
 archiver, linker, and tests directly. It does not use CMake, Ninja, generated

@@ -1,4 +1,4 @@
-static void AV2H_KERNEL_NAME(gdf_source_row, gdf_source_row_u16)(
+static AV2H_MULTIVERSION_INLINE void AV2H_KERNEL_NAME(gdf_source_row, gdf_source_row_u16)(
     AV2H_KERNEL_TYPE(uint8_t, uint16_t) *samples,
     const AV2H_KERNEL_TYPE(Av2hFilterPlane, Av2hFilterPlaneU16) *cdef_luma,
     const AV2H_KERNEL_TYPE(Av2hFilterPlane, Av2hFilterPlaneU16) *deblocked_luma, int x, int y,
@@ -35,7 +35,7 @@ static void AV2H_KERNEL_NAME(gdf_source_row, gdf_source_row_u16)(
     }
 }
 
-static void AV2H_KERNEL_NAME(gdf_filter_block, gdf_filter_block_u16)(
+static AV2H_MULTIVERSION_INLINE void AV2H_KERNEL_NAME(gdf_filter_block, gdf_filter_block_u16)(
     AV2H_KERNEL_TYPE(Av2hFilterPlane, Av2hFilterPlaneU16) *destination, const AV2H_KERNEL_TYPE(Av2hFilterPlane, Av2hFilterPlaneU16) *cdef_luma,
                              const AV2H_KERNEL_TYPE(Av2hFilterPlane, Av2hFilterPlaneU16) *deblocked_luma, uint16_t block_x,
                              uint16_t block_y, unsigned int qp_index, unsigned int pixel_scale,
@@ -192,6 +192,25 @@ static void AV2H_KERNEL_NAME(gdf_filter_block, gdf_filter_block_u16)(
         }
     }
 }
+#if AV2H_AVX2
+static AV2H_TARGET_AVX2 void AV2H_KERNEL_NAME(gdf_block_avx2, gdf_block_u16_avx2)(
+    AV2H_KERNEL_TYPE(Av2hFilterPlane, Av2hFilterPlaneU16) *destination,
+    const AV2H_KERNEL_TYPE(Av2hFilterPlane, Av2hFilterPlaneU16) *cdef_luma,
+    const AV2H_KERNEL_TYPE(Av2hFilterPlane, Av2hFilterPlaneU16) *deblocked_luma, uint16_t x,
+    uint16_t y, unsigned int qp_index, unsigned int pixel_scale, const GdfTileBounds *bounds
+#if AV2H_KERNEL_WIDE
+    , const Av2hSampleDomain *domain
+#endif
+) {
+#if AV2H_KERNEL_WIDE
+    gdf_filter_block_u16(destination, cdef_luma, deblocked_luma, x, y, qp_index, pixel_scale,
+                         bounds, domain);
+#else
+    gdf_filter_block(destination, cdef_luma, deblocked_luma, x, y, qp_index, pixel_scale, bounds);
+#endif
+}
+#endif
+
 Av2hStatus AV2H_KERNEL_NAME(av2h_gdf_validate_frame, av2h_gdf_validate_frame_u16)(
     AV2H_KERNEL_TYPE(Av2hFilterPlane, Av2hFilterPlaneU16) *destination,
                                    const AV2H_KERNEL_TYPE(Av2hFilterPlane, Av2hFilterPlaneU16) *baseline_luma,
@@ -262,6 +281,9 @@ void AV2H_KERNEL_NAME(av2h_gdf_apply_rows, av2h_gdf_apply_rows_u16)(
 #endif
     if (frame->gdf_mode == 0U)
         return;
+#if AV2H_AVX2
+    int use_avx2 = av2h_has_avx2();
+#endif
     for (row = (uint16_t)row_begin; row < destination->height && row < row_end;
          row = (uint16_t)(row + 4U)) {
         uint16_t column;
@@ -282,6 +304,18 @@ void AV2H_KERNEL_NAME(av2h_gdf_apply_rows, av2h_gdf_apply_rows_u16)(
                     continue;
                 }
             }
+#if AV2H_AVX2
+            if (use_avx2) {
+                AV2H_KERNEL_NAME(gdf_block_avx2, gdf_block_u16_avx2)(
+                    destination, cdef_luma, deblocked_luma, column, row, qp_index,
+                    (unsigned int)frame->gdf_scale_index + 1U, &bounds
+#if AV2H_KERNEL_WIDE
+                    , domain
+#endif
+                );
+                continue;
+            }
+#endif
 #if AV2H_KERNEL_WIDE
             gdf_filter_block_u16(destination, cdef_luma, deblocked_luma, column, row, qp_index,
                                  (unsigned int)frame->gdf_scale_index + 1U, &bounds, domain);

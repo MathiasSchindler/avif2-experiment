@@ -1,5 +1,6 @@
 #include "decoder/filter.h"
 
+#include "arch/simd.h"
 #include "decoder/internal/filter_common.h"
 #include "decoder/internal/filter_modules.h"
 #include "decoder/internal/sample_math.h"

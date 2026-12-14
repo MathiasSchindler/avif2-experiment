@@ -14,6 +14,7 @@ static Av2hStatus AV2H_KERNEL_NAME(inverse_transform_samples, inverse_transform_
                                      av2h_sample_block_log2(plan->output_height)) &
                                     1U);
     Av2hStatus status;
+    ReconTransform1d transform_1d = recon_transform_1d;
     if (plan->coeff_width == 0U || plan->coeff_width > 32U || plan->coeff_height == 0U ||
         plan->coeff_height > 32U) {
         return AV2H_INVALID_ARGUMENT;
@@ -34,6 +35,10 @@ static Av2hStatus AV2H_KERNEL_NAME(inverse_transform_samples, inverse_transform_
         return status;
     av2h_reconstruction_diagnostics_set_inverse_transform_stage(diagnostics,
                                                                 (uint8_t)(first_stage + 1U));
+#if AV2H_AVX2
+    if (av2h_has_avx2())
+        transform_1d = recon_transform_1d_avx2;
+#endif
     for (row = 0U; row < plan->coeff_height; ++row) {
         int32_t row_output[32U];
         for (column = 0U; column < plan->coeff_width; ++column) {
@@ -42,8 +47,8 @@ static Av2hStatus AV2H_KERNEL_NAME(inverse_transform_samples, inverse_transform_
                                     ? av2h_sample_round_pow2((int64_t)value * 2896, 12U)
                                     : value;
         }
-        recon_transform_1d(row_input, row_output, plan->row_kind, plan->coeff_width,
-                           plan->row_shift, 0U, domain->bit_depth);
+        transform_1d(row_input, row_output, plan->row_kind, plan->coeff_width, plan->row_shift,
+                     0U, domain->bit_depth);
         for (column = 0U; column < plan->coeff_width; ++column) {
             scratch->transposed[(size_t)row * plan->coeff_width + column] = row_output[column];
         }
@@ -53,8 +58,8 @@ static Av2hStatus AV2H_KERNEL_NAME(inverse_transform_samples, inverse_transform_
         for (row = 0U; row < plan->coeff_height; ++row) {
             column_input[row] = scratch->transposed[(size_t)row * plan->coeff_width + column];
         }
-        recon_transform_1d(column_input, column_output, plan->column_kind, plan->coeff_height,
-                           plan->column_shift, 1U, domain->bit_depth);
+        transform_1d(column_input, column_output, plan->column_kind, plan->coeff_height,
+                     plan->column_shift, 1U, domain->bit_depth);
         for (row = 0U; row < plan->coeff_height; ++row) {
             scratch->residual[(size_t)row * plan->coeff_width + column] = column_output[row];
         }

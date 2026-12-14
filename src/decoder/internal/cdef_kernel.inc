@@ -140,7 +140,7 @@ Av2hStatus AV2H_KERNEL_NAME(av2h_cdef_filter_block, av2h_cdef_filter_block_u16)(
     uint8_t adjusted_primary = primary_strength;
     unsigned int adjusted_secondary = secondary_strength;
 #endif
-    CdefTapOffsets offsets[4];
+    Av2hCdefTapOffsets offsets[4];
     unsigned int secondary_direction[2] = {(direction + 2U) & 7U, (direction + 6U) & 7U};
     int interior;
     unsigned int tap_set;
@@ -158,7 +158,8 @@ Av2hStatus AV2H_KERNEL_NAME(av2h_cdef_filter_block, av2h_cdef_filter_block_u16)(
         return AV2H_INVALID_ARGUMENT;
     }
 #if AV2H_KERNEL_WIDE
-    damping = (uint8_t)(damping + domain->bit_depth - 8U - (plane_index == 0U ? 0U : 1U));
+    /* Preserve the byte conversion for zero damping in the wide 8-bit chroma path. */
+    damping = (uint8_t)(damping + domain->bit_depth - 8 - (plane_index == 0U ? 0 : 1));
 #endif
     if (plane_index == 0U) {
         if (variance == 0U) {
@@ -200,6 +201,24 @@ Av2hStatus AV2H_KERNEL_NAME(av2h_cdef_filter_block, av2h_cdef_filter_block_u16)(
                                                       sign, source->stride_samples);
             }
         }
+#if AV2H_SIMD128
+        if ((width == 8U || width == 4U) &&
+            !AV2H_KERNEL_NAME(filter_plane_rows_overlap, filter_plane_rows_overlap_u16)(
+                destination, source)) {
+#if AV2H_KERNEL_WIDE
+            uint16_t maximum = domain->maximum;
+#else
+            uint16_t maximum = UINT8_MAX;
+#endif
+            Av2hCdefBlock block = {offsets, primary_taps[tap_set], adjusted_primary,
+                                   adjusted_secondary, damping, maximum, width, height,
+                                   source->stride_samples, destination->stride_samples};
+            AV2H_KERNEL_NAME(av2h_cdef_interior_u8, av2h_cdef_interior_u16)(
+                &block, source->data + (size_t)(y - 2U) * source->stride_samples + (x - 2U),
+                destination->data + (size_t)y * destination->stride_samples + x);
+            return AV2H_OK;
+        }
+#endif
     }
     for (row = 0U; row < height; ++row) {
         uint16_t column;

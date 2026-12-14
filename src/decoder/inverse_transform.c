@@ -1,5 +1,6 @@
 #include "internal/reconstruct_modules.h"
 
+#include "arch/simd.h"
 #include "internal/decode_diagnostics.h"
 #include "internal/sample_math.h"
 
@@ -38,6 +39,9 @@ typedef enum {
     RECON_1D_IDENTITY,
     RECON_1D_NONE
 } Av2hRecon1dKind;
+
+typedef void (*ReconTransform1d)(const int32_t *, int32_t *, Av2hRecon1dKind, uint16_t, uint8_t,
+                                 uint8_t, uint8_t);
 
 typedef struct {
     uint16_t output_width;
@@ -746,9 +750,9 @@ static const int8_t *recon_kernel_row(Av2hRecon1dKind kind, uint16_t size, uint1
     return adst16[frequency];
 }
 
-static void recon_transform_1d(const int32_t *input, int32_t *output, Av2hRecon1dKind kind,
-                               uint16_t size, uint8_t shift, uint8_t column_transform,
-                               uint8_t bit_depth) {
+static AV2H_MULTIVERSION_INLINE void recon_transform_1d_impl(
+    const int32_t *input, int32_t *output, Av2hRecon1dKind kind, uint16_t size, uint8_t shift,
+    uint8_t column_transform, uint8_t bit_depth) {
     int32_t magnitude_bits = (int32_t)bit_depth + (column_transform ? 0 : 7);
     int32_t minimum = -((int32_t)1 << magnitude_bits);
     int32_t maximum = ((int32_t)1 << magnitude_bits) - 1;
@@ -780,6 +784,20 @@ static void recon_transform_1d(const int32_t *input, int32_t *output, Av2hRecon1
         unsigned int index = kind == RECON_1D_FLIPADST ? size - out - 1U : out;
         output[index] = av2h_sample_clamp(av2h_sample_round_pow2(sums[out], shift), minimum, maximum);
     }
+}
+
+#if AV2H_AVX2
+static AV2H_TARGET_AVX2 void recon_transform_1d_avx2(
+    const int32_t *input, int32_t *output, Av2hRecon1dKind kind, uint16_t size, uint8_t shift,
+    uint8_t column_transform, uint8_t bit_depth) {
+    recon_transform_1d_impl(input, output, kind, size, shift, column_transform, bit_depth);
+}
+#endif
+
+static void recon_transform_1d(const int32_t *input, int32_t *output, Av2hRecon1dKind kind,
+                               uint16_t size, uint8_t shift, uint8_t column_transform,
+                               uint8_t bit_depth) {
+    recon_transform_1d_impl(input, output, kind, size, shift, column_transform, bit_depth);
 }
 
 static int32_t lossless_half(int64_t value) {

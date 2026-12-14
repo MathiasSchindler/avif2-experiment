@@ -1,5 +1,6 @@
 #include "decoder/filter.h"
 
+#include "arch/simd/cdef_simd.h"
 #include "decoder/internal/filter_common.h"
 #include "decoder/internal/filter_modules.h"
 #include "decoder/internal/sample_math.h"
@@ -13,11 +14,6 @@ typedef struct {
     uint16_t right;
     uint16_t bottom;
 } CdefTileBounds;
-
-typedef struct {
-    size_t primary;
-    size_t secondary[2];
-} CdefTapOffsets;
 
 static CdefTileBounds cdef_tile_bounds(const Av2hSequenceState *sequence,
                                        const Av2hFrameState *frame, uint16_t x, uint16_t y) {
