@@ -1,0 +1,29 @@
+{
+  "source": "095 Scarlet Flycatcher in Encontro das Águas State Park Photo by Giles Laurent",
+  "creator": "Giles Laurent",
+  "source_page": "https://commons.wikimedia.org/w/index.php?oldid=1246417320",
+  "license": "CC-BY-SA-4.0",
+  "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+  "adaptation": "Resized to 896x598, converted to full-range BT.709 8-bit I420, and encoded as one AV2 still picture.",
+  "prepared_input": "images/prepared/le896/scarlet-flycatcher/source-896x598-yuv420p8.i420",
+  "prepared_sha256": "6ca6fb6be475d3e19cbe2afb8f8d7c8882af2ef540ae8211c5fcc2f128a773c3",
+  "dimensions": [896, 598],
+  "format": "i420",
+  "avm_revision": "43229663eabbc1032faebe47199acc1cd6acddc3",
+  "encoder_sha256": "a42b06ea6f82d807d29f73e2f2d8593701a72f264c1cb356593a29ffe9741367",
+  "decoder_sha256": "9e67c69da847374626f4f6f56d6f6bb13f9cca378caf24263dd64c7dcf7e5564",
+  "encode_options": "--debug --codec=av2 --obu --passes=1 --limit=1 --good --cpu-used=2 --threads=1 --row-mt=0 --profile=0 --bit-depth=8 --input-bit-depth=8 --width=896 --height=598 --i420 --input-chroma-subsampling-x=1 --input-chroma-subsampling-y=1 --chroma-sample-position=unspecified --force-video-mode=0 --film-grain-test=0 --enable-lcr=0 --enable-operating-point-sets=0 --enable-atlas=0 --enable-tcq=0 --end-usage=q --qp=162 --test-decode=fatal --quiet",
+  "fixtures": [
+    {
+      "file": "scarlet-flycatcher-no-tcq.obu",
+      "encoded_sha256": "a60cb3f6db9a04dc89500cfedaeee141b814f74918021c217031fa15e89fa9e0",
+      "decoded_sha256": "6c868f4b7e4977bf9001b741fd91d7b21df0e468630c20ca6fb0355894c08b11"
+    },
+    {
+      "file": "scarlet-flycatcher-no-tcq-no-ccso.obu",
+      "additional_encode_options": "--enable-ccso=0",
+      "encoded_sha256": "0b577607e67dcc387e260862a6a0f60691a86253e622676e5fdfc1d28ce45c64",
+      "decoded_sha256": "c11dbf1606ee02954699756e131f026e3fa45c44d7c5c585112913e0eadfbc48"
+    }
+  ]
+}

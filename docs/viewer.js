@@ -534,7 +534,7 @@ async function initialize() {
   try {
     const [manifestResponse, wasmResponse] = await Promise.all([
       fetch("assets/manifest.json", { cache: "no-cache" }),
-      fetch("decoder.wasm?v=20261214-avm-corpus", { cache: "no-cache" }),
+      fetch("decoder.wasm?v=20261214-parity-signs", { cache: "no-cache" }),
     ]);
     if (!manifestResponse.ok || !wasmResponse.ok) throw new Error("Demo assets are unavailable.");
     manifest = await manifestResponse.json();

@@ -353,7 +353,7 @@ Av2hStatus av2h_predict_smooth_u16(const Av2hLeafMode *mode, uint16_t width, uin
     uint16_t bottom_left = !have_left            ? have_above ? above[0] : (domain->midpoint + 1U)
                            : left_count > height ? left[height]
                                                  : left[left_count - 1U];
-    uint16_t top_right = !have_above           ? have_left ? left[0] : (domain->midpoint - 1U)
+    uint16_t top_right = !have_above ? have_left ? left[0] : (uint16_t)(domain->midpoint - 1U)
                          : above_count > width ? above[width]
                                                : above[above_count - 1U];
     if ((have_above && above_count < width) || (have_left && left_count < height)) {

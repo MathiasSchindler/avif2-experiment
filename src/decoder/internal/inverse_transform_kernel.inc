@@ -8,10 +8,16 @@ static Av2hStatus AV2H_KERNEL_NAME(inverse_transform_samples, inverse_transform_
     uint16_t row;
     uint16_t column;
     size_t index;
+    int32_t row_input[32U] = {0};
+    int32_t column_input[32U] = {0};
     uint8_t rectangular = (uint8_t)((av2h_sample_block_log2(plan->output_width) ^
                                      av2h_sample_block_log2(plan->output_height)) &
                                     1U);
     Av2hStatus status;
+    if (plan->coeff_width == 0U || plan->coeff_width > 32U || plan->coeff_height == 0U ||
+        plan->coeff_height > 32U) {
+        return AV2H_INVALID_ARGUMENT;
+    }
     for (index = 0U; index < coefficients->coefficient_count; ++index) {
         int32_t value = coefficients->dequantized[index];
         /* Specialized rectangular paths retain their pre-IST scaling and fixed clamp. */
@@ -29,7 +35,6 @@ static Av2hStatus AV2H_KERNEL_NAME(inverse_transform_samples, inverse_transform_
     av2h_reconstruction_diagnostics_set_inverse_transform_stage(diagnostics,
                                                                 (uint8_t)(first_stage + 1U));
     for (row = 0U; row < plan->coeff_height; ++row) {
-        int32_t row_input[32U];
         int32_t row_output[32U];
         for (column = 0U; column < plan->coeff_width; ++column) {
             int32_t value = scratch->scaled[(size_t)row * plan->coeff_width + column];
@@ -44,7 +49,6 @@ static Av2hStatus AV2H_KERNEL_NAME(inverse_transform_samples, inverse_transform_
         }
     }
     for (column = 0U; column < plan->coeff_width; ++column) {
-        int32_t column_input[32U];
         int32_t column_output[32U];
         for (row = 0U; row < plan->coeff_height; ++row) {
             column_input[row] = scratch->transposed[(size_t)row * plan->coeff_width + column];

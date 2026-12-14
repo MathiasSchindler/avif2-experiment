@@ -122,8 +122,9 @@ static void AV2H_KERNEL_NAME(gdf_filter_block, gdf_filter_block_u16)(
                         above *= 1 << (10U - domain->bit_depth);
                         below *= 1 << (10U - domain->bit_depth);
                     } else if (domain->bit_depth > 10U) {
-                        above = av2h_sample_round_pow2_signed(above, domain->bit_depth - 10U);
-                        below = av2h_sample_round_pow2_signed(below, domain->bit_depth - 10U);
+                        int shift = (int)domain->bit_depth - 10;
+                        above = av2h_sample_round_pow2_signed(above, shift);
+                        below = av2h_sample_round_pow2_signed(below, shift);
                     }
 #else
                     above *= 4;

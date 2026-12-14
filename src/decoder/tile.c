@@ -752,10 +752,10 @@ Av2hStatus av2h_tile_decoder_init(Av2hTileDecoder *decoder, Av2hSpan entropy,
     if (storage->left_count < decoder->superblock.superblock_mi) {
         return av2h_tile_decoder_fail(decoder, AV2H_OUT_OF_MEMORY);
     }
-    sb_columns = (decoder->traversal.tile_end_column - decoder->traversal.tile_start_column +
-                  decoder->superblock.superblock_mi - 1U) /
+    sb_columns = ((size_t)decoder->traversal.tile_end_column -
+                  decoder->traversal.tile_start_column + decoder->superblock.superblock_mi - 1U) /
                  decoder->superblock.superblock_mi;
-    sb_rows = (decoder->traversal.tile_end_row - decoder->traversal.tile_start_row +
+    sb_rows = ((size_t)decoder->traversal.tile_end_row - decoder->traversal.tile_start_row +
                decoder->superblock.superblock_mi - 1U) /
               decoder->superblock.superblock_mi;
     if (!av2h_size_multiply(sb_columns, sb_rows, &decoder->superblock.sb_count)) {

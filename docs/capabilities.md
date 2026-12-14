@@ -79,6 +79,11 @@ target-baseline streams. All 102 decode exactly with the hosted decoder and the
 published `docs/decoder.wasm` against AVM revision
 `966a7d7cd6fcf60360caf5dc413b2aeeb65e144d`.
 
+The [Scarlet Flycatcher regressions](../tests/fixtures/scarlet-flycatcher-parity-signs.json)
+exercise adaptive non-DC signs in parity-hidden one-dimensional transforms
+with trellis-coded quantization disabled. The two streams cover CCSO on and
+off and are checked against AVM `43229663eabbc1032faebe47199acc1cd6acddc3`.
+
 The `spatial-still-8bit` admission manifest adds 16 retained exact streams and
 eight source-hash-bound focused witnesses for syntax cross-products that pinned
 AVM does not reliably emit as standalone vectors. The hosted and Linux no-libc

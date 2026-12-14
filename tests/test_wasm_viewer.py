@@ -146,6 +146,40 @@ const fs = require("node:fs");
 """
         subprocess.run([node, "-e", script], cwd=ROOT, check=True)
 
+    def test_wasm_matches_avm_on_one_dimensional_parity_hidden_signs(self) -> None:
+        node = shutil.which("node")
+        if node is None:
+            self.skipTest("node runtime is not available")
+        script = r"""
+const assert = require("node:assert/strict");
+const { createHash } = require("node:crypto");
+const fs = require("node:fs");
+const path = require("node:path");
+const directory = "tests/fixtures";
+const hash = (bytes) => createHash("sha256").update(bytes).digest("hex");
+(async () => {
+    const manifest = JSON.parse(fs.readFileSync(
+        path.join(directory, "scarlet-flycatcher-parity-signs.json"), "utf8"
+    ));
+    const { instance } = await WebAssembly.instantiate(fs.readFileSync("docs/decoder.wasm"), {});
+    const e = instance.exports;
+    for (const fixture of manifest.fixtures) {
+        const encoded = fs.readFileSync(path.join(directory, fixture.file));
+        assert.equal(hash(encoded), fixture.encoded_sha256, fixture.file);
+        e.av2h_reset();
+        const input = e.av2h_alloc(encoded.length);
+        assert.notEqual(input, 0, fixture.file);
+        new Uint8Array(e.memory.buffer, input, encoded.length).set(encoded);
+        assert.equal(e.av2h_decode(input, encoded.length), 0, fixture.file);
+        const result = new DataView(e.memory.buffer, e.av2h_result_pointer(), 48);
+        const decoded = new Uint8Array(e.memory.buffer, result.getUint32(0, true),
+                                       result.getUint32(4, true));
+        assert.equal(hash(decoded), fixture.decoded_sha256, fixture.file);
+    }
+})().catch(err => { console.error(err); process.exit(1); });
+"""
+        subprocess.run([node, "-e", script], cwd=ROOT, check=True)
+
 
 if __name__ == "__main__":
     unittest.main()

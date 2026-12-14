@@ -205,7 +205,8 @@ Av2hStatus av2h_prepare_directional_zone1_u16(const Av2hLeafMode *mode, uint16_t
     have_above = above != NULL && above_count != 0U;
     have_left = left != NULL && left_count != 0U;
     uint16_t fallback = have_above ? above[0] : have_left ? left[0] : domain->midpoint;
-    uint16_t above_fallback = !have_above && !have_left ? (domain->midpoint - 1U) : fallback;
+    uint16_t above_fallback =
+        !have_above && !have_left ? (uint16_t)(domain->midpoint - 1U) : fallback;
     uint16_t left_fallback = !have_above && !have_left ? (domain->midpoint + 1U) : fallback;
     uint16_t corner = has_above_left ? above_left : fallback;
     if (edge_count > 136U)
@@ -290,7 +291,7 @@ Av2hStatus av2h_prepare_directional_zone2_u16(const Av2hLeafMode *mode, uint16_t
                                             ? index
                                             : (above_count < width ? above_count : width) - 1U]
                             : have_left ? left[0]
-                                        : (domain->midpoint - 1U);
+                                        : (uint16_t)(domain->midpoint - 1U);
         left_edge[index] = have_left ? left[index < left_count && index < height
                                                 ? index
                                                 : (left_count < height ? left_count : height) - 1U]
@@ -355,7 +356,8 @@ Av2hStatus av2h_prepare_directional_zone3_u16(const Av2hLeafMode *mode, uint16_t
     have_above = above != NULL && above_count != 0U;
     have_left = left != NULL && left_count != 0U;
     uint16_t fallback = have_above ? above[0] : have_left ? left[0] : domain->midpoint;
-    uint16_t above_fallback = !have_above && !have_left ? (domain->midpoint - 1U) : fallback;
+    uint16_t above_fallback =
+        !have_above && !have_left ? (uint16_t)(domain->midpoint - 1U) : fallback;
     uint16_t left_fallback = !have_above && !have_left ? (domain->midpoint + 1U) : fallback;
     uint16_t corner = has_above_left ? above_left : fallback;
     if (edge_count > 136U)

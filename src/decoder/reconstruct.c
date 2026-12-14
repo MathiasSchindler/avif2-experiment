@@ -1183,7 +1183,7 @@ AV2H_NOINLINE Av2hStatus av2h_luma_reconstruct_to_plane_u16(
                                       1U) >>
                                      1U)
                     : left_count != 0U ? scratch->left[0]
-                                       : (domain->midpoint - 1U);
+                                       : (uint16_t)(domain->midpoint - 1U);
             }
         }
     } else if (mode->mode != AV2H_INTRA_DC) {

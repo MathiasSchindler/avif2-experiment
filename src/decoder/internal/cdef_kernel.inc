@@ -262,11 +262,11 @@ static Av2hStatus AV2H_KERNEL_NAME(
     unsigned int row;
     for (row = 0U; row < 8U; ++row) {
         unsigned int column;
-        uint16_t source_y = (uint16_t)(y + row);
+        unsigned int source_y = y + row;
         if (source_y >= luma->height)
             source_y = luma->height - 1U;
         for (column = 0U; column < 8U; ++column) {
-            uint16_t source_x = (uint16_t)(x + column);
+            unsigned int source_x = x + column;
             if (source_x >= luma->width)
                 source_x = luma->width - 1U;
             samples[row * 8U + column] =

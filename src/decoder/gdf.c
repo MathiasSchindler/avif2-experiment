@@ -107,7 +107,7 @@ int16_t av2h_deblock_side_threshold(size_t index) {
     return deblock_side_threshold[index < count ? index : count - 1U];
 }
 
-static unsigned int gdf_gradient_sum(const uint16_t gradient[4][6][6], unsigned int direction,
+static unsigned int gdf_gradient_sum(uint16_t gradient[4][6][6], unsigned int direction,
                                      unsigned int row, unsigned int column) {
     unsigned int sum = 0U;
     unsigned int y;

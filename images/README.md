@@ -331,6 +331,25 @@ These results cover the three sampled photographs at `cpu-used=9`, not
 the high-effort profiles or other workloads. The project Linux no-libc
 decoder also matched the new AVM output exactly on all 84 corpus streams.
 
+For the Scarlet Flycatcher QP spectrum, the same pinned build encodes all
+256 8-bit I420 QPs and compares speed 4 with and without quantization
+matrices at six shared QPs. Run it with independent per-image workers:
+
+```sh
+python3 tools/run_avm_qp_spectrum.py --jobs 12
+```
+
+The local [spectrum directory](../experimental/spectrum/flycatcher/) holds
+the raw OBUs, decoded previews, and a checkpointed `spectrum.json`.
+`--resume` checks the saved inputs and outputs, then runs the remaining
+cases. The final CSV reports bytes, bits per pixel, PSNR, SSIM, and XPSNR
+against the prepared I420 input rather than the RGB master.
+
+On this photo, speed 4 without quantization matrices used 0.2% fewer bytes
+than speed 9 at matched XPSNR across the six checkpoints. Enabling matrices
+at speed 4 increased matched-XPSNR size by 3.5% versus speed 9. These are
+single-image results; use the decoded previews to assess texture retention.
+
 ### Moving AVM oracle
 
 `prepared/` contains ImageMagick/FFmpeg-generated masters and raw encoder

@@ -1548,7 +1548,7 @@ Av2hStatus av2h_predict_cardinal_u16(const Av2hLeafMode *mode, uint16_t width, u
                 mode->mode == AV2H_INTRA_VERTICAL
                     ? have_above  ? above[column < above_count ? column : above_count - 1U]
                       : have_left ? left[0]
-                                  : (domain->midpoint - 1U)
+                                  : (uint16_t)(domain->midpoint - 1U)
                 : have_left  ? left[row < left_count ? row : left_count - 1U]
                 : have_above ? above[0]
                              : (domain->midpoint + 1U);

@@ -45,7 +45,10 @@ def execute(command: list[str], timeout: int) -> subprocess.CompletedProcess[str
     return result
 
 
-def quality(ffmpeg: str, source: Path, decoded: Path, width: int, height: int) -> dict[str, float]:
+def quality(
+    ffmpeg: str, source: Path, decoded: Path, width: int, height: int, *,
+    allow_infinite: bool = False,
+) -> dict[str, float]:
     raw = ["-f", "rawvideo", "-pixel_format", "yuv420p", "-video_size", f"{width}x{height}"]
     result = execute([
         ffmpeg, "-hide_banner", "-nostats",
@@ -62,7 +65,7 @@ def quality(ffmpeg: str, source: Path, decoded: Path, width: int, height: int) -
         if match is None:
             raise RuntimeError(f"missing {key} in FFmpeg output:\n{result.stderr}")
         value = float(match[1])
-        if not math.isfinite(value):
+        if not allow_infinite and not math.isfinite(value):
             raise ValueError(f"{decoded}: rate comparison requires finite quality values")
         metrics[key] = value
     return metrics

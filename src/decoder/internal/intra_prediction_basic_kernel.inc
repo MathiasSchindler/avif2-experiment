@@ -15,7 +15,7 @@ static void AV2H_KERNEL_NAME(
         for (column = 0U; column < width; ++column) {
             uint16_t top = have_above  ? references->above[column]
                            : have_left ? references->left[0]
-                                       : domain->midpoint - 1U;
+                                       : (uint16_t)(domain->midpoint - 1U);
             uint16_t side = have_left    ? references->left[row]
                             : have_above ? references->above[0]
                                          : domain->midpoint + 1U;

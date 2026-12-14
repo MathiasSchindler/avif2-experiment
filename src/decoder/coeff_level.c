@@ -537,7 +537,7 @@ Av2hStatus av2h_coeff_block_read(Av2hRangeDecoder *decoder, Av2hCoeffLevelCdfs *
                 av2h_coeff_base_context(block, hidden_position, vertical, column_scan);
             uint32_t hidden_symbol;
             if (base_context >= 15U)
-                base_context -= 15U;
+                base_context = (uint8_t)(base_context - 15U);
             if (base_context >= 5U)
                 return AV2H_INVALID_DATA;
             hidden_symbol = av2h_range_read_adaptive(decoder, cdfs->parity_base[base_context], 4U);
@@ -590,7 +590,7 @@ Av2hStatus av2h_coeff_block_read(Av2hRangeDecoder *decoder, Av2hCoeffLevelCdfs *
         block->diagnostic_kind = adaptive_sign ? 4U : 5U;
         if (adaptive_sign) {
             sign = (uint8_t)av2h_range_read_adaptive(decoder,
-                                                     parity_hidden != 0U && scan_index == 0U
+                                                     parity_hidden != 0U
                                                          ? cdfs->parity_dc_sign[sign_context]
                                                          : cdfs->dc_sign[sign_context],
                                                      2U);

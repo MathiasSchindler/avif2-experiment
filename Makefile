@@ -772,6 +772,14 @@ test-c: test-host-build test-private-headers
 		--output $(HOST_BUILD_DIR)/baya-weaver-default-restoration.i444 \
 		--expected 9c2a8c60a095c81d88f525433bb2742afae4d80582a1fea7c0d529b1d795cb1a
 	$(PYTHON) tools/build_checks.py parity --decoder $(HOST_DECODER) \
+		--input tests/fixtures/scarlet-flycatcher-no-tcq.obu \
+		--output $(HOST_BUILD_DIR)/scarlet-flycatcher-no-tcq.i420 \
+		--expected 6c868f4b7e4977bf9001b741fd91d7b21df0e468630c20ca6fb0355894c08b11
+	$(PYTHON) tools/build_checks.py parity --decoder $(HOST_DECODER) \
+		--input tests/fixtures/scarlet-flycatcher-no-tcq-no-ccso.obu \
+		--output $(HOST_BUILD_DIR)/scarlet-flycatcher-no-tcq-no-ccso.i420 \
+		--expected c11dbf1606ee02954699756e131f026e3fa45c44d7c5c585112913e0eadfbc48
+	$(PYTHON) tools/build_checks.py parity --decoder $(HOST_DECODER) \
 		--input tests/fixtures/10bit/baya-weaver-default-i420.obu \
 		--output $(HOST_BUILD_DIR)/baya-weaver-default.yuv420p10le \
 		--expected adb18c7fee3fc2c77e40316c3fe6582d4fe13620b6467ae8fab17dcc4f96f285

@@ -555,7 +555,7 @@ static Av2hStatus mhccp_predict_direction01(
             chroma_plane->data[(size_t)chroma_y * chroma_plane->stride_samples + chroma_x]);
         ++count;
     }
-    for (sample = have_top ? 0U : 1U; sample < left_count; ++sample) {
+    for (sample = (uint16_t)!have_top; sample < left_count; ++sample) {
         uint16_t chroma_x = (uint16_t)(block_x - 1U);
         uint16_t chroma_y = (uint16_t)(block_y + sample);
         int32_t vector[3U];
@@ -864,7 +864,7 @@ mhccp_predict_u16_444(const Av2hChromaLeafMode *mode, const Av2hReconstructionPl
             chroma_plane->data[(size_t)chroma_y * chroma_plane->stride_samples + chroma_x]);
         ++count;
     }
-    for (sample = have_top ? 0U : 1U; sample < left_count; ++sample) {
+    for (sample = (uint16_t)!have_top; sample < left_count; ++sample) {
         uint16_t chroma_x = (uint16_t)(block_x - 1U);
         uint16_t chroma_y = (uint16_t)(block_y + sample);
         int32_t center =
@@ -1169,7 +1169,7 @@ Av2hStatus av2h_mhccp_predict_observed_u16(const Av2hChromaLeafMode *mode,
                              av2h_chroma_plane_coded_sample_u16(chroma_plane, chroma_x, chroma_y));
         ++count;
     }
-    for (sample = have_top ? 0U : 1U; sample < left_count; ++sample) {
+    for (sample = (uint16_t)!have_top; sample < left_count; ++sample) {
         uint16_t chroma_x = (uint16_t)(block_x - 1U);
         uint16_t chroma_y = (uint16_t)(block_y + sample);
         int32_t center =

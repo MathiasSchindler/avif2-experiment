@@ -90,6 +90,9 @@ make decoder
 ```
 
 That hosted executable is written to `build/native/av2heif-decoder`.
+On Linux, build the same hosted decoder with GCC using `make decoder CC=gcc`.
+Use a separate `NATIVE_BUILD_DIR` when switching compilers to avoid reusing
+objects from another toolchain.
 
 Production C formatting uses clang-format 22.x and the root `.clang-format`:
 

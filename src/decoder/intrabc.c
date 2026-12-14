@@ -130,14 +130,13 @@ static void build_intrabc_candidates(const Av2hSequenceState *sequence, const Av
             add_intrabc_candidate(candidates, count, context, 1U);
             context = intrabc_spatial_context(state, row - 1, above_right_column);
             add_intrabc_candidate(candidates, count, context,
-                                  above_right_column - column <= -1 ? 0U : 1U);
+                                  (uint8_t)(above_right_column >= column));
             if (height_mi > 1U) {
                 context = intrabc_spatial_context(state, row, column - 1);
                 add_intrabc_candidate(candidates, count, context, 1U);
             }
             context = intrabc_spatial_context(state, row - 1, above_column);
-            add_intrabc_candidate(candidates, count, context,
-                                  above_column - column <= -1 ? 0U : 1U);
+            add_intrabc_candidate(candidates, count, context, (uint8_t)(above_column >= column));
             context = intrabc_spatial_context(state, row + (int32_t)height_mi, column - 1);
             add_intrabc_candidate(candidates, count, context, 1U);
             context = intrabc_spatial_context(state, row - 1, top_right_column);

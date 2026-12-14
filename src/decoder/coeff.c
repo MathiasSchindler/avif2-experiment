@@ -372,7 +372,8 @@ Av2hStatus av2h_coeff_contexts_from_state(const Av2hCoeffContextState *state, ui
         const uint8_t *u_above = coefficient_plane(state->above, state->above_count, 1U);
         const uint8_t *u_left = coefficient_plane(state->left, state->left_count, 1U);
         unsigned int u_nonzero = (u_above[leaf->column] & 7U) | (u_left[left_index] & 7U);
-        unsigned int neighbor_count = (above_nonzero != 0U) + (left_nonzero != 0U);
+        unsigned int neighbor_count =
+            (above_nonzero != 0U ? 1U : 0U) + (left_nonzero != 0U ? 1U : 0U);
         *txb_skip_context = (uint8_t)(neighbor_count + (u_nonzero != 0U ? 6U : 0U));
     }
     *dc_sign_context = dc_sign < 0 ? 1U : dc_sign > 0 ? 2U : 0U;
@@ -453,7 +454,8 @@ Av2hStatus av2h_coeff_contexts_from_state_for_coding_block(
     } else if (plane == 1U) {
         *txb_skip_context = (uint8_t)(6U + (above_nonzero != 0U) + (left_nonzero != 0U));
     } else {
-        unsigned int neighbor_count = (above_nonzero != 0U) + (left_nonzero != 0U);
+        unsigned int neighbor_count =
+            (above_nonzero != 0U ? 1U : 0U) + (left_nonzero != 0U ? 1U : 0U);
         unsigned int coding_offset = coding_width * coding_height > tx_width * tx_height ? 3U : 0U;
         *txb_skip_context = (uint8_t)(neighbor_count + coding_offset);
     }

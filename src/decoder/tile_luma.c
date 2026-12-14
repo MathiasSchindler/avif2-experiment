@@ -534,11 +534,9 @@ static Av2hStatus tile_read_luma_tx_partition(Av2hTileDecoder *decoder,
     } else {
         uint8_t fixed_two_way = (uint8_t)(coding_node->block_size == AV2H_BLOCK_4X8 ||
                                           coding_node->block_size == AV2H_BLOCK_8X4);
-        uint8_t context = coding_node->block_size == AV2H_BLOCK_4X16 ||
-                                  coding_node->block_size == AV2H_BLOCK_4X32 ||
-                                  coding_node->block_size == AV2H_BLOCK_4X64
-                              ? 0U
-                              : 1U;
+        uint8_t context = (uint8_t)(coding_node->block_size != AV2H_BLOCK_4X16 &&
+                                    coding_node->block_size != AV2H_BLOCK_4X32 &&
+                                    coding_node->block_size != AV2H_BLOCK_4X64);
         symbol = 0U;
         if (!fixed_two_way && !decoder->entropy_state.sequence->reduced_tx_partition_set) {
             symbol = av2h_range_read_adaptive(
@@ -1001,13 +999,15 @@ Av2hStatus av2h_tile_decoder_next_luma(Av2hTileDecoder *decoder, Av2hTileLumaLea
     status = tile_read_luma_tx_partition(decoder, &leaf->node, &leaf->mode);
     if (status != AV2H_OK)
         return av2h_tile_decoder_fail(decoder, status);
-    status =
-        decoder->luma.selected_tx_count != 0U
-            ? (tx_count = decoder->luma.selected_tx_count, AV2H_OK)
-        : leaf->mode.q_index == 0U && leaf->mode.lossless_tx_size_large == 0U
-            ? av2h_luma_lossless_tx_node_count(&leaf->node, (uint16_t)decoder->traversal.mi_columns,
-                                               (uint16_t)decoder->traversal.mi_rows, &tx_count)
-            : av2h_luma_tx_node_count(leaf->node.block_size, &tx_count);
+    if (decoder->luma.selected_tx_count != 0U) {
+        tx_count = decoder->luma.selected_tx_count;
+    } else if (leaf->mode.q_index == 0U && leaf->mode.lossless_tx_size_large == 0U) {
+        status =
+            av2h_luma_lossless_tx_node_count(&leaf->node, (uint16_t)decoder->traversal.mi_columns,
+                                             (uint16_t)decoder->traversal.mi_rows, &tx_count);
+    } else {
+        status = av2h_luma_tx_node_count(leaf->node.block_size, &tx_count);
+    }
     if (status != AV2H_OK)
         return av2h_tile_decoder_fail(decoder, status);
     if (tx_count > 1U) {
