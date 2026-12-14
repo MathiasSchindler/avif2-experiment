@@ -45,7 +45,7 @@ static void AV2H_KERNEL_NAME(gdf_filter_block, gdf_filter_block_u16)(
 ) {
     uint16_t gradient[4][6][6];
     unsigned int gradient_sums[4][2][2];
-    AV2H_KERNEL_TYPE(uint8_t, uint16_t) samples[16][16];
+    AV2H_KERNEL_TYPE(uint8_t, uint16_t) samples[GDF_WINDOW_STRIDE * GDF_WINDOW_STRIDE];
     uint8_t classes[2][2];
     unsigned int stripe_number = ((unsigned int)block_y + 8U) / 64U;
     int stripe_start = (int)(stripe_number * 64U) - 8;
@@ -55,10 +55,10 @@ static void AV2H_KERNEL_NAME(gdf_filter_block, gdf_filter_block_u16)(
         stripe_start = bounds->top;
     if (stripe_end >= bounds->bottom)
         stripe_end = bounds->bottom - 1;
-    for (row = 0U; row < 16U; ++row) {
+    for (row = 0U; row < GDF_WINDOW_STRIDE; ++row) {
         unsigned int column;
-        for (column = 0U; column < 16U; ++column) {
-            samples[row][column] = AV2H_KERNEL_NAME(
+        for (column = 0U; column < GDF_WINDOW_STRIDE; ++column) {
+            samples[row * GDF_WINDOW_STRIDE + column] = AV2H_KERNEL_NAME(
                 gdf_source_sample,
                 gdf_source_sample_u16)(cdef_luma, deblocked_luma, (int)block_x - 6 + (int)column,
                                   (int)block_y - 6 + (int)row, stripe_start, stripe_end, bounds);
@@ -74,9 +74,11 @@ static void AV2H_KERNEL_NAME(gdf_filter_block, gdf_filter_block_u16)(
                 int dy = direction_offset[direction][1];
                 int x = (int)column + 5;
                 int y = (int)row + 5;
-                int center = samples[y][x];
-                int first = samples[y - dy][x - dx];
-                int second = samples[y + dy][x + dx];
+                int index = y * GDF_WINDOW_STRIDE + x;
+                int offset = dy * GDF_WINDOW_STRIDE + dx;
+                int center = samples[index];
+                int first = samples[index - offset];
+                int second = samples[index + offset];
                 gradient[direction][row][column] =
                     (uint16_t)av2h_sample_abs(center * 2 - first - second);
             }
@@ -97,25 +99,27 @@ static void AV2H_KERNEL_NAME(gdf_filter_block, gdf_filter_block_u16)(
                                              (diagonal_zero > diagonal_one ? 0U : 2U));
         }
     }
-    for (row = 0U; row < 4U; ++row) {
+    /* Each 2x2 group shares a class and four gradient inputs, but not its spatial inputs. */
+    for (row = 0U; row < 4U; row += 2U) {
         unsigned int column;
-        for (column = 0U; column < 4U; ++column) {
+        for (column = 0U; column < 4U; column += 2U) {
             unsigned int class_index = classes[row >> 1U][column >> 1U];
-            int accumulator[3] = {0, 0, 0};
+            unsigned int origin = (row + 6U) * GDF_WINDOW_STRIDE + column + 6U;
+            int spatial[3][4] = {{0}};
+            int shared[3] = {0, 0, 0};
             unsigned int kernel_index;
             unsigned int output_index;
-            size_t destination_index =
-                ((size_t)block_y + row) * destination->stride_samples + block_x + column;
-            int center = samples[row + 6U][column + 6U];
-            for (kernel_index = 0U; kernel_index < 22U; ++kernel_index) {
+            unsigned int lane;
+            for (kernel_index = 0U; kernel_index < 18U; ++kernel_index) {
                 unsigned int alpha =
                     gdf_alpha[gdf_alpha_index(qp_index, kernel_index, class_index)];
-                int combination;
-                if (kernel_index < 18U) {
-                    int dy = gdf_coordinates[kernel_index][0];
-                    int dx = gdf_coordinates[kernel_index][1];
-                    int above = samples[(int)row + 6 - dy][(int)column + 6 - dx] - center;
-                    int below = samples[(int)row + 6 + dy][(int)column + 6 + dx] - center;
+                unsigned int offset = gdf_offsets[kernel_index];
+                for (lane = 0U; lane < 4U; ++lane) {
+                    unsigned int index = origin + (lane >> 1U) * GDF_WINDOW_STRIDE + (lane & 1U);
+                    int center = samples[index];
+                    int above = samples[index - offset] - center;
+                    int below = samples[index + offset] - center;
+                    int combination;
 #if AV2H_KERNEL_WIDE
                     /* Learned spatial inputs use 10-bit units, independently of sample depth. */
                     if (domain->bit_depth < 10U) {
@@ -133,28 +137,38 @@ static void AV2H_KERNEL_NAME(gdf_filter_block, gdf_filter_block_u16)(
                     above = av2h_sample_clamp(above, -(int)alpha, (int)alpha);
                     below = av2h_sample_clamp(below, -(int)alpha, (int)alpha);
                     combination = av2h_sample_clamp(above + below, -512, 511);
-                } else {
-#if AV2H_KERNEL_WIDE
-                    unsigned int value =
-                        gradient_sums[kernel_index - 18U][row >> 1U][column >> 1U] >>
-                        (domain->bit_depth - 6U);
-#else
-                    unsigned int value =
-                        gradient_sums[kernel_index - 18U][row >> 1U][column >> 1U] >> 2U;
-#endif
-                    combination = value < alpha ? (int)value : (int)alpha;
+                    for (output_index = 0U; output_index < 3U; ++output_index) {
+                        spatial[output_index][lane] +=
+                            combination * gdf_weight[gdf_weight_index(qp_index, output_index,
+                                                                      kernel_index, class_index)];
+                    }
                 }
+            }
+            for (kernel_index = 18U; kernel_index < 22U; ++kernel_index) {
+                unsigned int alpha =
+                    gdf_alpha[gdf_alpha_index(qp_index, kernel_index, class_index)];
+                unsigned int value = gradient_sums[kernel_index - 18U][row >> 1U][column >> 1U];
+                int combination;
+#if AV2H_KERNEL_WIDE
+                value >>= domain->bit_depth - 6U;
+#else
+                value >>= 2U;
+#endif
+                combination = value < alpha ? (int)value : (int)alpha;
                 for (output_index = 0U; output_index < 3U; ++output_index) {
-                    accumulator[output_index] +=
+                    shared[output_index] +=
                         combination * gdf_weight[gdf_weight_index(qp_index, output_index,
                                                                   kernel_index, class_index)];
                 }
             }
-            {
+            for (lane = 0U; lane < 4U; ++lane) {
+                size_t x = (size_t)block_x + column + (lane & 1U);
+                size_t y = (size_t)block_y + row + (lane >> 1U);
+                size_t destination_index = y * destination->stride_samples + x;
                 unsigned int position = 0U;
                 for (output_index = 0U; output_index < 3U; ++output_index) {
                     int value = av2h_sample_round_pow2_signed(
-                        (accumulator[output_index] +
+                        (spatial[output_index][lane] + shared[output_index] +
                          gdf_bias[gdf_bias_index(qp_index, output_index)]) *
                             8,
                         15U);
@@ -162,8 +176,7 @@ static void AV2H_KERNEL_NAME(gdf_filter_block, gdf_filter_block_u16)(
                 }
 #if AV2H_KERNEL_WIDE
                 av2h_sample_clip_store_u16(
-                    destination->data, destination->stride_samples, (size_t)block_x + column,
-                    (size_t)block_y + row,
+                    destination->data, destination->stride_samples, x, y,
                     (int)destination->data[destination_index] +
                         av2h_sample_round_pow2_signed(
                             (int)gdf_intra_error[qp_index * 4096U + position] * (int)pixel_scale,
@@ -171,8 +184,7 @@ static void AV2H_KERNEL_NAME(gdf_filter_block, gdf_filter_block_u16)(
                     domain);
 #else
                 av2h_sample_clip_store_u8(
-                    destination->data, destination->stride_samples, (size_t)block_x + column,
-                    (size_t)block_y + row,
+                    destination->data, destination->stride_samples, x, y,
                     (int)destination->data[destination_index] +
                         av2h_sample_round_pow2_signed(
                             (int)gdf_intra_error[qp_index * 4096U + position] * (int)pixel_scale,

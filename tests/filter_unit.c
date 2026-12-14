@@ -1591,6 +1591,56 @@ static void test_gdf_frame_u16(void) {
           AV2H_INVALID_ARGUMENT);
 }
 
+static void test_gdf_u16_tile_stripe_corner(void) {
+    /* Scalar output at the right edge of the enabled tile, just below the stripe boundary. */
+    static const uint16_t expected[4][4] = {
+        {456U, 644U, 864U, 2U}, {665U, 876U, 26U, 218U},
+        {915U, 59U, 244U, 429U}, {76U, 285U, 457U, 654U}
+    };
+    uint16_t cdef_data[130U * 64U];
+    uint16_t deblocked_data[131U * 64U];
+    uint16_t output[135U * 64U];
+    Av2hFilterPlaneU16 cdef = { cdef_data, 130U, 128U, 64U };
+    Av2hFilterPlaneU16 deblocked = { deblocked_data, 131U, 128U, 64U };
+    Av2hFilterPlaneU16 destination = { output, 135U, 128U, 64U };
+    const uint8_t flags[2] = { 1U, 0U };
+    Av2hGdfControlMap controls = { flags, 2U, 2U, 1U, 64U };
+    Av2hSequenceState sequence = {0};
+    Av2hFrameState frame = {0};
+    sequence.superblock_size = 64U;
+    sequence.disable_loopfilters_across_tiles = 1U;
+    frame.width = 128U;
+    frame.height = 64U;
+    frame.tile_column_count = 2U;
+    frame.tile_row_count = 1U;
+    frame.tile_column_start_sb[1] = 1U;
+    frame.tile_column_start_sb[2] = 2U;
+    frame.tile_row_start_sb[1] = 1U;
+    frame.base_q_index = 220U;
+    frame.gdf_mode = 2U;
+    frame.gdf_qp_index = 3U;
+    frame.gdf_scale_index = 3U;
+    frame.gdf_block_size = 64U;
+    frame.gdf_block_columns = 2U;
+    frame.gdf_block_rows = 1U;
+    for (size_t y = 0U; y < 64U; ++y) {
+        for (size_t x = 0U; x < 128U; ++x) {
+            cdef_data[y * 130U + x] =
+                (uint16_t)((x * 17U + y * 29U + x * y * 3U + (x ^ y) * 7U) & 1023U);
+            deblocked_data[y * 131U + x] =
+                (uint16_t)((x * 41U + y * 13U + x * y * 5U) & 1023U);
+        }
+    }
+    CHECK(av2h_gdf_filter_frame_u16(
+        &destination, &cdef, &deblocked, &sequence, &frame, &controls,
+        &av2h_sample_domain_10bit) == AV2H_OK);
+    for (size_t y = 0U; y < 4U; ++y) {
+        CHECK(memcmp(output + (56U + y) * 135U + 60U, expected[y], sizeof(expected[y])) == 0);
+        CHECK(memcmp(output + (56U + y) * 135U + 64U, cdef_data + (56U + y) * 130U + 64U,
+                     64U * sizeof(uint16_t)) == 0);
+    }
+}
+
 static void test_gdf_stripe_boundary_sources(void) {
     uint8_t cdef_data[8U * 128U];
     uint8_t cdef_changed[8U * 128U];
@@ -2757,6 +2807,7 @@ int main(void) {
     test_cdef_frame();
     test_gdf_frame();
     test_gdf_frame_u16();
+    test_gdf_u16_tile_stripe_corner();
     test_gdf_stripe_boundary_sources();
     test_gdf_control_row_offset();
     test_band_only_and_control();

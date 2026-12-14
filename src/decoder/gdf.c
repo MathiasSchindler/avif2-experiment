@@ -8,9 +8,14 @@
 
 #include "gdf_data.inc"
 
-static const int8_t gdf_coordinates[18][2] = {{6, 0},  {5, 0}, {4, 0}, {3, 0}, {2, 1},  {2, 0},
-                                              {2, -1}, {1, 2}, {1, 1}, {1, 0}, {1, -1}, {1, -2},
-                                              {0, 6},  {0, 5}, {0, 4}, {0, 3}, {0, 2},  {0, 1}};
+#define GDF_WINDOW_STRIDE 16
+#define GDF_OFFSET(dy, dx) ((dy) * GDF_WINDOW_STRIDE + (dx))
+static const uint8_t gdf_offsets[18] = {
+    GDF_OFFSET(6, 0),  GDF_OFFSET(5, 0), GDF_OFFSET(4, 0),  GDF_OFFSET(3, 0), GDF_OFFSET(2, 1),
+    GDF_OFFSET(2, 0),  GDF_OFFSET(2, -1), GDF_OFFSET(1, 2), GDF_OFFSET(1, 1), GDF_OFFSET(1, 0),
+    GDF_OFFSET(1, -1), GDF_OFFSET(1, -2), GDF_OFFSET(0, 6), GDF_OFFSET(0, 5), GDF_OFFSET(0, 4),
+    GDF_OFFSET(0, 3),  GDF_OFFSET(0, 2), GDF_OFFSET(0, 1)};
+#undef GDF_OFFSET
 
 typedef struct {
     int left;
