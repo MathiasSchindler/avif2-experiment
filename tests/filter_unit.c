@@ -1238,6 +1238,43 @@ static void test_cdef_u16(void) {
     CHECK(source_data[8U * 16U + 8U] == 560U);
 }
 
+static void test_cdef_interior(void) {
+    uint8_t input[11U * 8U];
+    uint16_t input16[11U * 8U];
+    uint8_t full[8U * 8U], inner[8U * 8U];
+    uint16_t full16[8U * 8U], inner16[8U * 8U];
+    Av2hFilterPlane source = { input, 11U, 8U, 8U };
+    Av2hFilterPlaneU16 source16 = { input16, 11U, 8U, 8U };
+    Av2hFilterPlane checked = { full, 8U, 8U, 8U };
+    Av2hFilterPlane interior = { inner, 8U, 8U, 8U };
+    Av2hFilterPlaneU16 checked16 = { full16, 8U, 8U, 8U };
+    Av2hFilterPlaneU16 interior16 = { inner16, 8U, 8U, 8U };
+    for (size_t i = 0U; i < sizeof(input); ++i) {
+        input[i] = (uint8_t)(100U + (i * i + 3U * i) % 17U);
+        input16[i] = (uint16_t)(4U * input[i] + i % 4U);
+    }
+    /* The full block touches the view edges; the inner block has exactly two samples of margin. */
+    for (uint8_t direction = 0U; direction < 8U; ++direction) {
+        CHECK(av2h_cdef_filter_block(
+                  &checked, &source, 0U, 0U, 8U, 8U, 0U,
+                  13U, 4U, 5U, direction, 262144U) == AV2H_OK);
+        CHECK(av2h_cdef_filter_block(
+                  &interior, &source, 2U, 2U, 4U, 4U, 0U,
+                  13U, 4U, 5U, direction, 262144U) == AV2H_OK);
+        CHECK(av2h_cdef_filter_block_u16(
+                  &checked16, &source16, 0U, 0U, 8U, 8U, 1U,
+                  12U, 2U, 6U, direction, 0U, &av2h_sample_domain_10bit) == AV2H_OK);
+        CHECK(av2h_cdef_filter_block_u16(
+                  &interior16, &source16, 2U, 2U, 4U, 4U, 1U,
+                  12U, 2U, 6U, direction, 0U, &av2h_sample_domain_10bit) == AV2H_OK);
+        for (size_t y = 2U; y < 6U; ++y) {
+            size_t start = y * 8U + 2U;
+            CHECK(memcmp(full + start, inner + start, 4U) == 0);
+            CHECK(memcmp(full16 + start, inner16 + start, 4U * sizeof(uint16_t)) == 0);
+        }
+    }
+}
+
 static void test_cdef_u16_odd_geometry(void) {
     uint16_t source_y[24U * 16U];
     uint16_t source_u[12U * 8U];
@@ -2714,6 +2751,7 @@ int main(void) {
     test_i444_deblock_superblock_cadence();
     test_cdef();
     test_cdef_u16();
+    test_cdef_interior();
     test_cdef_u16_odd_geometry();
     test_cdef_rounding_and_parameters();
     test_cdef_frame();

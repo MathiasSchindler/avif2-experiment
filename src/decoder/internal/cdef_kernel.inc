@@ -107,18 +107,12 @@ static int AV2H_KERNEL_NAME(
     cdef_tap_u16)(const AV2H_KERNEL_TYPE(Av2hFilterPlane, Av2hFilterPlaneU16) *source, int x, int y, int center, unsigned int strength,
                     unsigned int damping, int *minimum, int *maximum, int clipping_required,
                     int weight) {
-    int sample;
     if (x < 0 || y < 0 || x >= (int)source->width || y >= (int)source->height) {
         return 0;
     }
-    sample = source->data[(size_t)y * source->stride_samples + (size_t)x];
-    if (clipping_required) {
-        if (sample < *minimum)
-            *minimum = sample;
-        if (sample > *maximum)
-            *maximum = sample;
-    }
-    return weight * cdef_constrain(sample - center, strength, damping);
+    return cdef_weighted_sample(source->data[(size_t)y * source->stride_samples + (size_t)x],
+                                center, strength, damping, minimum, maximum, clipping_required,
+                                weight);
 }
 Av2hStatus AV2H_KERNEL_NAME(av2h_cdef_filter_block, av2h_cdef_filter_block_u16)(
     AV2H_KERNEL_TYPE(Av2hFilterPlane, Av2hFilterPlaneU16) *destination, const AV2H_KERNEL_TYPE(Av2hFilterPlane, Av2hFilterPlaneU16) *source,
@@ -144,7 +138,11 @@ Av2hStatus AV2H_KERNEL_NAME(av2h_cdef_filter_block, av2h_cdef_filter_block_u16)(
     unsigned int adjusted_secondary = (unsigned int)secondary_strength << (domain->bit_depth - 8U);
 #else
     uint8_t adjusted_primary = primary_strength;
+    unsigned int adjusted_secondary = secondary_strength;
 #endif
+    CdefTapOffsets offsets[4];
+    unsigned int secondary_direction[2] = {(direction + 2U) & 7U, (direction + 6U) & 7U};
+    int interior;
     unsigned int tap_set;
     int clipping_required;
     uint16_t row;
@@ -184,11 +182,25 @@ Av2hStatus AV2H_KERNEL_NAME(av2h_cdef_filter_block, av2h_cdef_filter_block_u16)(
 #endif
 #if AV2H_KERNEL_WIDE
     tap_set = (adjusted_primary >> (domain->bit_depth - 8U)) & 1U;
-    clipping_required = adjusted_primary != 0U && adjusted_secondary != 0U;
 #else
     tap_set = adjusted_primary & 1U;
-    clipping_required = adjusted_primary != 0U && secondary_strength != 0U;
 #endif
+    clipping_required = adjusted_primary != 0U && adjusted_secondary != 0U;
+    /* The source view already accounts for any tile boundaries. */
+    interior = x >= 2U && y >= 2U && (uint32_t)x + width + 2U <= source->width &&
+               (uint32_t)y + height + 2U <= source->height;
+    if (interior) {
+        for (unsigned int i = 0U; i < 4U; ++i) {
+            unsigned int distance = i / 2U;
+            int sign = (i & 1U) == 0U ? -1 : 1;
+            offsets[i].primary =
+                cdef_offset(directions[direction][distance], sign, source->stride_samples);
+            for (unsigned int j = 0U; j < 2U; ++j) {
+                offsets[i].secondary[j] = cdef_offset(directions[secondary_direction[j]][distance],
+                                                      sign, source->stride_samples);
+            }
+        }
+    }
     for (row = 0U; row < height; ++row) {
         uint16_t column;
         for (column = 0U; column < width; ++column) {
@@ -198,34 +210,35 @@ Av2hStatus AV2H_KERNEL_NAME(av2h_cdef_filter_block, av2h_cdef_filter_block_u16)(
             int minimum = center;
             int maximum = center;
             int sum = 0;
-            unsigned int distance;
-            for (distance = 0U; distance < 2U; ++distance) {
-                int sign;
-                for (sign = -1; sign <= 1; sign += 2) {
-                    unsigned int secondary_index;
-                    int primary_y = directions[direction][distance][0];
-                    int primary_x = directions[direction][distance][1];
-                    sum += AV2H_KERNEL_NAME(
-                        cdef_tap,
-                        cdef_tap_u16)(source, sample_x + sign * primary_x, sample_y + sign * primary_y,
-                                 center, adjusted_primary, damping, &minimum, &maximum,
-                                 clipping_required, primary_taps[tap_set][distance]);
-                    for (secondary_index = 0U; secondary_index < 2U; ++secondary_index) {
-                        unsigned int secondary_direction =
-                            (direction + (secondary_index == 0U ? 2U : 6U)) & 7U;
-                        int secondary_y = directions[secondary_direction][distance][0];
-                        int secondary_x = directions[secondary_direction][distance][1];
-#if AV2H_KERNEL_WIDE
-                        sum += cdef_tap_u16(source, sample_x + sign * secondary_x,
-                                            sample_y + sign * secondary_y, center,
-                                            adjusted_secondary, damping, &minimum, &maximum,
-                                            clipping_required, 2 - (int)distance);
-#else
-                        sum += cdef_tap(source, sample_x + sign * secondary_x,
-                                        sample_y + sign * secondary_y, center, secondary_strength,
-                                        damping, &minimum, &maximum, clipping_required,
-                                        2 - (int)distance);
-#endif
+            if (interior) {
+                const AV2H_KERNEL_TYPE(uint8_t, uint16_t) *neighbors =
+                    source->data + (size_t)(sample_y - 2) * source->stride_samples + (sample_x - 2);
+                for (unsigned int i = 0U; i < 4U; ++i) {
+                    unsigned int distance = i / 2U;
+                    sum += cdef_weighted_sample(neighbors[offsets[i].primary], center,
+                                                adjusted_primary, damping, &minimum, &maximum,
+                                                clipping_required, primary_taps[tap_set][distance]);
+                    for (unsigned int j = 0U; j < 2U; ++j) {
+                        sum += cdef_weighted_sample(neighbors[offsets[i].secondary[j]], center,
+                                                    adjusted_secondary, damping, &minimum, &maximum,
+                                                    clipping_required, 2 - (int)distance);
+                    }
+                }
+            } else {
+                for (unsigned int distance = 0U; distance < 2U; ++distance) {
+                    for (int sign = -1; sign <= 1; sign += 2) {
+                        const int8_t *primary = directions[direction][distance];
+                        sum += AV2H_KERNEL_NAME(cdef_tap, cdef_tap_u16)(
+                            source, sample_x + sign * primary[1], sample_y + sign * primary[0],
+                            center, adjusted_primary, damping, &minimum, &maximum,
+                            clipping_required, primary_taps[tap_set][distance]);
+                        for (unsigned int j = 0U; j < 2U; ++j) {
+                            const int8_t *secondary = directions[secondary_direction[j]][distance];
+                            sum += AV2H_KERNEL_NAME(cdef_tap, cdef_tap_u16)(
+                                source, sample_x + sign * secondary[1],
+                                sample_y + sign * secondary[0], center, adjusted_secondary,
+                                damping, &minimum, &maximum, clipping_required, 2 - (int)distance);
+                        }
                     }
                 }
             }

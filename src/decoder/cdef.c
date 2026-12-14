@@ -14,6 +14,11 @@ typedef struct {
     uint16_t bottom;
 } CdefTileBounds;
 
+typedef struct {
+    size_t primary;
+    size_t secondary[2];
+} CdefTapOffsets;
+
 static CdefTileBounds cdef_tile_bounds(const Av2hSequenceState *sequence,
                                        const Av2hFrameState *frame, uint16_t x, uint16_t y) {
     CdefTileBounds bounds = {0U, 0U, frame->width, frame->height};
@@ -79,6 +84,22 @@ static int cdef_constrain(int difference, unsigned int threshold, unsigned int d
     if (constrained > (uint32_t)INT32_MAX)
         constrained = (uint32_t)INT32_MAX;
     return difference < 0 ? -(int)constrained : (int)constrained;
+}
+
+static int cdef_weighted_sample(int sample, int center, unsigned int strength, unsigned int damping,
+                                int *minimum, int *maximum, int clipping_required, int weight) {
+    if (clipping_required) {
+        if (sample < *minimum)
+            *minimum = sample;
+        if (sample > *maximum)
+            *maximum = sample;
+    }
+    return weight * cdef_constrain(sample - center, strength, damping);
+}
+
+/* Offsets from the top left of a 5x5 neighborhood stay nonnegative for both signs. */
+static size_t cdef_offset(const int8_t delta[2], int sign, size_t stride) {
+    return (size_t)(2 + sign * delta[0]) * stride + (size_t)(2 + sign * delta[1]);
 }
 
 /* Instantiate typed kernels after the shared helpers. */
