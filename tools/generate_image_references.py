@@ -22,8 +22,6 @@ PREPARED_ROOT = IMAGES_ROOT / "prepared"
 REFERENCE_ROOT = IMAGES_ROOT / "reference"
 PREPARED_LOCK_PATH = IMAGES_ROOT / "recipes" / "prepared-lock.json"
 ENCODINGS_PATH = IMAGES_ROOT / "recipes" / "encodings.json"
-AVM_ROOT = REPOSITORY_ROOT / "vendor" / "avm"
-AVM_BUILD_ROOT = REPOSITORY_ROOT / "build" / "reference" / "avm"
 EXPECTED_ENCODER_SHA256 = (
     "5894397c2a82382bcacf047f853dfd1d0543c75885f56922a77c5db95453110c"
 )
@@ -86,15 +84,13 @@ def normalize_command(command: list[str], scratch: Path) -> list[str]:
     return normalized
 
 
-def normalize_obus(path: Path) -> list[dict[str, object]]:
+def reference_obu_ledger(path: Path, preserve: bool) -> list[dict[str, object]]:
     entries = parse_obus(path.read_bytes())
-    normalized = [
-        entry.encoded for entry in entries if entry.name != "content_interpretation"
-    ]
-    if len(normalized) != len(entries):
-        path.write_bytes(b"".join(normalized))
+    structural = [entry for entry in entries if entry.name != "content_interpretation"]
+    if not preserve and len(structural) != len(entries):
+        path.write_bytes(b"".join(entry.encoded for entry in structural))
         entries = parse_obus(path.read_bytes())
-    names = [entry.name for entry in entries]
+    names = [entry.name for entry in structural]
     if names != ["temporal_delimiter", "sequence_header", "closed_loop_key"]:
         raise RuntimeError(f"unexpected OBU ledger for {path}: {names}")
     return [entry.ledger_entry() for entry in entries]
@@ -102,23 +98,28 @@ def normalize_obus(path: Path) -> list[dict[str, object]]:
 
 def verify_tools(
     revision: str,
-    expected_encoder_sha256: str,
-    expected_decoder_sha256: str,
+    install: str,
+    expected_encoder_sha256: str | None,
+    expected_decoder_sha256: str | None,
 ) -> tuple[Path, Path, dict[str, object]]:
-    encoder = AVM_BUILD_ROOT / "avmenc"
-    decoder = AVM_BUILD_ROOT / "avmdec"
+    source = REPOSITORY_ROOT / "vendor" / install
+    build = REPOSITORY_ROOT / "build" / "reference" / install
+    encoder = build / "avmenc"
+    decoder = build / "avmdec"
     if not encoder.is_file() or not decoder.is_file():
         raise RuntimeError("run scripts/setup-avm.sh before generating references")
-    actual_revision = run(["git", "-C", str(AVM_ROOT), "rev-parse", "HEAD"]).strip()
+    actual_revision = run(["git", "-C", str(source), "rev-parse", "HEAD"]).strip()
     if actual_revision != revision:
         raise RuntimeError(f"AVM revision is {actual_revision}, expected {revision}")
     encoder_hash = sha256(encoder)
     decoder_hash = sha256(decoder)
-    if encoder_hash != expected_encoder_sha256:
+    if expected_encoder_sha256 is not None and encoder_hash != expected_encoder_sha256:
         raise RuntimeError(f"unexpected avmenc SHA-256: {encoder_hash}")
-    if decoder_hash != expected_decoder_sha256:
+    if expected_decoder_sha256 is not None and decoder_hash != expected_decoder_sha256:
         raise RuntimeError(f"unexpected avmdec SHA-256: {decoder_hash}")
-    source_changes = run(["git", "-C", str(AVM_ROOT), "status", "--short"])
+    if install != "avm" and (build / "oracle-revision.txt").read_text().strip() != revision:
+        raise RuntimeError(f"AVM build revision does not match the corpus pin: {build}")
+    source_changes = run(["git", "-C", str(source), "status", "--short"])
     if source_changes.strip():
         raise RuntimeError("AVM source checkout is not clean")
     tools = {
@@ -181,7 +182,7 @@ def encode_command(
         "--good",
         f"--cpu-used={encoder_config['cpu_used']}",
         f"--threads={threads}",
-        "--row-mt=1",
+        f"--row-mt={int(encoder_config['row_mt'])}",
         f"--profile={profile}",
         "--bit-depth=8",
         "--input-bit-depth=8",
@@ -194,7 +195,7 @@ def encode_command(
         *encoder_config["profile_arguments"],
         "--end-usage=q",
         f"--qp={qp}",
-        "--test-decode=fatal",
+        f"--test-decode={encoder_config['test_decode']}",
         "--quiet",
         "-o",
         str(output),
@@ -264,10 +265,11 @@ def build_cases(
             )
     coverage = suite.get("format_coverage")
     if coverage is not None:
+        preparation_ids = coverage.get("preparation_ids") or [coverage["preparation_id"]]
         coverage_preparations = [
             preparation
             for preparation in prepared_lock["preparations"]
-            if preparation["preparation_id"] == coverage["preparation_id"]
+            if preparation["preparation_id"] in preparation_ids
         ]
         for preparation in coverage_preparations:
             for pixel_format in coverage["pixel_formats"]:
@@ -331,7 +333,9 @@ def generate_case(
     )
     manifest_path = destination / "manifest.json"
     if resume and manifest_path.is_file():
-        return destination
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        if manifest["avm"] == tools and manifest["encoder_threads"] == threads:
+            return destination
 
     source_output_name = {
         "i400": "gray8",
@@ -366,7 +370,7 @@ def generate_case(
             threads,
         )
         run(encode)
-        obu_ledger = normalize_obus(obu)
+        obu_ledger = reference_obu_ledger(obu, suite.get("preserve_obus", False))
         decode = decode_command(decoder, obu, decoded)
         run(decode)
         required_size = expected_size(pixel_format, width, height)
@@ -473,6 +477,7 @@ def write_lock(
 
 def main() -> None:
     parser = argparse.ArgumentParser()
+    parser.add_argument("--recipe", type=Path, default=ENCODINGS_PATH)
     parser.add_argument("--suite", help="encoding suite ID (defaults to the first suite)")
     parser.add_argument("--source", action="append", help="generate only this source ID")
     parser.add_argument("--preparation", action="append", help="generate only this preparation ID")
@@ -486,7 +491,7 @@ def main() -> None:
     )
     parser.add_argument("--resume", action="store_true")
     arguments = parser.parse_args()
-    encodings = json.loads(ENCODINGS_PATH.read_text(encoding="utf-8"))
+    encodings = json.loads(arguments.recipe.read_text(encoding="utf-8"))
     suite_id = arguments.suite or encodings["suites"][0]["id"]
     try:
         suite = next(suite for suite in encodings["suites"] if suite["id"] == suite_id)
@@ -525,11 +530,18 @@ def main() -> None:
     if not cases:
         raise SystemExit("no reference cases match the requested filters")
 
-    binary_sha256 = suite.get("avm_binary_sha256", {})
+    install = encodings.get("avm_install", "avm")
+    release_hashes = (
+        {"encoder": EXPECTED_ENCODER_SHA256, "decoder": EXPECTED_DECODER_SHA256}
+        if install == "avm"
+        else {}
+    )
+    binary_sha256 = suite.get("avm_binary_sha256", release_hashes)
     encoder, decoder, tools = verify_tools(
         encodings["avm_revision"],
-        binary_sha256.get("encoder", EXPECTED_ENCODER_SHA256),
-        binary_sha256.get("decoder", EXPECTED_DECODER_SHA256),
+        install,
+        binary_sha256.get("encoder"),
+        binary_sha256.get("decoder"),
     )
     ffmpeg = shutil.which("ffmpeg")
     if ffmpeg is None:

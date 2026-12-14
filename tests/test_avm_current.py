@@ -13,6 +13,18 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 
 import check_avm_current as oracle  # noqa: E402
+from compare_avm_encoders import matched_rate_change  # noqa: E402
+
+
+class MatchedRateTests(unittest.TestCase):
+    def test_constant_rate_reduction_on_partially_overlapping_curves(self) -> None:
+        older = [(30.0, 1000), (34.0, 2000), (38.0, 4000)]
+        newer = [(32.0, 1000), (36.0, 2000), (40.0, 4000)]
+        self.assertAlmostEqual(matched_rate_change(older, newer), (2**-0.5 - 1) * 100)
+
+    def test_rate_comparison_rejects_non_overlapping_curves(self) -> None:
+        with self.assertRaisesRegex(ValueError, "no shared quality interval"):
+            matched_rate_change([(30.0, 1000), (31.0, 2000)], [(32.0, 1000), (33.0, 2000)])
 
 
 class CurrentOracleTests(unittest.TestCase):

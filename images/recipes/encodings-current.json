@@ -1,0 +1,41 @@
+{
+  "schema_version": 1,
+  "avm_revision": "43229663eabbc1032faebe47199acc1cd6acddc3",
+  "avm_install": "avm-corpus",
+  "suites": [
+    {
+      "id": "current-prepared-8bit",
+      "lock_file": "current-prepared-reference-lock.json",
+      "preparation_ids": ["le896", "le1440"],
+      "baseline_pixel_format": "i420",
+      "baseline_qps": [152],
+      "format_coverage": {
+        "preparation_ids": ["le896", "le1440"],
+        "pixel_formats": ["i400", "i444"],
+        "qps": [152]
+      },
+      "preserve_obus": true,
+      "supplemental_outputs": {
+        "decoded_yuv_alias": false,
+        "decoded_png": false
+      },
+      "encoder": {
+        "codec": "av2",
+        "container": "obu",
+        "frames": 1,
+        "passes": 1,
+        "deadline": "good",
+        "cpu_used": 9,
+        "thread_policy": "4 fixed threads",
+        "threads": 4,
+        "parallel_jobs": 6,
+        "row_mt": false,
+        "bit_depth": 8,
+        "input_bit_depth": 8,
+        "rate_control": "q",
+        "test_decode": "fatal",
+        "profile_arguments": []
+      }
+    }
+  ]
+}

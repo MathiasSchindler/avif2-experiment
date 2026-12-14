@@ -66,8 +66,9 @@ def expected_keys(
                 )
     coverage = suite.get("format_coverage")
     if coverage is not None:
+        preparation_ids = coverage.get("preparation_ids") or [coverage["preparation_id"]]
         for preparation in preparations:
-            if preparation["preparation_id"] != coverage["preparation_id"]:
+            if preparation["preparation_id"] not in preparation_ids:
                 continue
             for pixel_format in coverage["pixel_formats"]:
                 for qp in coverage["qps"]:
@@ -144,6 +145,8 @@ def verify_files(
         raise ValueError(f"{manifest_path}: encoder QP is not recorded")
     if f"--cpu-used={suite['encoder']['cpu_used']}" not in manifest["commands"]["encode"]:
         raise ValueError(f"{manifest_path}: encoder CPU setting is not recorded")
+    if f"--row-mt={int(suite['encoder']['row_mt'])}" not in manifest["commands"]["encode"]:
+        raise ValueError(f"{manifest_path}: encoder row multithreading setting is not recorded")
     for argument in suite["encoder"]["profile_arguments"]:
         if argument not in manifest["commands"]["encode"]:
             raise ValueError(f"{manifest_path}: missing profile argument {argument}")
@@ -317,6 +320,7 @@ def verify_suite(
 
 def main() -> None:
     parser = argparse.ArgumentParser()
+    parser.add_argument("--recipe", type=Path, default=ENCODINGS_PATH)
     selection = parser.add_mutually_exclusive_group()
     selection.add_argument(
         "--suite", help="encoding suite ID (defaults to the first suite)"
@@ -342,7 +346,7 @@ def main() -> None:
     if decoder is not None and not decoder.is_file():
         parser.error(f"decoder does not exist: {decoder}")
 
-    encodings = json.loads(ENCODINGS_PATH.read_text(encoding="utf-8"))
+    encodings = json.loads(arguments.recipe.read_text(encoding="utf-8"))
     prepared_lock = json.loads(PREPARED_LOCK_PATH.read_text(encoding="utf-8"))
     preparations = prepared_lock["preparations"]
     prepared = {

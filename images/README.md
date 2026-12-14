@@ -268,6 +268,67 @@ the parsed OBU ledger, and all output hashes. The current payload is
 was byte-identical for its OBU, decoded files, PNG, and manifest on this Linux
 host. This is measured local reproducibility, not yet a cross-platform claim.
 
+### Current prepared-image corpus
+
+The `current-prepared-8bit` research suite pins upstream AVM `main` at
+`43229663eabbc1032faebe47199acc1cd6acddc3` (14 December 2026) in
+[`recipes/encodings-current.json`](recipes/encodings-current.json). It
+adds 84 raw AV2 still streams: I400, I420, and I444 at QP 152 for each of the
+28 preparations, using the encoder's default coding tools at `cpu-used=9`.
+The original OBU bytes are kept, along with AVM-decoded planes and a manifest
+per case. The [suite lock](recipes/current-prepared-reference-lock.json)
+records their hashes and the exact encoder and decoder binary hashes.
+
+On Unix, build the exact revision and generate or verify the local files:
+
+```sh
+sh scripts/setup-avm.sh --corpus
+python3 tools/generate_image_references.py \
+  --recipe images/recipes/encodings-current.json --resume
+python3 tools/verify_image_references.py \
+  --recipe images/recipes/encodings-current.json --require-files
+```
+
+The media are ignored by Git and written under
+`reference/avm-43229663eabbc1032faebe47199acc1cd6acddc3/current-prepared-8bit/`.
+The separate pin does not replace the AVM v1.0.0 baseline or claim AVIF2
+conformance. It can be refreshed when newer encodes give better coverage.
+
+To compare the two revisions on the same host, build v1.0.0 with
+`make reference-avm` if needed and run the benchmark when other workloads
+are idle:
+
+```sh
+python3 tools/compare_avm_encoders.py --output build/avm-encoder-benchmark.json
+```
+
+The benchmark uses three `le896` I420 photos, four QPs, and two profiles:
+the legacy limited flags and no coding-tool overrides. Both versions use
+`cpu-used=9`, four threads, and row multithreading off. Timing excludes
+decoder self-checks and metric calculation; all reconstructions use the same
+new AVM decoder. FFmpeg must provide `psnr`, `ssim`, and `xpsnr`. The JSON
+records encode time, bytes, decoded quality, and the change in rate at
+matched quality over each pair of curves' shared range. These are objective
+metrics, not a visual preference test. If the run is interrupted, pass
+`--resume` with the same report path, sources, builds, and CPU affinity.
+
+On 14 December 2026, AVM `43229663` beat v1.0.0 on wall time in all 24
+matched input/profile/QP pairs on a Ryzen 9 7900. Each image's two versions
+were run on the same reserved physical core. The speedup is the median of
+12 paired ratios per profile; the rate changes are geometric means of the
+three per-image rate ratios at matched quality.
+
+| Profile | Median speedup | Rate at matched PSNR | Rate at matched SSIM | Rate at matched XPSNR |
+| --- | ---: | ---: | ---: | ---: |
+| Limited | 2.39x | -7.9% | -10.0% | -6.7% |
+| Default tools | 2.04x | -9.5% | -11.4% | -9.1% |
+
+Within the new build, default tools took 1.22-1.60x as long as limited
+tools (per-image median) and used 1.2-2.9% fewer bytes at matched PSNR.
+These results cover the three sampled photographs at `cpu-used=9`, not
+the high-effort profiles or other workloads. The project Linux no-libc
+decoder also matched the new AVM output exactly on all 84 corpus streams.
+
 ### Moving AVM oracle
 
 `prepared/` contains ImageMagick/FFmpeg-generated masters and raw encoder
