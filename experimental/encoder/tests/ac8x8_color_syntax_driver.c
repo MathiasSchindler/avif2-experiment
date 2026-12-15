@@ -84,7 +84,7 @@ static EncStatus private_color_ac_tile(
                 &writer, 0U, enc_syntax_do_split_cdf(&cdfs, 0U, 0U),
                 2U, 1) != ENC_OK ||
             write_m3_intra_mode(
-                &writer, &cdfs, 8U, 8U, 2U, 0U, 0U, 0U, 0U, 0U) != ENC_OK ||
+                &writer, &cdfs, 8U, 8U, 2U, 0U, 0U, 0U, (EncMrl){0}) != ENC_OK ||
             enc_range_writer_symbol(
                 &writer, 0U,
                 enc_syntax_tx_do_partition_cdf(&cdfs, 0U, 0U, 1U),

@@ -8,6 +8,7 @@
 #define ENC_M4_MIN_LEVEL_MAGNITUDE 1U
 #define ENC_M4_MAX_LEVEL_MAGNITUDE 4U
 #define ENC_RD_ADST8 2U
+#define ENC_RD_BLEND8 3U
 
 #define ENC_DO_SPLIT_ROWS 128U
 #define ENC_RECT_TYPE_ROWS 128U
@@ -100,6 +101,7 @@ typedef struct {
 
 typedef struct {
     int8_t alpha[2U];
+    uint8_t token;
 } EncUvMode;
 
 typedef struct {
@@ -236,6 +238,9 @@ EncStatus enc_m3_sequence_header(void *data, size_t capacity, size_t *size,
 EncStatus enc_m3_sequence_header_for_format(
     void *data, size_t capacity, size_t *size,
     size_t width, size_t height, unsigned int chroma_format_idc);
+EncStatus enc_sequence_header_uv_modes(
+    void *data, size_t capacity, size_t *size, size_t width, size_t height,
+    unsigned int format, const EncQuantizerDeltaConfig *config);
 EncStatus enc_m3_sequence_header_for_qdelta(
     void *data, size_t capacity, size_t *size,
     size_t width, size_t height, unsigned int chroma_format_idc,
@@ -325,7 +330,7 @@ EncStatus enc_rect_rd_color_tile(
     void *data, size_t capacity, size_t *size, size_t width, size_t height,
     const int16_t *u, const int16_t *v, size_t chroma_count,
     unsigned int format, unsigned int qindex, const uint8_t *luma_grid,
-    const uint8_t *uv_splits, size_t uv_split_count,
+    const uint8_t *uv_splits, size_t uv_split_count, const EncUvMode *uv,
     EncPartitionRdLeafSearch search, void *opaque, EncRdSplitSearch choose_split);
 EncStatus enc_partition_rd_yuv_chroma_grid_tile_q(
     void *data, size_t capacity, size_t *size,

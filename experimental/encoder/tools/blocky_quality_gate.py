@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check extended angles and reference lines against the locked angular search."""
+"""Check joint directional, blended MRLS and UV search against single-line MRLS."""
 
 import argparse
 import json
@@ -50,7 +50,8 @@ def measure(job):
     decoded = decode_exact(obu, fmt, avm, project, work)
     if decoded != local.read_bytes():
         raise ValueError(f"{name}: local reconstruction mismatch")
-    if stats.get("cfl_blocks"):
+    if (stats.get("cfl_blocks") and not stats["tree_angular"] and
+            not stats["tree_uv_directional"] and not stats["tree_uv_paeth"]):
         previous = METRICS / "blocky-m3-gate" / f"{name}.obu"
         before = decode_exact(previous, fmt, avm, project, work)
         if decoded[:w*h] != before[:w*h]:
@@ -107,7 +108,7 @@ def main():
           json.loads((METRICS / "blocky-m2-gate.json").read_text())["cases"]}
     m3 = {r["id"]: r for r in
           json.loads((METRICS / "blocky-m3-gate.json").read_text())["cases"]}
-    previous_path = METRICS / "astra-angular-gate.json"
+    previous_path = METRICS / "astra-mrl-gate.json"
     previous = {r["id"]: r for r in json.loads(previous_path.read_text())["cases"]}
     baya, _ = baya_weaver_cases()
     prepared, _ = prepared_corpus_cases("smallest", None)
@@ -124,7 +125,7 @@ def main():
         rectangles = []
         recursive = []
         angular = []
-        extended = []
+        joint = []
         cfl = []
         for r in cases:
             name = r["id"]
@@ -134,21 +135,21 @@ def main():
                 raise ValueError(f"{name}: source or workspace changed")
             tree = r["tree"]
             if tree["angular"]:
-                if tree["selected"] or r["format"] != "i400":
-                    raise ValueError(f"{name}: unexpected angular combination")
                 angular.append(name)
             lines = sum(tree[f"mrl{i}"] for i in (1, 2, 3))
-            if max(lines, tree["outward"]) > tree["angular"]:
+            uv = tree["uv_directional"] + tree["uv_paeth"]
+            if (max(lines, tree["outward"]) > tree["angular"] or
+                    tree["blended"] > lines or (uv and r["format"] == "i400")):
                 raise ValueError(f"{name}: inconsistent emitted directional counts")
             if r["obu_sha256"] != incumbent["obu_sha256"]:
-                if not tree["angular"] or not (tree["outward"] or lines):
+                if not (tree["blended"] or uv or (tree["angular"] and tree["selected"])):
                     raise ValueError(f"{name}: changed without a new directional tool")
                 if (r["bytes"] > incumbent["bytes"] or
                         any(a > b for a, b in zip(r["sse"], incumbent["sse"], strict=True)) or
                         (r["bytes"] == incumbent["bytes"] and r["sse"] == incumbent["sse"])):
                     raise ValueError(f"{name}: no strict gain against the previous search")
-                extended.append(name)
-                r["stream"] = f"astra-mrl-gate/{name}.obu"
+                joint.append(name)
+                r["stream"] = f"astra-p2-gate/{name}.obu"
             else:
                 r["stream"] = incumbent["stream"]
                 if sha256_file(METRICS / r["stream"]) != r["obu_sha256"]:
@@ -206,13 +207,15 @@ def main():
         if set(previous) != {r["id"] for r in cases} or not rectangles or not any(
                 r["tree"]["selected"] and r["tree"]["split8"] for r in cases):
             raise ValueError("Expected complete Astra corpus and an emitted depth-two gain")
-        if not extended or not all(any(r["tree"][tool] for r in cases)
-                                   for tool in ("outward", "mrl1", "mrl2", "mrl3")):
-            raise ValueError("Expected outward angles and all three additional reference lines")
-        # A new winner may displace every historical 16x16 transform witness.
-        prior_partitions = {n for n, r in previous.items() if r["partition_selected"]}
-        if not prior_partitions or prior_partitions - set(partitions) - set(extended) or not cfl:
-            raise ValueError("Missing mixed transform incumbent, strict replacement or CfL gain")
+        if not cfl or not all(any(r["tree"][tool] for r in cases)
+                              for tool in ("outward", "mrl1", "mrl2", "mrl3", "blended")):
+            raise ValueError("Expected CfL, outward angles, all three extra lines and blending")
+        for fmt in ("i400", "i420", "i444"):
+            if not any(r["format"] == fmt and r["id"] in joint and r["tree"]["blended"]
+                       and r["tree"]["selected"] and (fmt == "i400" or
+                       (r["tree"]["uv_directional"] and r["tree"]["uv_paeth"]))
+                       for r in cases):
+                raise ValueError(f"{fmt}: missing real-image joint prediction win")
         if not any(r["cdef_strength"] and not r["restoration_units"] for r in cases) or \
                 not any(r["restoration_units"] for r in cases):
             raise ValueError("Expected CDEF alone and CDEF with restoration")
@@ -233,7 +236,7 @@ def main():
             "prediction_split_wins": rectangles,
             "recursive_wins": recursive,
             "angular_wins": angular,
-            "extended_wins": extended,
+            "joint_wins": joint,
             "previous_report_sha256": sha256_file(previous_path),
             "before": totals([(r["bytes"], r["sse"]) for r in previous.values()]),
             "after": totals([(r["bytes"], r["sse"]) for r in cases]),
@@ -245,14 +248,14 @@ def main():
                       (CLI, DRIVER, args.avmdec, args.project_decoder)},
             "cases": cases,
         }
-        streams = METRICS / "astra-mrl-gate"
+        streams = METRICS / "astra-p2-gate"
         streams.mkdir(exist_ok=True)
-        for name in extended:
+        for name in joint:
             (streams / (name + ".obu")).write_bytes((Path(tmp) / name / "rd.obu").read_bytes())
-        (METRICS / "astra-mrl-gate.json").write_text(
+        (METRICS / "astra-p2-gate.json").write_text(
             json.dumps(report, indent=2, sort_keys=True) + "\n")
         print("Quality gate PASS", report["before"], report["after"],
-              "extended:", extended)
+              "joint:", joint)
 
 
 if __name__ == "__main__":

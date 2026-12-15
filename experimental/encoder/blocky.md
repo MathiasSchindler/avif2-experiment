@@ -8,7 +8,7 @@ describe the encoder at each milestone, not the defaults of the current build.
 `make -C experimental/encoder blocky-quality-gate` runs the default CLI and a
 separate core encode of every input, compares OBU bytes and checks **actual
 reconstructed pixels** against AVM and the project decoder. See the
-[current report](metrics/astra-mrl-gate.json) and [Astra results](docs/plan-astra.md#priority-1-prediction-partitions).
+[current report](metrics/astra-p2-gate.json) and [Astra results](docs/plan-astra.md#priority-1-prediction-partitions).
 The following figures are the [pre-Astra baseline](metrics/blocky-quality-gate.json).
 
 - All 38 cases passed: eight Baya qindices in three formats and 14 full
@@ -407,8 +407,10 @@ Status: **explicit CfL verified** for aligned 16x16 luma leaves with both
 dimensions above 64 and zero plane deltas. Search signed alpha -8 through
 8 independently for U and V against unfiltered reconstructed Y. The trial
 must not increase either plane's error or tile bytes. Five Baya points
-selected CfL with identical decoded Y. Mixed directional/Paeth chroma
-experiments did not pass both decoders and are not enabled.
+selected CfL with identical decoded Y. The [joint P2 pass](docs/plan-astra.md#joint-prediction-and-secondary-reference-lines)
+also admits directional and Paeth UV with mode-derived transforms. This
+pass can change Y independently of CfL. Smooth-family and outward 16x16
+UV remain disabled after paired validator probes.
 
 Add chroma prediction after the combined luma path, broader residuals, and
 plane quantizer control provide a trustworthy comparator.

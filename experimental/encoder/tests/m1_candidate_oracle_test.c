@@ -123,7 +123,7 @@ static int oracle_build_candidate(
         rd_intra_prediction(
             mode, padded_reconstruction, candidate->width,
             candidate->width, candidate->height, tx_x, tx_y, 0U, 0U,
-            reconstructed_cells, 8U, 8U, 0, prediction8);
+            reconstructed_cells, 8U, 8U, 0, 0, prediction8);
         if (residual_kind != 0U) {
             search_block(
                 samples, prediction8, candidate->qindex, 1, 0,
@@ -296,7 +296,7 @@ static void multi_candidate_levels(
             rd_intra_prediction(
                 modes[candidate_index / 3U], state->reconstruction, state->stride,
                 state->width, state->height, block_x + tx_x, block_y + tx_y,
-                0U, 0U, state->reconstructed_cells, 8U, 8U, 0, prediction);
+                0U, 0U, state->reconstructed_cells, 8U, 8U, 0, 0, prediction);
             (void)reconstruct8(samples, levels[tx], prediction, q, decoded);
             *squared_error += active_error(
                 state->input, state->width, state->height, state->stride,
@@ -829,7 +829,7 @@ static int run_qdelta_luma_freeze(void) {
     EncAc8x8YuvWorkspaceLayout layout;
     EncAc8x8YuvResult baseline;
     EncAc8x8YuvResult trial;
-    uint64_t luma_error = 0U;
+    EncColorBaseline frozen = {0};
     uint8_t *coded_y;
     size_t index;
     size_t y;
@@ -866,7 +866,7 @@ static int run_qdelta_luma_freeze(void) {
             oracle_workspace.bytes, sizeof(oracle_workspace.bytes),
             oracle_local_stream, sizeof(oracle_local_stream),
             &reconstruction, &baseline, 0, 0, 0, 0,
-            &luma_error, 0) != ENC_OK) {
+            &frozen, 0) != ENC_OK) {
         return 0;
     }
     coded_y = oracle_workspace.bytes + layout.coded_reconstruction_offset;
@@ -883,8 +883,8 @@ static int run_qdelta_luma_freeze(void) {
                 oracle_local_stream, sizeof(oracle_local_stream),
                 &reconstruction, &trial, 1,
                 deltas[index][0U], deltas[index][1U], 1,
-                &luma_error, 0) != ENC_OK ||
-            trial.candidate_squared_error[0U] != luma_error) {
+                &frozen, 0) != ENC_OK ||
+            trial.candidate_squared_error[0U] != frozen.y_error) {
             return 0;
         }
         for (y = 0U; y < 64U; ++y) {
@@ -963,6 +963,31 @@ static int tree_oracle(void) {
         equal_bytes(splits[0], splits[1], BLOCKS);
 }
 
+static int cached_search_oracle(void) {
+    static EncRateCache cache;
+    uint8_t samples[64], prediction[64], pixels[64], expected_pixels[64];
+    int16_t levels[64], expected[64];
+    for (unsigned int q = 60; q <= 210; q += 50) {
+        enc_memory_fill(cache.rates, 0U, sizeof(cache.rates));
+        for (unsigned int i = 0; i < 64; ++i) {
+            for (size_t j = 0; j < 64; ++j) {
+                samples[j] = (uint8_t)(j * 29U + (i / 2) * j * j);
+                prediction[j] = (uint8_t)(i * 13U + j);
+            }
+            int policy = SEARCH_SAFE | (i % 2 ? SEARCH_BROAD : 0);
+            if (search_block_cached(samples, prediction, q, 1, policy, &cache,
+                                    levels, pixels) != ENC_OK ||
+                search_block(samples, prediction, q, 1, policy, expected,
+                             expected_pixels) != ENC_OK ||
+                !equal_bytes((const uint8_t *)levels, (const uint8_t *)expected,
+                             sizeof(levels))) return 0;
+            (void)reconstruct8(samples, expected, prediction, qlookup(q), expected_pixels);
+            if (!equal_bytes(pixels, expected_pixels, 64)) return 0;
+        }
+    }
+    return 1;
+}
+
 static int inverse_trial_oracle(void) {
     uint8_t samples[64], prediction[64], decoded[64];
     for (size_t i = 0; i < 64; ++i) {
@@ -992,6 +1017,7 @@ static int inverse_trial_oracle(void) {
 }
 
 int main(void) {
+    if (!cached_search_oracle()) return 1;
     if (!inverse_trial_oracle()) return 1;
     if (!tree_oracle()) return 1;
     size_t fixture;

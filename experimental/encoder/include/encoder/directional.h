@@ -28,6 +28,8 @@ int enc_directional_joint_to_mode(
 int enc_directional_joint_is_directional(uint8_t joint_mode);
 int enc_directional_predict8(uint8_t token, const EncDirectionalEdges8 *edges,
                              int smooth_edge, uint8_t *output);
+int enc_directional_blend8(uint8_t token, const EncDirectionalEdges8 *adjacent,
+                           uint8_t *prediction);
 int enc_directional_predict_context(
     uint8_t token, unsigned int plane,
     const uint8_t *above, size_t above_count,

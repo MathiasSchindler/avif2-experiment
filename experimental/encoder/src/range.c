@@ -118,7 +118,7 @@ static EncStatus range_validate_cdf(const uint16_t *inverse_cdf,
                                     size_t symbol_count) {
     size_t index;
     if (inverse_cdf == 0 || symbol_count < 2U || symbol_count > 16U ||
-        inverse_cdf[symbol_count - 1U] != 0U) {
+        inverse_cdf[0] > ENC_RANGE_TOP || inverse_cdf[symbol_count - 1U] != 0U) {
         return ENC_INVALID_ARGUMENT;
     }
     for (index = 1U; index < symbol_count; ++index) {
@@ -174,6 +174,19 @@ EncStatus enc_range_writer_bypass(EncRangeWriter *writer, unsigned int bit) {
         writer->status = ENC_INVALID_ARGUMENT;
         return writer->status;
     }
+    if (writer->tell_only) {
+        /* A normalized bypass halves the interval then shifts once. */
+        writer->range &= ~1U;
+        if (++writer->count == 0) {
+            if (writer->symbols_out == SIZE_MAX) {
+                writer->status = ENC_OVERFLOW;
+                return writer->status;
+            }
+            ++writer->symbols_out;
+            writer->count = -8;
+        }
+        return ENC_OK;
+    }
     width = writer->range >> 1U;
     low = writer->low;
     if (bit != 0U) {
@@ -212,19 +225,12 @@ EncStatus enc_range_writer_literal(EncRangeWriter *writer, uint32_t value,
 
 static void range_adapt(uint16_t *inverse_cdf, size_t symbol_count,
                         uint32_t symbol, unsigned int rate) {
-    uint32_t target = ENC_RANGE_TOP;
     size_t index;
-    for (index = 0U; index + 1U < symbol_count; ++index) {
-        if (index == symbol) {
-            target = 0U;
-        }
-        if (target < inverse_cdf[index]) {
-            inverse_cdf[index] = (uint16_t)(inverse_cdf[index] -
-                ((inverse_cdf[index] - target) >> rate));
-        } else {
-            inverse_cdf[index] = (uint16_t)(inverse_cdf[index] +
-                ((target - inverse_cdf[index]) >> rate));
-        }
+    for (index = 0U; index < symbol; ++index) {
+        inverse_cdf[index] += (uint16_t)((ENC_RANGE_TOP - inverse_cdf[index]) >> rate);
+    }
+    for (; index + 1U < symbol_count; ++index) {
+        inverse_cdf[index] -= (uint16_t)(inverse_cdf[index] >> rate);
     }
     if (inverse_cdf[symbol_count] < 32U) {
         ++inverse_cdf[symbol_count];

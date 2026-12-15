@@ -26,17 +26,22 @@ def matrix() -> list[list[int]]:
     return rows
 
 
-def render() -> str:
-    path = ROOT.parents[1] / "docs/spec/av2-v1.0.0/attachments/adst_kernel8.h"
+def adst_matrix(n: int, expected: str) -> str:
+    path = ROOT.parents[1] / f"docs/spec/av2-v1.0.0/attachments/adst_kernel{n}.h"
     data = path.read_bytes()
     digest = hashlib.sha256(data).hexdigest()
-    if digest != "3844dbe5dd96926dbdf905eaae7ee33b84214283e9b9712616a6a12072046e58":
-        raise ValueError(f"{path}: unexpected 8-point ADST attachment")
+    if digest != expected:
+        raise ValueError(f"{path}: unexpected {n}-point ADST attachment")
     values = re.findall(r"-?\d+", data.decode("ascii").split("=")[1])
-    if len(values) != 64:
-        raise ValueError("expected 8x8 ADST basis")
-    adst = ",\n".join("    {" + ", ".join(values[i:i + 8]) + "}"
-                      for i in range(0, 64, 8))
+    if len(values) != n * n:
+        raise ValueError(f"expected {n}x{n} ADST basis")
+    adst = ",\n".join("    {" + ", ".join(values[i:i + n]) + "}"
+                      for i in range(0, n * n, n))
+    return (f"\n/* AV2 v1.0.0 {path.name} sha256: {digest} */\n"
+            f"static const int16_t adst{n}[{n}U][{n}U] = {{\n{adst}\n}};\n")
+
+
+def render() -> str:
     body = ",\n".join(
         "    {" + ", ".join(str(value) for value in row) + "}"
         for row in matrix())
@@ -46,10 +51,8 @@ def render() -> str:
         "static const int16_t dct16[16U][16U] = {\n"
         f"{body}\n"
         "};\n"
-        f"\n/* AV2 v1.0.0 adst_kernel8.h sha256: {digest} */\n"
-        "static const int16_t adst8[8U][8U] = {\n"
-        f"{adst}\n"
-        "};\n"
+        + adst_matrix(8, "3844dbe5dd96926dbdf905eaae7ee33b84214283e9b9712616a6a12072046e58")
+        + adst_matrix(16, "2772336e86fc63081b5061b8bb3b87e124694ea58fa61975e584b3025cd96a52")
     )
 
 

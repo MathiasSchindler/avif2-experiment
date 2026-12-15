@@ -53,10 +53,10 @@ and reality diverge.
   explicit `directional`/`intra`/`plane-qdelta`/`bounded`/
   `partition-rd` modes, caller-owned workspace, static no-libc Linux x86-64.
 - **Quality milestones (blocky):** M2.5 verified. Limited M3-M7 tools are
-  integrated and covered by the [38-case gate](metrics/astra-mrl-gate.json).
+  integrated and covered by the [38-case gate](metrics/astra-p2-gate.json).
   The [Astra roadmap](docs/plan-astra.md) tracks 17 groups. Bounded recursive
-  partitioning and single-line I400 directional prediction are verified.
-  Mixed chroma modes and secondary-line blending remain open.
+  partitioning, blended MRLS and mixed chroma prediction are verified.
+  UV Smooth and outward 16x16 UV remain blocked by validator disagreement.
   See [blocky.md](blocky.md) for admission boundaries, measured gains and
   open work. Full AV2 tool coverage and rate control are not claimed.
 
@@ -64,7 +64,7 @@ and reality diverge.
 
 Default is `--search rd`. `--search bounded` retains the M0 comparator;
 `--search off` preserves the DC-only path. The production search includes
-adaptive prediction trees in all formats and an I400 angular refinement
+adaptive prediction trees and angular refinement in all formats
 without requiring a separate preset.
 
 `--search directional` / `directional-exact` / `directional-full` /
@@ -353,7 +353,7 @@ Reserve API representation for 10/12-bit samples; implement higher bit depth
 only after 8-bit gates are stable.
 
 **Status:** 8-bit I400/I420/I444 encode is implemented (DC + production AC +
-directional/intra/qdelta/RD surfaces as documented). CfL, 10/12-bit, and the
+directional/intra/qdelta/RD surfaces and bounded explicit CfL). Advanced CfL, 10/12-bit, and the
 original formal M5 exit gate are not complete.
 
 ### [~] M6 — Partition and intra-mode search

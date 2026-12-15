@@ -165,6 +165,53 @@ class Ac8x8ProductionTests(unittest.TestCase):
         self.assertLess(len(stream), 606)
         self.assertLess(sum((a - b) ** 2 for a, b in zip(source, decoded)), 3914952)
 
+    def test_blended_lines_with_recursive_partitions_at_odd_edges(self) -> None:
+        source = bytes(40 + 7 * (((3 * x - 2 * y) // 2) % 24)
+                       for y in range(83) for x in range(113))
+        stream, decoded, metrics = self.encode("blend", source, 113, 83, 60, "rd")
+        self.assertIn("tree_selected=1", metrics)
+        self.assertRegex(metrics, r"tree_blended=[1-9]")
+        self.assertLess(len(stream), 1081)
+        self.assertLess(sum((a - b) ** 2 for a, b in zip(source, decoded)), 5391801)
+
+    def test_mixed_uv_implicit_transforms_and_blended_luma(self) -> None:
+        for fmt, w, scale, budget, ceiling in (
+                ("i420", 192, 2, 4108, (16559806, 13824873, 13818797)),
+                ("i444", 128, 1, 2628, (12312528, 16800528, 16462998))):
+            with self.subTest(fmt=fmt):
+                y = bytes(40 + 7 * (((3 * i - 2 * j) // 2 if scale == 2 else i + 2 * j) % 24)
+                          for j in range(128) for i in range(w))
+                u = bytes(40 + 7 * ((7 * i + 3 * j + i * j // 50 if scale == 2 else i) % 24)
+                          for j in range(128 // scale) for i in range(w // scale))
+                source = self.work / f"joint.{fmt}"
+                planes = (y, u, bytes(255 - sample for sample in u))
+                source.write_bytes(b"".join(planes))
+                obu, repeat = self.work / "joint.obu", self.work / "repeat.obu"
+                local, avm = self.work / "local.raw", self.work / "avm.raw"
+                project = self.work / f"project.{fmt}"
+                cli = subprocess.run([self.encoder, source, "--width", str(w), "--height", "128",
+                                      "--qindex", "60", "-o", obu],
+                                     check=True, capture_output=True, text=True, timeout=30)
+                for tool in ("blended", "uv_directional", "uv_paeth"):
+                    self.assertRegex(cli.stderr, rf"tree_{tool}=[1-9]")
+                for command in (
+                    [ENCODER / "build/ac8x8-color-gate-driver", source, str(w), "128",
+                     "60", repeat, local, fmt],
+                    [self.avmdec, "--codec=av2", "--rawvideo", "--limit=1",
+                     "--output-bit-depth=8", "-o", avm, obu],
+                    [self.project, obu, "-o", project],
+                ):
+                    subprocess.run(command, capture_output=True, check=True, timeout=30)
+                self.assertLess(obu.stat().st_size, budget)
+                self.assertEqual(obu.read_bytes(), repeat.read_bytes())
+                decoded = local.read_bytes()
+                self.assertEqual(decoded, avm.read_bytes())
+                self.assertEqual(decoded, project.read_bytes())
+                self.assertEqual(len(decoded), source.stat().st_size)
+                for plane, error in zip(planes, ceiling):
+                    self.assertLess(sum((a - b) ** 2 for a, b in zip(plane, decoded)), error)
+                    decoded = decoded[len(plane):]
+
     def test_cfl_opposite_signs_match_both_decoders(self) -> None:
         y = bytes(64 + (2 * x + 2 * row) % 128
                   for row in range(128) for x in range(128))

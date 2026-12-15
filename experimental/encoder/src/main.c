@@ -151,6 +151,12 @@ static void report_tree(const EncTreeStats *tree) {
     report_u64(tree->mrl[1]);
     report_error(" tree_mrl3=");
     report_u64(tree->mrl[2]);
+    report_error(" tree_blended=");
+    report_u64(tree->blended);
+    report_error(" tree_uv_directional=");
+    report_u64(tree->uv_directional);
+    report_error(" tree_uv_paeth=");
+    report_u64(tree->uv_paeth);
 }
 
 static void report_partition_winners(

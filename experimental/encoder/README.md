@@ -65,9 +65,8 @@ production dimension range, including the legacy 8x8 and small-I420 syntax
 classes. Complete-stream trials track reconstructed reference availability at
 4x4 granularity so optional Smooth endpoints match decoder traversal exactly.
 Full-directional color syntax supports all eight base modes and inherited luma
-deltas; the exact oracle covers them, while safe production color search keeps
-chroma at DC until chroma directional reconstruction has independent
-AVM/project parity. Mode syntax emits the complete joint mode-set/index/offset
+deltas; the exact oracle covers them, while `directional-full` keeps
+chroma at DC. Its syntax emits the complete joint mode-set/index/offset
 grammar, FSC=0, MRLS=0, and CfL=0.
 `--search plane-qdelta` is available for I420 and I444. It trials tied U/V
 DC+AC frame deltas `{0,-16,-8,8,16}`, then at most one independently best
@@ -100,17 +99,23 @@ choose its own mode. Deblocking follows the actual transform boundaries.
 I400 retains the intermediate 90 to 180 degree search, then ranks all
 56 classic tokens on four reference lines for leaves with both edges.
 The best additional predictor competes with the seven ordinary modes.
-Secondary-line blending is off. See [Astra](docs/plan-astra.md)
-for eligibility, exclusions and the measured runtime cost.
+A joint pass for all three formats also considers blending each nonzero
+line with the adjacent line. On 16-aligned color images, directional UV
+and Paeth compete with DC and explicit CfL using mode-derived transforms.
+UV Smooth and outward 16x16 UV remain excluded. See
+[Astra](docs/plan-astra.md#joint-prediction-and-secondary-reference-lines)
+for eligibility, exclusions and timings.
 `--search partition-rd` remains available for the small partition probes.
 Tiny color inputs with an axis of
 8 pixels or less use the bounded syntax path. `--search off` remains DC-only.
 
 `rd_horizontal_splits` and `rd_vertical_splits` count emitted prediction
 splits. `rd_partition_selected` still reports the unsplit 16x16 transform.
-`tree_selected` signals an emitted recursive tree, while `tree_angular`
+`tree_selected` signals an emitted adaptive tree, while `tree_angular`
 counts blocks using the angular refinement. `tree_outward` and `tree_mrl1`
-through `tree_mrl3` count its outward and nonzero-line choices. Other `tree_*`
+through `tree_mrl3` count its outward and nonzero-line choices.
+`tree_blended`, `tree_uv_directional` and `tree_uv_paeth` count emitted
+blends, chroma directions and chroma Paeth blocks. Other `tree_*`
 fields describe the recursive candidate even when the incumbent won.
 `rd_broad_selected`, `adst_blocks`, `deblock_mask`,
 `cdef_strength`, `restoration_units`, and `cfl_blocks` describe emitted tools
@@ -125,10 +130,10 @@ make -C experimental/encoder blocky-quality-gate \
   PROJECT_DECODER="$PWD/build/host-debug/av2heif-decoder"
 ```
 
-The [quality report](metrics/astra-mrl-gate.json) compares default CLI
+The [quality report](metrics/astra-p2-gate.json) compares default CLI
 output with a separate core encode and checks the actual local pixels
 against both decoders. It reuses unchanged streams from the
-[interior-angle baseline](metrics/astra-angular-gate.json) and earlier gates.
+[single-line baseline](metrics/astra-mrl-gate.json) and earlier gates.
 The eight-qindex Baya budget is aggregate, **not**
 a per-image byte cap. The 17 q100 comparisons also enforce individual
 M1 byte and per-plane SSE ceilings.

@@ -50,6 +50,9 @@ typedef struct {
     size_t angular;
     size_t outward;
     size_t mrl[3];
+    size_t blended;
+    size_t uv_directional;
+    size_t uv_paeth;
     int selected;
 } EncTreeStats;
 

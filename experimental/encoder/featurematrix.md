@@ -19,16 +19,16 @@ qindex 1..255 (default 100). Output is one independently decodable, one-tile
 closed-loop key picture in raw AV2 OBU form. Not every tool is eligible for
 every size, format or other tool combination.
 
-The [current Astra gate](metrics/astra-mrl-gate.json) covers 24 Baya points
+The [current Astra gate](metrics/astra-p2-gate.json) covers 24 Baya points
 (eight qindices in three formats) and 14 prepared I400 photographs. It checks
 default CLI versus core OBU bytes, active-plane SSE and actual local pixels
 versus both AVM and the project decoder. Baya has an aggregate byte budget;
 the 17 q100 images also have individual M1 byte and per-plane SSE ceilings.
 The [M2](metrics/blocky-m2-gate.json) and [M3](metrics/blocky-m3-gate.json)
 snapshots separate wider residual search from filtering. Against the
-[interior-angle baseline](metrics/astra-angular-gate.json), extended angles
-and reference lines improved eight points in size, luma error, SSIM and
-boundary error. The other 30 streams were byte-identical.
+[single-line baseline](metrics/astra-mrl-gate.json), joint prediction
+improved seven points in size, every active plane's SSE and boundary
+error. Six improved SSIM. The other 31 streams were byte-identical.
 
 ## Picture structure and I/O
 
@@ -57,13 +57,13 @@ boundary error. The other 30 streams were byte-identical.
 | Boundary-implied partitions | Implemented | Normative MI alignment and inferred out-of-frame branches. Depth-first horizontal/vertical traversal reaches 8x8, 8x16, 16x8 and 16x16 prediction leaves. |
 | Adaptive prediction partition search | Partial | All three formats: nine choices per eligible full 16x16 parent, including both axes and independent child subdivision to 8x8. Larger pictures shortlist parents by source gradients. See [Priority 1](docs/plan-astra.md#priority-1-prediction-partitions). |
 | Extended and uneven partitions | Partial | Seam-based 32x32 binary/three-way proposals and I400 64x64 orientation and uneven A/B splits of 64x32 or 32x64. No exhaustive large-tree search. |
-| Semi-decoupled partitioning (SDP) | Partial | Y then UV per superblock. Independent chroma rectangles in I420 and I444 with spatial luma-mode lookup. No joint CfL/tree search. |
+| Semi-decoupled partitioning (SDP) | Partial | Y then UV per superblock. Independent chroma rectangles with spatial luma-mode lookup. The joint prediction candidate pairs adaptive Y with fixed UV leaves. |
 | Luma and chroma DC | Implemented | Reconstructed neighbors, neutral fallback, padded reference bounds and rectangular chroma rounding. |
-| Directional/angular prediction | Partial | Default I400 RD retains the 29-token pass and separately ranks all 56 classic tokens including outward angles on four reference lines. One extra predictor per eligible leaf enters exact trials in each pass. Color RD retains cardinal directions only. |
-| Intra edge filtering and MRLS | Partial | Angular luma IDIF, linear chroma interpolation, Smooth-sensitive edge filtering on line zero and wide-angle mapping. I400 can select lines 1, 2 and 3 without secondary-line blending. |
+| Directional/angular prediction | Partial | All three formats rank 56 classic luma tokens on four lines, including outward angles. The best extra predictor per eligible leaf enters exact residual trials. |
+| Intra edge filtering and MRLS | Implemented | Joint 8x8 luma prediction uses IDIF, Smooth-sensitive filtering on line zero, and lines 1, 2 and 3 with optional secondary-line blending. Chroma uses linear interpolation without MRLS. |
 | Smooth and Paeth | Partial | Default RD tries Smooth, Smooth-V, Smooth-H and Paeth per luma leaf with reconstructed-cell availability. `intra` remains a whole-image comparator. |
-| Explicit chroma from luma (CfL) | Partial | Signed U/V alpha search from -8 to 8 against unfiltered reconstructed Y, downsampling index zero. Both axes above 64 and divisible by 16, zero plane deltas. Five Baya wins with unchanged decoded Y. |
-| Other non-DC UV prediction | Disabled | Mixed directional/Paeth candidates did not match both decoders. They are not emitted by default. |
+| Explicit chroma from luma (CfL) | Partial | Signed U/V alpha search from -8 to 8 against unfiltered reconstructed Y, downsampling index zero. Fixed pass requires zero deltas; joint search can reuse winning plane deltas on 16-aligned images. |
+| Other non-DC UV prediction | Partial | On aligned inputs with both references: Paeth plus all eight directional bases in I420 and effective 90..180 degree angles in I444. Same-base delta inheritance. Smooth-family and outward 16x16 UV fail independent parity and remain disabled. |
 | Derived alpha, adaptive CfL downsampling and MHCCP | Not implemented | Explicit CfL only. |
 | Data-driven intra prediction (DIP) and intra bi-prediction (IBP) | Disabled | No search or reconstruction path. |
 | Screen-content coding | Disabled | Fixed screen-content syntax does not enable palette search, forward skip coding (FSC) or intra block copy (IntraBC). |
@@ -73,7 +73,7 @@ boundary error. The other 30 streams were byte-identical.
 | Feature | Status | Behavior and limits |
 | --- | --- | --- |
 | DCT_DCT | Implemented | Scalar forward analysis and inverse reconstruction. Luma normally uses 8x8; unsplit I400 16x16 is skip/DC only. |
-| Chroma transforms | Implemented | I420 uses 4x4, 4x8, 8x4 and 8x8. I444 uses 8x8, 8x16, 16x8 and 16x16 as required by geometry. |
+| Chroma transforms | Implemented | I420 uses 4x4, 4x8, 8x4 and 8x8. I444 uses 8x8, 8x16, 16x8 and 16x16. The mixed-mode search uses implicit DCT_DCT, ADST_DCT, DCT_ADST and ADST_ADST on square 8x8/16x16 UV. |
 | Transform partition search | Partial | A complete I400 16x16 leaf may emit one skip/DC transform instead of four 8x8 transforms. Color uses 8x8 luma transforms and geometry-derived UV sizes. |
 | ADST_ADST | Partial | Additional I400 8x8 trial when the wide and mixed-tree passes did not win. EOB=1 stays DCT_DCT. Baya I400 q60 emitted 204 ADST blocks. |
 | Flip-ADST, identity, other primary transforms, IST and CCTX | Not implemented | No general transform-set selection, nonzero secondary transform or cross-chroma transform search. |
@@ -113,6 +113,7 @@ Update a row only after validating the **emitted** stream. `rd_horizontal_splits
 and `rd_vertical_splits` count emitted prediction splits. `rd_partition_selected`
 refers to the older 16x16 transform decision. `tree_selected` identifies
 recursive output; `tree_angular` counts blocks using the additional predictor.
-`tree_outward` and `tree_mrl1` through `tree_mrl3` count overlapping subsets
-of those emitted blocks. Other `tree_*` and `rd_candidate_*` counters describe trials,
+`tree_outward`, `tree_blended` and `tree_mrl1` through `tree_mrl3` count
+overlapping subsets of those blocks. `tree_uv_directional` and `tree_uv_paeth`
+count emitted UV modes. Other `tree_*` and `rd_candidate_*` counters describe trials,
 not necessarily emitted tools. See [spec notes](spec-notes/) for syntax derivations.

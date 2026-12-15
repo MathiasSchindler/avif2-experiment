@@ -1947,3 +1947,30 @@ prepared images begin at 896x424, so all remain explicit unsupported cases.
   Jinan q100 42.048/22.221/22.167/41.945. See the
   [roadmap](docs/plan-astra.md#outward-angles-and-reference-lines) for
   remaining limitations and the complete breakdown.
+
+## 2026-12-15 — Astra P2: blended MRLS, adaptive Y and mixed UV
+
+- Added secondary-line blending on all three formats. Reuse the I400
+  recursive split map, not the selected predictors. The color candidate
+  combines larger Y partitions with a separate square UV grid, inherited
+  angle deltas, Paeth and explicit CfL. Preserve earlier complete streams.
+- Controlled black-box probes isolated the forced-DCT discrepancy. Signaling
+  mode-derived UV transforms and using the inferred horizontal and vertical
+  bases restored agreement for the admitted modes. UV Smooth and outward
+  16x16 remain excluded; see [model notes](spec-notes/directional-intra-model.md).
+- The Jinan 256x256 profile counted 3,494,894 coefficient rate estimates.
+  Cache the initial eight-position DCT sweep by signed DC and AC magnitudes
+  in idle payload space. Check full keys; bypass for other supports and
+  ADST. Omit immediately discarded single-use CDF adaptations, reuse the
+  committed inverse sums and specialize DC reconstruction. Color qdelta
+  trials reuse the DC baseline and frozen Y, still writing complete tiles.
+- [38/38 exact](metrics/astra-p2-gate.json). Six color wins and Pastel
+  Chalks saved 3,648 bytes and 17,905,684 / 2,651,144 / 266,399 Y/U/V SSE
+  versus the [single-line baseline](metrics/astra-mrl-gate.json). All seven
+  improved boundary SSE; Pastel Chalks lost 0.000099 SSIM. All other streams
+  were identical. The final inverse optimization preserved every OBU and
+  reconstruction hash from the first passing joint run.
+- The 152 monochrome probes selected 28 blended winners; 304 color probes
+  selected 71 new winners. All selected probes passed CLI/core and both
+  independent pixel checks. Native cache, exhaustive tree, ASan/UBSan and
+  43 focused integration tests passed. See [serial timings](docs/plan-astra.md#joint-prediction-and-secondary-reference-lines).

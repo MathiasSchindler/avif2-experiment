@@ -43,7 +43,7 @@ comparable bytes. Do not infer frequency or benefit from an enable flag.
 | Priority | Feature group | First work and evidence needed |
 | ---: | --- | --- |
 | 1 | General adaptive partitioning | Bounded recursive search verified for I400, I420 and I444; see below. |
-| 2 | Complete directional prediction, MRLS and chroma modes | I400 outward angles and single-line MRLS admitted. Next: mixed UV prediction parity, secondary-line blending and broader color coverage. |
+| 2 | Complete directional prediction, MRLS and chroma modes | Bounded joint search verified in all three formats. UV Smooth and outward 16x16 UV remain excluded by parity; see below. |
 | 3 | Broader transform sizes and types | Expand DCT/ADST choices to rectangular leaves, larger AC blocks, flip-ADST and identity. Verify basis orientation, scans and EOB-dependent signaling. |
 | 4 | Better coefficient optimization and trellis search | Compare a bounded ordinary trellis with existing zero/adjacent-level refinement. Cross-check tiny cases against exhaustive rate and distortion. |
 | 5 | DIP and IBP | Implement data-driven and bi-directional intra predictors separately; verify their references, syntax, edge handling and incremental wins. |
@@ -123,7 +123,7 @@ child syntax, transform order and neighbor context rules.
 
 ## Priority 2: directional prediction, MRLS and chroma modes
 
-**Status: I400 single-line search verified; color work remains.** The initial
+**Status: bounded joint search verified.** The initial
 I400 increment runs when the recursive, wide,
 16x16 transform and ADST alternatives have not won. It ranks 29 angles
 (90 through 180 degrees) on the first 8x8 transform of leaves with both
@@ -193,9 +193,60 @@ against its report, Hong Kong Harbour averaged 18.41 vs 10.25 s (1.80x)
 and Jinan 42.00 vs 22.19 s (1.89x). These include the new search. The
 [experiment log](../log.md) separates the speed-only result.
 
-Still open: mixed chroma predictors with independent parity, use of the
-new modes on color luma, secondary-reference blending (`mrl_sec_index=1`)
-and combinations with adaptive prediction trees.
+### Joint prediction and secondary reference lines
+
+The final RD candidate ranks the same 56 luma tokens on four lines and
+also evaluates blending lines 1, 2 and 3 with the adjacent line. It uses
+the primary angle on both lines and averages with rounding. This is up to
+392 predictor scores per eligible leaf, not 392 exact residual searches.
+The earlier complete stream is retained on ties or regressions. I400
+reuses the recursive pass's split map. Color can combine larger luma
+partitions and directional prediction with a separate fixed UV grid.
+The previous independent UV split pass remains a competing stream.
+
+On 16-aligned I420 and I444 images, full 8x8 and 16x16 UV leaves can
+choose DC, explicit CfL, directional prediction or Paeth. Non-DC spatial
+modes require both edges. I420 considers all eight directional bases;
+I444 uses V, H, D113, D135 and D157 with effective angles in 90..180.
+Matching luma bases pass their angle delta to UV, not the reference-line
+offset. UV uses the mode-derived DCT/ADST combination. Partial layouts
+retain DC chroma in the joint candidate. The [model notes](../spec-notes/directional-intra-model.md)
+explain why **UV Smooth-family modes and outward 16x16 UV are not admitted**.
+Full unrestricted AV2 mode coverage is not claimed.
+
+The [P2 gate](../metrics/astra-p2-gate.json) compares against the
+[single-line gate](../metrics/astra-mrl-gate.json). All 38 CLI/core
+streams and local/AVM/project reconstructions matched. The seven changes
+reduced bytes and SSE on every active plane; 31 streams were identical.
+All seven improved boundary error. Luma SSIM improved on the six color
+points and fell by 0.000099 on Pastel Chalks.
+
+| Input | qindex | Bytes before / after | Y SSE saved | U SSE saved | V SSE saved |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Baya I420 | 60 | 33,019 / 32,528 | 2,952,601 | 396,867 | 9,084 |
+| Baya I420 | 80 | 26,494 / 25,698 | 3,299,291 | 416,215 | 10,845 |
+| Baya I420 | 120 | 12,607 / 11,933 | 2,581,400 | 102,291 | 43,732 |
+| Baya I444 | 60 | 36,151 / 35,538 | 2,904,510 | 668,842 | 92,504 |
+| Baya I444 | 80 | 28,996 / 28,631 | 3,326,789 | 581,910 | 43,148 |
+| Baya I444 | 120 | 14,752 / 14,136 | 2,794,467 | 485,019 | 67,086 |
+| Pastel Chalks I400 | 100 | 9,961 / 9,868 | 46,626 | - | - |
+
+Total bytes declined from 555,669 to 552,021. The winners contain 993
+blended blocks, 3,917 directional UV blocks and 358 Paeth UV blocks.
+Peak caller workspace remained 34,691,392 bytes.
+
+Serial wall times below are two-run means in old/new/new/old order,
+checking every output hash. They include all new prediction searches.
+The summed case times of separate parallel gates were 527.01 and 448.58 s;
+these are not elapsed suite times.
+
+| Input | qindex | Before | After | Speedup |
+| --- | ---: | ---: | ---: | ---: |
+| Hong Kong Harbour I400 | 100 | 10.31 s | 8.77 s | 1.18x |
+| Jinan Grand Theater I400 | 100 | 22.14 s | 17.41 s | 1.27x |
+| Pastel Chalks I400 | 100 | 8.65 s | 6.92 s | 1.25x |
+| Baya I420 | 80 | 14.43 s | 12.80 s | 1.13x |
+| Baya I444 | 80 | 16.50 s | 14.53 s | 1.14x |
 
 Run the encoder-local checks with explicit validator paths, for example:
 

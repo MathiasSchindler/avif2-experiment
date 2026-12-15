@@ -106,11 +106,17 @@ Partition traversal and split contexts follow AV2 sections 5.20.3 and
 5.20.5. Directional reference filtering follows the intra prediction
 process in section 7.13.2, including `get_filter_type_above` and
 `get_filter_type_left` for Smooth-family neighbors.
-Single-line MRLS also uses the three normative rows from
+MRLS, including secondary-line blending, uses the three normative rows from
 `default_mrl_sec_index_cdf.h` (SHA-256
 `42edaf55429854a15be6ca82d660e39da9192afe300590702d0b1b04d7043d5b`).
 The line offsets and reference construction follow sections 7.13.2.7-8
 and the sample availability rules in sections 5.20.2.3 and 5.20.7.24.
+Mixed UV modes use the inference rules of section 5.20.7.29 and
+`mode_to_txfm.h` (SHA-256
+`21ae963e4b7fb22e4d4087ff3ee1ecd757b5a09959b65ef512b221e4771bf73e`).
+In addition to the 8-point basis, `generate_dct16.py` checks and emits
+the normative `adst_kernel16.h` basis (SHA-256
+`2772336e86fc63081b5061b8bb3b87e124694ea58fa61975e584b3025cd96a52`).
 It also hash-checks all 125 normative
 parameter-adjustment rows.
 `make check-generated` rejects changed attachments or stale generated data.

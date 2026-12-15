@@ -32,8 +32,38 @@ the base joint mode participates in luma neighbor reordering.
 - `mrl_index` context counts nonzero-line neighbors among the first two
   available positions in the same superblock row: bottom-left, top-right,
   then the starts of the left and top edges. Both may lie along one edge.
-  A nonzero line writes `mrl_sec_index=0` in context zero because no
-  neighbor uses secondary-line blending.
+  The original single-line candidate always writes `mrl_sec_index=0`.
+
+## Joint RD: secondary prediction and color
+
+For nonzero lines, the joint candidate also ranks `mrl_sec_index=1`.
+Predict twice with the same line-adjusted angle: once on the distant
+line and once on the adjacent unfiltered edge with zero projection
+offset. Combine samples as `(far + near + 1) >> 1`. The secondary context
+counts **blended** neighbors among the same two positions used for the
+primary context. Keep usage separate from the six-bit joint mode through
+trial rollback, mode reordering and replay.
+
+For UV, use the luma mode at the top-left of the chroma block, stripping
+the reference-line band but keeping the luma delta when bases match.
+Select a shared U/V predictor on the reconstructed borders of completed
+leaves. Reprice the complete interleaved tile after chroma reconstruction
+and verify the replayed Y SSE. The previous complete stream still wins
+ties. Only the fixed square UV grid on 16-aligned inputs uses mixed modes.
+
+Controlled 64x64 probes varied the colocated luma mode and chroma mode
+while holding the levels fixed. With `enable_chroma_dctonly=1`, the project
+validator and AVM disagreed even for V and H when residuals were present.
+With `enable_chroma_dctonly=0`, applying the normative `Mode_To_Txfm`
+mapping restored parity for the admitted modes. Use ADST vertically for
+V/D67/D113, horizontally for H/D157/D203, on both axes for D135/Paeth,
+and DCT on both axes for DC/D45/CfL. These are inferred transforms, not
+an extra transform type symbol.
+
+Even prediction-only probes disagreed for Smooth-family UV. Outward
+16x16 UV also differed at corners, so only 8x8 UV uses outward angles.
+Do not infer general decoder support from the earlier one-leaf syntax
+tests. See the [P2 report](../metrics/astra-p2-gate.json) for emitted wins.
 
 The following sections describe the original explicit comparators and
 their historical gates, not the eligibility of the default RD passes.
