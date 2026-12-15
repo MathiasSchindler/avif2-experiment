@@ -53,9 +53,11 @@ and reality diverge.
   explicit `directional`/`intra`/`plane-qdelta`/`bounded`/
   `partition-rd` modes, caller-owned workspace, static no-libc Linux x86-64.
 - **Quality milestones (blocky):** M2.5 verified. Limited M3-M7 tools are
-  integrated and covered by the [38-case gate](metrics/astra-p2-gate.json).
+  integrated and covered by the [38-case gate](metrics/astra-p3-gate.json).
   The [Astra roadmap](docs/plan-astra.md) tracks 17 groups. Bounded recursive
   partitioning, blended MRLS and mixed chroma prediction are verified.
+  Priority 3 has admitted I400 8x8 hybrid and flipped transforms and
+  low-band 16x16 DCT AC. Native rectangular Y transforms and identity remain open.
   UV Smooth and outward 16x16 UV remain blocked by validator disagreement.
   See [blocky.md](blocky.md) for admission boundaries, measured gains and
   open work. Full AV2 tool coverage and rate control are not claimed.

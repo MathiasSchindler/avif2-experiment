@@ -47,7 +47,7 @@ static void search_block_limit(
             samples, prediction8, qindex, 0, 0, best, reconstructed);
         return;
     }
-    forward_basis8(samples, prediction8, analysis, dct8);
+    forward_basis8(samples, prediction8, analysis, bases8[0], 8U);
     for (index = 0U; index < 64U; ++index) best[index] = 0;
     for (index = 0U; index < position_count; ++index) {
         size_t candidate;

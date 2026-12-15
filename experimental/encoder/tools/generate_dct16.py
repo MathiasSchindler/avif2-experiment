@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate the CC0 16-point inverse DCT basis from its cosine definition."""
+"""Generate the 16-point DCT and the hash-locked AV2 intra transform subset."""
 
 from __future__ import annotations
 
@@ -26,19 +26,33 @@ def matrix() -> list[list[int]]:
     return rows
 
 
-def adst_matrix(n: int, expected: str) -> str:
-    path = ROOT.parents[1] / f"docs/spec/av2-v1.0.0/attachments/adst_kernel{n}.h"
+def kernel(name: str, n: int, expected: str) -> str:
+    path = ROOT.parents[1] / f"docs/spec/av2-v1.0.0/attachments/{name}_kernel{n}.h"
     data = path.read_bytes()
     digest = hashlib.sha256(data).hexdigest()
     if digest != expected:
-        raise ValueError(f"{path}: unexpected {n}-point ADST attachment")
+        raise ValueError(f"{path}: unexpected transform attachment")
     values = re.findall(r"-?\d+", data.decode("ascii").split("=")[1])
     if len(values) != n * n:
-        raise ValueError(f"expected {n}x{n} ADST basis")
-    adst = ",\n".join("    {" + ", ".join(values[i:i + n]) + "}"
+        raise ValueError(f"expected {n}x{n} {name} basis")
+    rows = ",\n".join("    {" + ", ".join(values[i:i + n]) + "}"
                       for i in range(0, n * n, n))
     return (f"\n/* AV2 v1.0.0 {path.name} sha256: {digest} */\n"
-            f"static const int16_t adst{n}[{n}U][{n}U] = {{\n{adst}\n}};\n")
+            f"static const int16_t {name}{n}[{n}U][{n}U] = {{\n{rows}\n}};\n")
+
+
+def intra_tx8() -> str:
+    path = ROOT.parents[1] / "docs/spec/av2-v1.0.0/attachments/md_idx_to_type.h"
+    data = path.read_bytes()
+    digest = hashlib.sha256(data).hexdigest()
+    if digest != "1829fa631cc789d4f952aff761b1af27d7e2f8df899218baa392dae6ee8a5aac":
+        raise ValueError(f"{path}: unexpected transform index mapping")
+    values = re.findall(r"\d+", data.decode("ascii").split("=")[1])
+    # TX_8X8 has Size_Class 1, with 13 prediction modes and 7 syntax indices.
+    rows = ",\n".join("    {" + ", ".join(values[i:i + 7]) + "}"
+                      for i in range(91, 182, 7))
+    return (f"\n/* AV2 v1.0.0 {path.name} sha256: {digest} */\n"
+            f"static const uint8_t intra_tx8[13][7] = {{\n{rows}\n}};\n")
 
 
 def render() -> str:
@@ -51,8 +65,10 @@ def render() -> str:
         "static const int16_t dct16[16U][16U] = {\n"
         f"{body}\n"
         "};\n"
-        + adst_matrix(8, "3844dbe5dd96926dbdf905eaae7ee33b84214283e9b9712616a6a12072046e58")
-        + adst_matrix(16, "2772336e86fc63081b5061b8bb3b87e124694ea58fa61975e584b3025cd96a52")
+        + kernel("adst", 8, "3844dbe5dd96926dbdf905eaae7ee33b84214283e9b9712616a6a12072046e58")
+        + kernel("adst", 16, "2772336e86fc63081b5061b8bb3b87e124694ea58fa61975e584b3025cd96a52")
+        + kernel("fdst", 8, "85ea08b28fd7334bb585c41c4e5717e3e550e18ff28ad48df63a57cb2c72a353")
+        + intra_tx8()
     )
 
 

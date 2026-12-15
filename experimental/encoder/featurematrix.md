@@ -19,16 +19,16 @@ qindex 1..255 (default 100). Output is one independently decodable, one-tile
 closed-loop key picture in raw AV2 OBU form. Not every tool is eligible for
 every size, format or other tool combination.
 
-The [current Astra gate](metrics/astra-p2-gate.json) covers 24 Baya points
+The [current Astra gate](metrics/astra-p3-gate.json) covers 24 Baya points
 (eight qindices in three formats) and 14 prepared I400 photographs. It checks
 default CLI versus core OBU bytes, active-plane SSE and actual local pixels
 versus both AVM and the project decoder. Baya has an aggregate byte budget;
 the 17 q100 images also have individual M1 byte and per-plane SSE ceilings.
 The [M2](metrics/blocky-m2-gate.json) and [M3](metrics/blocky-m3-gate.json)
 snapshots separate wider residual search from filtering. Against the
-[single-line baseline](metrics/astra-mrl-gate.json), joint prediction
-improved seven points in size, every active plane's SSE and boundary
-error. Six improved SSIM. The other 31 streams were byte-identical.
+[joint prediction baseline](metrics/astra-p2-gate.json), transform refinement
+improved two points in size, luma SSE and boundary error. SSIM improved
+on Jinan and slipped slightly on Baya. The other 36 streams were identical.
 
 ## Picture structure and I/O
 
@@ -72,11 +72,11 @@ error. Six improved SSIM. The other 31 streams were byte-identical.
 
 | Feature | Status | Behavior and limits |
 | --- | --- | --- |
-| DCT_DCT | Implemented | Scalar forward analysis and inverse reconstruction. Luma normally uses 8x8; unsplit I400 16x16 is skip/DC only. |
+| DCT_DCT | Implemented | Scalar forward analysis and inverse reconstruction. Luma normally uses 8x8; unsplit I400 16x16 can use skip, DC or the first eight diagonal scan positions. |
 | Chroma transforms | Implemented | I420 uses 4x4, 4x8, 8x4 and 8x8. I444 uses 8x8, 8x16, 16x8 and 16x16. The mixed-mode search uses implicit DCT_DCT, ADST_DCT, DCT_ADST and ADST_ADST on square 8x8/16x16 UV. |
-| Transform partition search | Partial | A complete I400 16x16 leaf may emit one skip/DC transform instead of four 8x8 transforms. Color uses 8x8 luma transforms and geometry-derived UV sizes. |
-| ADST_ADST | Partial | Additional I400 8x8 trial when the wide and mixed-tree passes did not win. EOB=1 stays DCT_DCT. Baya I400 q60 emitted 204 ADST blocks. |
-| Flip-ADST, identity, other primary transforms, IST and CCTX | Not implemented | No general transform-set selection, nonzero secondary transform or cross-chroma transform search. |
+| Transform partition search | Partial | A complete I400 16x16 leaf can replace four 8x8 transforms. Low-band 16x16 AC is limited to the fixed refinement with ordinary predictors. Color retains 8x8 Y and geometry-derived UV sizes. |
+| ADST, hybrid and flip-ADST | Partial | I400 8x8: prediction-dependent two-dimensional indices, including on rectangular leaves. One index per leaf, inferred DCT_DCT for EOB=1. See [Priority 3](docs/plan-astra.md#priority-3-transform-refinement). |
+| Identity, one-dimensional transforms, IST and CCTX | Not implemented | No identity scan search, nonzero secondary transform or cross-chroma transform search. |
 | Skip, DC and AC coding | Implemented | Adaptive all-zero, EOB, base, BR, remainder and sign syntax; immediate coefficient-context commits and U-to-V skip context coupling. |
 | Residual optimization | Partial | Wide Y search adds eight magnitude-ranked positions to the initial eight, allows 12 nonzeros and magnitude 127, and refines levels by zeroing or stepping by one. UV stays at eight positions and magnitude 63. |
 | Ordinary full trellis | Not implemented | Local refinement is not a trellis. |
@@ -115,5 +115,7 @@ refers to the older 16x16 transform decision. `tree_selected` identifies
 recursive output; `tree_angular` counts blocks using the additional predictor.
 `tree_outward`, `tree_blended` and `tree_mrl1` through `tree_mrl3` count
 overlapping subsets of those blocks. `tree_uv_directional` and `tree_uv_paeth`
-count emitted UV modes. Other `tree_*` and `rd_candidate_*` counters describe trials,
+count emitted UV modes. `tree_tx_hybrid`, `tree_tx_flip` and `tree_tx_ac16`
+count emitted transform choices; `tree_tx_rect` counts non-DCT transforms
+on rectangular leaves. Other `tree_*` and `rd_candidate_*` counters describe trials,
 not necessarily emitted tools. See [spec notes](spec-notes/) for syntax derivations.

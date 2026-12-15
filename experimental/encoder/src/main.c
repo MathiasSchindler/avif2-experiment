@@ -157,6 +157,14 @@ static void report_tree(const EncTreeStats *tree) {
     report_u64(tree->uv_directional);
     report_error(" tree_uv_paeth=");
     report_u64(tree->uv_paeth);
+    report_error(" tree_tx_hybrid=");
+    report_u64(tree->tx_hybrid);
+    report_error(" tree_tx_flip=");
+    report_u64(tree->tx_flip);
+    report_error(" tree_tx_rect=");
+    report_u64(tree->tx_rect);
+    report_error(" tree_tx_ac16=");
+    report_u64(tree->tx_ac16);
 }
 
 static void report_partition_winners(

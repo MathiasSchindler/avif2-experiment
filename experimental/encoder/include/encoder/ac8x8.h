@@ -53,6 +53,10 @@ typedef struct {
     size_t blended;
     size_t uv_directional;
     size_t uv_paeth;
+    size_t tx_hybrid;
+    size_t tx_flip;
+    size_t tx_rect;
+    size_t tx_ac16;
     int selected;
 } EncTreeStats;
 

@@ -44,7 +44,7 @@ comparable bytes. Do not infer frequency or benefit from an enable flag.
 | ---: | --- | --- |
 | 1 | General adaptive partitioning | Bounded recursive search verified for I400, I420 and I444; see below. |
 | 2 | Complete directional prediction, MRLS and chroma modes | Bounded joint search verified in all three formats. UV Smooth and outward 16x16 UV remain excluded by parity; see below. |
-| 3 | Broader transform sizes and types | Expand DCT/ADST choices to rectangular leaves, larger AC blocks, flip-ADST and identity. Verify basis orientation, scans and EOB-dependent signaling. |
+| 3 | Broader transform sizes and types | I400 8x8 hybrid/flip choices and low-band 16x16 AC verified. Native rectangular luma transforms and identity remain open. |
 | 4 | Better coefficient optimization and trellis search | Compare a bounded ordinary trellis with existing zero/adjacent-level refinement. Cross-check tiny cases against exhaustive rate and distortion. |
 | 5 | DIP and IBP | Implement data-driven and bi-directional intra predictors separately; verify their references, syntax, edge handling and incremental wins. |
 | 6 | TCQ and parity hiding | Add normative state transitions and parity constraints independently of ordinary trellis optimization. Test valid combinations, sign boundaries and tool-off decisions. |
@@ -247,6 +247,65 @@ these are not elapsed suite times.
 | Pastel Chalks I400 | 100 | 8.65 s | 6.92 s | 1.25x |
 | Baya I420 | 80 | 14.43 s | 12.80 s | 1.13x |
 | Baya I444 | 80 | 16.50 s | 14.53 s | 1.14x |
+
+## Priority 3: transform refinement
+
+**Status: first I400 increment verified.** The [transform gate](../metrics/astra-p3-gate.json)
+uses the [joint prediction report](../metrics/astra-p2-gate.json) as its
+incumbent. The default retains the complete earlier stream and adds:
+
+1. **Adaptive tree.** Reuse the joint pass's split map, luma modes and
+   reference-line choices. Rebuild each predictor from the current
+   reconstruction. Try skip, DC and AC with DCT first. If AC wins,
+   compete the other legal two-dimensional 8x8 indices. The selected
+   index is shared within a prediction leaf; each transform still infers
+   DCT_DCT for EOB=1. Both square and rectangular prediction leaves can
+   use the new types. There is no 8x16 or 16x8 luma transform yet.
+2. **Fixed tree.** If the adaptive trial did not emit a hybrid or flipped
+   transform, reuse the fixed extended-angle predictions. On full 16x16
+   leaves with an ordinary predictor and an AC incumbent, also trial
+   one DCT_DCT with the first eight diagonal scan positions (DC plus
+   seven AC positions). Use 16x16 entropy contexts and deblocking edges.
+3. **Admission.** A replacement must reduce the terminated prefix by at
+   least one byte without increasing leaf SSE. This is stricter than
+   minimizing local RD alone, which overspent on the first full-picture
+   trials. Check selection against replay and apply the previous complete
+   OBU and per-plane error ceilings. Rejected trials do not change output.
+
+All 38 CLI/core encodes and local/AVM/project pixels matched. Two I400
+points improved, and the other 36 streams were byte-identical:
+
+| Input | Bytes before / after | Y SSE before / after | SSIM change | Boundary SSE saved |
+| --- | ---: | ---: | ---: | ---: |
+| Jinan Grand Theater q100 | 24,286 / 24,278 | 176,116,550 / 166,003,244 | +0.004332 | 3,017,227 |
+| Baya Weaver q60 | 24,355 / 24,339 | 45,963,904 / 45,946,088 | -0.000075 | 49,976 |
+
+Jinan emitted 107 DCT/ADST hybrids, 86 flipped transforms and 203
+ADST_ADST transforms. Of those, 107 were on rectangular prediction
+leaves. Baya emitted 73 hybrids, 40 flipped and 111 ADST_ADST. Neither
+photograph selected low-band 16x16 AC. On the 96x96 q85 cosine-band
+[regression](../tests/test_ac8x8_production.py), all 36 leaves did;
+bytes fell from 206 to 142 and Y SSE from 5,024 to 3,808.
+
+Serial elapsed seconds, two-run means in old/new/new/old order with every
+OBU checked against its report:
+
+| Input | qindex | P2 | P3 | Speedup |
+| --- | ---: | ---: | ---: | ---: |
+| Hong Kong Harbour I400 | 100 | 8.79 | 7.42 | 1.19x |
+| Jinan Grand Theater I400 | 100 | 17.37 | 13.64 | 1.27x |
+| Pastel Chalks I400 | 100 | 6.90 | 5.79 | 1.19x |
+| Baya I420 | 80 | 12.81 | 9.79 | 1.31x |
+| Baya I444 | 80 | 14.55 | 10.82 | 1.34x |
+
+Peak caller workspace stayed at 34,691,392 bytes. The static CLI grew
+from 307,160 to 393,448 bytes. The [log](../log.md) records the compiler
+and kernel comparisons. Next: actual rectangular luma transforms,
+broader large-block AC, per-transform choices and identity/one-dimensional
+scan classes. The Paeth indices that imply one-dimensional transforms are
+not candidates in this increment.
+
+## Running the gates
 
 Run the encoder-local checks with explicit validator paths, for example:
 

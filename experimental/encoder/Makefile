@@ -65,6 +65,9 @@ all: $(TARGET)
 $(TARGET): $(ENCODER_OBJECTS)
 	$(CC) $(NOLIBC_LDFLAGS) -o $@ $^
 
+$(BUILD)/src/ac8x8.o $(BUILD)/src/syntax.o $(BUILD)/src/range.o: COMMON_CFLAGS := $(subst -O2,-O3,$(COMMON_CFLAGS))
+$(BUILD)/src/ac8x8.o $(BUILD)/src/syntax.o $(BUILD)/src/range.o: Makefile
+
 $(BUILD)/%.o: %.c
 	@mkdir -p $(dir $@)
 	$(CC) $(CPPFLAGS) $(COMMON_CFLAGS) -MMD -MP \

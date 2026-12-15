@@ -108,8 +108,14 @@ static uint32_t range_probability_scale(uint16_t inverse_probability,
     uint32_t reduced_range = range >> 8U;
     uint32_t reduced_probability =
         ((uint32_t)inverse_probability >> ENC_RANGE_PROB_SHIFT) << 4U;
-    uint32_t increment =
-        (uint32_t)(16U * (symbol_count - symbol - 1U) / symbol_count);
+    /* ceil(4096/n) gives exact floor(16*k/n) for 0 <= k < n <= 16:
+     * the upward error is < 16/256, smaller than one fraction step. */
+    static const uint16_t scale[17] = {
+        0, 0, 2048, 1366, 1024, 820, 683, 586, 512, 456,
+        410, 373, 342, 316, 293, 274, 256
+    };
+    uint32_t increment = (scale[symbol_count] *
+        (uint32_t)(symbol_count - symbol - 1U)) >> 8U;
     reduced_probability += increment;
     return ((reduced_range * reduced_probability) >> 7U) << 3U;
 }

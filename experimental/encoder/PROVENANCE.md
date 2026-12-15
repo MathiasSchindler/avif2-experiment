@@ -117,6 +117,14 @@ Mixed UV modes use the inference rules of section 5.20.7.29 and
 In addition to the 8-point basis, `generate_dct16.py` checks and emits
 the normative `adst_kernel16.h` basis (SHA-256
 `2772336e86fc63081b5061b8bb3b87e124694ea58fa61975e584b3025cd96a52`).
+For luma refinement it checks `fdst_kernel8.h` (SHA-256
+`85ea08b28fd7334bb585c41c4e5717e3e550e18ff28ad48df63a57cb2c72a353`)
+and size class 1 of `md_idx_to_type.h` (attachment SHA-256
+`1829fa631cc789d4f952aff761b1af27d7e2f8df899218baa392dae6ee8a5aac`).
+Primary transform indices and axis order follow sections 5.20.8.2 and
+7.15.4. The 16x16 secondary type uses the intra row at index 2 of
+`default_sec_tx_type_cdf.h` (SHA-256
+`02cbe3ded9ee46ef807d11e96098191e2c66831a511a1f028ad9e7a5d996173b`).
 It also hash-checks all 125 normative
 parameter-adjustment rows.
 `make check-generated` rejects changed attachments or stale generated data.

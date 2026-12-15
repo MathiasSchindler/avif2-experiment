@@ -9,6 +9,9 @@
 #define ENC_M4_MAX_LEVEL_MAGNITUDE 4U
 #define ENC_RD_ADST8 2U
 #define ENC_RD_BLEND8 3U
+/* Low two bits retain the leaf layout; upper bits carry intra_tx_type. */
+#define ENC_RD_LAYOUT_MASK 3U
+#define ENC_RD_TX_SHIFT 2U
 
 #define ENC_DO_SPLIT_ROWS 128U
 #define ENC_RECT_TYPE_ROWS 128U
@@ -97,6 +100,7 @@ typedef struct {
     uint16_t intra_tx_type_set1[ENC_INTRA_TX_TYPE_SET1_ROWS][11U];
     uint16_t intra_tx_type_set2[ENC_INTRA_TX_TYPE_SET2_ROWS][6U];
     uint16_t intra_tx_type_long[ENC_INTRA_TX_TYPE_LONG_ROWS][8U];
+    uint16_t secondary_tx16[8U];
 } EncSyntaxCdfs;
 
 typedef struct {

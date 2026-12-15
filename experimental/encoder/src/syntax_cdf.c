@@ -137,7 +137,9 @@ EncStatus enc_syntax_cdfs_init(EncSyntaxCdfs *cdfs) {
     MATERIALIZE_TABLE(
         intra_tx_type_long, enc_norm_intra_tx_type_long,
         ENC_INTRA_TX_TYPE_LONG_ROWS, 4U);
-    return ENC_OK;
+    /* Default_Sec_Tx_Type_Cdf[0][TX_16X16]. */
+    static const uint16_t secondary16[3] = {1364U, 8034U, 14431U};
+    return enc_cdf_materialize(cdfs->secondary_tx16, 8U, secondary16, 4U, 0U, 0U);
 }
 
 #undef MATERIALIZE_TABLE

@@ -975,7 +975,7 @@ static int cached_search_oracle(void) {
                 prediction[j] = (uint8_t)(i * 13U + j);
             }
             int policy = SEARCH_SAFE | (i % 2 ? SEARCH_BROAD : 0);
-            if (search_block_cached(samples, prediction, q, 1, policy, &cache,
+            if (search_block_cached(samples, prediction, q, 1, policy, &cache, 0, 0,
                                     levels, pixels) != ENC_OK ||
                 search_block(samples, prediction, q, 1, policy, expected,
                              expected_pixels) != ENC_OK ||
@@ -994,8 +994,8 @@ static int inverse_trial_oracle(void) {
         samples[i] = (uint8_t)(i * 43U);
         prediction[i] = (uint8_t)(255U - i * 11U);
     }
-    for (int adst = 0; adst <= 1; ++adst) {
-        const int16_t (*basis)[8] = adst ? adst8 : dct8;
+    for (size_t type = 0; type < sizeof(bases8) / sizeof(bases8[0]); ++type) {
+        EncBasis8 basis = bases8[type];
         for (unsigned int qi = 1; qi <= 255; qi += 127) {
             EncInverse8 inverse = {0};
             int16_t levels[64] = {0};

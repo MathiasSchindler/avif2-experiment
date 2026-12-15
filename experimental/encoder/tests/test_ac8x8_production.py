@@ -156,6 +156,30 @@ class Ac8x8ProductionTests(unittest.TestCase):
         self.assertEqual(repeat.read_bytes(), stream)
         self.assertEqual(local.read_bytes(), decoded)
 
+    def test_hybrid_and_flipped_transforms_on_odd_rectangular_leaves(self) -> None:
+        source = bytes(40 + 7 * ((3 * x - 2 * y) % 24)
+                       for y in range(83) for x in range(113))
+        stream, decoded, metrics = self.encode("mixed-tx", source, 113, 83, 60, "rd")
+        for tool in ("hybrid", "flip", "rect"):
+            self.assertRegex(metrics, rf"tree_tx_{tool}=[1-9]")
+        self.assertLess(len(stream), 930)
+        self.assertLess(sum((a - b) ** 2 for a, b in zip(source, decoded)), 7166806)
+
+    def test_unsplit_16x16_ac_beats_four_dct_blocks(self) -> None:
+        band = (112, 113, 114, 116, 118, 120, 123, 126, 130, 133, 136, 138, 140, 142, 143, 144)
+        source = bytes(band[x % 16] if (x // 16 + y // 16) % 2 == 0 else 256 - band[x % 16]
+                       for y in range(96) for x in range(96))
+        stream, decoded, metrics = self.encode("large-tx", source, 96, 96, 85, "rd")
+        self.assertRegex(metrics, r"tree_tx_ac16=[1-9]")
+        self.assertLess(len(stream), 206)
+        self.assertLess(sum((a - b) ** 2 for a, b in zip(source, decoded)), 5024)
+        repeat, local = self.work / "repeat.obu", self.work / "local.raw"
+        subprocess.run([ENCODER / "build/ac8x8-color-gate-driver", self.work / "large-tx.i400",
+                        "96", "96", "85", repeat, local, "i400"],
+                       check=True, capture_output=True, timeout=30)
+        self.assertEqual(repeat.read_bytes(), stream)
+        self.assertEqual(local.read_bytes(), decoded)
+
     def test_angular_after_smooth_uses_neighbor_edge_filter(self) -> None:
         source = bytes(40 + 7 * (((4 * x - 2 * y) // 4) % 24)
                        for y in range(96) for x in range(96))

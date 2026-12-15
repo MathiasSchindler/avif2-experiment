@@ -1974,3 +1974,29 @@ prepared images begin at 896x424, so all remain explicit unsupported cases.
   selected 71 new winners. All selected probes passed CLI/core and both
   independent pixel checks. Native cache, exhaustive tree, ASan/UBSan and
   43 focused integration tests passed. See [serial timings](docs/plan-astra.md#joint-prediction-and-secondary-reference-lines).
+
+## 2026-12-15 — Astra P3: two-axis 8x8 transforms and low-band 16x16 AC
+
+- Freeze prediction choices, not reconstruction. The first unconstrained
+  RD trial spent 2,077 extra bytes on Jinan. Requiring strict terminated
+  prefix savings without higher leaf SSE brought it under the P2 ceiling.
+  Keep both the adaptive prediction map and the fixed extended-angle seed.
+  The latter also trials eight 16x16 DCT scan positions with forward shift 13.
+- [38/38 exact](metrics/astra-p3-gate.json) against AVM and the project
+  validator. Jinan and Baya saved 24 bytes and 10,131,122 Y SSE together.
+  Boundary error improved on both. Baya lost 0.000075 SSIM. All other
+  streams were unchanged. Both validators also matched 90 odd, textured
+  and photographic probes and all 33 low-band winners from 120 patterns.
+- The native incremental inverse oracle covers all nine 2-D kernel pairs.
+  ASan/UBSan passed the oracle, the 113x83 hybrid case, the 96x96 AC16
+  case and a 256x256 cache-enabled crop. The 45 focused integrations passed.
+- Reuse pristine trial CDFs across a pass, compute only the required
+  low-frequency forward coefficients, replace probability division with
+  bounded reciprocal multiplication, and pad coefficient contexts with
+  zeros. On the Jinan crop, whole-program `-O3` took 1.51 s but grew the
+  CLI to 478,328 bytes. Use `-O3` only for the AC, syntax and range objects;
+  the independent hosted driver stays at `-O2`. With the padded contexts
+  the final CLI took 1.43 s vs 1.71 s at P2, with identical crop bytes.
+  [Full photographs](docs/plan-astra.md#priority-3-transform-refinement)
+  were 1.19x to 1.34x faster. Summed parallel case times fell from 448.58
+  to 352.89 s; these are not elapsed suite times.
