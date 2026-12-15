@@ -412,7 +412,11 @@ def encode_and_measure(
         "input_sha256": case["input_sha256"],
         "obu_bytes": retained_obu.stat().st_size,
         "obu_sha256": hashes[0],
-        "retained_obu": str(retained_obu.relative_to(ENCODER)),
+        "retained_obu": str(
+            retained_obu.relative_to(ENCODER)
+            if retained_obu.is_absolute()
+            else retained_obu.resolve().relative_to(ENCODER.resolve())),
+
         "decoded_sha256": sha256_bytes(avm),
         "planes": plane_records,
         "encoder_reported_sse": reported_sse,

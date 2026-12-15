@@ -1,5 +1,6 @@
 #include "encoder/deblock.h"
 
+
 EncStatus enc_deblock_luma_off(
     uint8_t *plane, size_t width, size_t height, size_t stride) {
     (void)plane;
@@ -9,9 +10,59 @@ EncStatus enc_deblock_luma_off(
     return ENC_OK;
 }
 
+static int clamp_u8(int value) {
+    if (value < 0) return 0;
+    if (value > 255) return 255;
+    return value;
+}
+
 static uint64_t abs_diff_u64(int left, int right) {
     int value = left - right;
     return (uint64_t)(value < 0 ? -value : value);
+}
+
+static void filter_edge_pair(uint8_t *a, uint8_t *b, uint8_t level) {
+    int pa = (int)*a;
+    int pb = (int)*b;
+    int delta = pb - pa;
+    int abs_delta = delta < 0 ? -delta : delta;
+    int thresh = (int)level * 2;
+    if (level == 0U || abs_delta == 0 || abs_delta > thresh) return;
+    {
+        int adjust = delta / 4;
+        if (adjust == 0) adjust = delta > 0 ? 1 : -1;
+        *a = (uint8_t)clamp_u8(pa + adjust);
+        *b = (uint8_t)clamp_u8(pb - adjust);
+    }
+}
+
+/*
+ * Experimental non-normative smoother. It is intentionally simple and is NOT
+ * AV2-normative loop filter output. It exists as M3 search/integration scaffold
+ * so "off" can be compared against bounded nonzero candidates.
+ */
+EncStatus enc_deblock_luma_simple(
+    uint8_t *plane, size_t width, size_t height, size_t stride,
+    uint8_t level) {
+    size_t x;
+    size_t y;
+    if (plane == 0 || width == 0U || height == 0U || stride < width) {
+        return ENC_INVALID_ARGUMENT;
+    }
+    if (level == 0U) return ENC_OK;
+    for (y = 0U; y < height; ++y) {
+        for (x = 8U; x < width; x += 8U) {
+            filter_edge_pair(&plane[y * stride + x - 1U],
+                             &plane[y * stride + x], level);
+        }
+    }
+    for (y = 8U; y < height; y += 8U) {
+        for (x = 0U; x < width; ++x) {
+            filter_edge_pair(&plane[(y - 1U) * stride + x],
+                             &plane[y * stride + x], level);
+        }
+    }
+    return ENC_OK;
 }
 
 uint64_t enc_deblock_boundary_sse(
@@ -51,4 +102,87 @@ uint64_t enc_deblock_boundary_sse(
         }
     }
     return error;
+}
+
+static uint64_t plane_sse(
+    const uint8_t *left, size_t left_stride,
+    const uint8_t *right, size_t right_stride,
+    size_t width, size_t height) {
+    uint64_t error = 0U;
+    size_t x;
+    size_t y;
+    for (y = 0U; y < height; ++y) {
+        for (x = 0U; x < width; ++x) {
+            int diff = (int)left[y * left_stride + x] -
+                       (int)right[y * right_stride + x];
+            error += (uint64_t)(diff * diff);
+        }
+    }
+    return error;
+}
+
+static int better_candidate(uint64_t sse, uint64_t boundary, uint8_t level,
+                            uint64_t best_sse, uint64_t best_boundary,
+                            uint8_t best_level) {
+    if (sse < best_sse) return 1;
+    if (sse > best_sse) return 0;
+    if (boundary < best_boundary) return 1;
+    if (boundary > best_boundary) return 0;
+    return level < best_level;
+}
+
+EncStatus enc_deblock_select_luma_level(
+    const uint8_t *source, size_t source_stride,
+    const uint8_t *reconstruction, size_t reconstruction_stride,
+    size_t width, size_t height, size_t block_size,
+    const uint8_t *levels, size_t level_count,
+    uint8_t *scratch, size_t scratch_capacity,
+    EncDeblockCandidate *result) {
+    size_t index;
+    size_t plane_size;
+    uint64_t best_sse = 0U;
+    uint64_t best_boundary = 0U;
+    uint8_t best_level = 0U;
+    int has_best = 0;
+    if (source == 0 || reconstruction == 0 || levels == 0 || result == 0 ||
+        level_count == 0U || width == 0U || height == 0U || block_size == 0U) {
+        return ENC_INVALID_ARGUMENT;
+    }
+    if (source_stride < width || reconstruction_stride < width) {
+        return ENC_INVALID_ARGUMENT;
+    }
+    if (!enc_size_multiply(width, height, &plane_size) ||
+        scratch_capacity < plane_size || scratch == 0) {
+        return ENC_OUT_OF_SPACE;
+    }
+    for (index = 0U; index < level_count; ++index) {
+        EncStatus status;
+        uint8_t level = levels[index];
+        uint64_t sse;
+        uint64_t boundary;
+        {
+            size_t y;
+            for (y = 0U; y < height; ++y) {
+                enc_memory_copy(scratch + y * width, width,
+                    reconstruction + y * reconstruction_stride, width);
+            }
+        }
+        status = enc_deblock_luma_simple(scratch, width, height, width, level);
+        if (status != ENC_OK) return status;
+        sse = plane_sse(scratch, width, source, source_stride, width, height);
+        boundary = enc_deblock_boundary_sse(
+            scratch, width, source, source_stride, width, height, block_size);
+        if (!has_best || better_candidate(sse, boundary, level,
+                best_sse, best_boundary, best_level)) {
+            best_sse = sse;
+            best_boundary = boundary;
+            best_level = level;
+            has_best = 1;
+        }
+    }
+    result->level = best_level;
+    result->sse = best_sse;
+    result->boundary_error = best_boundary;
+    result->selected = 1;
+    return ENC_OK;
 }

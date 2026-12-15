@@ -201,17 +201,26 @@ in the M1 admission change.
 
 ## M2 - Broader DCT_DCT residual search
 
-Status: **in progress (bounded code increments landed; gate not run)**.
+Status: **code-complete (bounded increments); full gate not run**.
 
 The current bounded AC search started with eight low-frequency positions, at
 most eight nonzero coefficients, and coefficient magnitude 63. M2 expands those
 limits before introducing additional transform kernels. Current code increments
-(`ac8x8.c`/`ac8x8.h`): RD luma search uses the 8-position/8-nonzero baseline as
-candidate, then a broad 16-position/12-nonzero extension plus deterministic
-zero/+1/-1 refinement (policy bit 8, wired into RD leaf evaluation); chroma
-AC search is broadened to 16 positions; coefficient magnitude limit is 127.
-Default non-RD bounded search remains unchanged for compatibility. The M2.5
-real-image/equal-bytes gate is still required.
+([src/ac8x8.c](/home/mathias/avif2-experiment/experimental/encoder/src/ac8x8.c) /
+[include/encoder/ac8x8.h](/home/mathias/avif2-experiment/experimental/encoder/include/encoder/ac8x8.h)):
+RD luma search uses the 8-position/8-nonzero baseline as candidate, then a
+broad 16-position/12-nonzero extension plus deterministic zero/+1/-1 refinement
+(policy bit 8, wired into RD leaf evaluation); chroma AC search is broadened to
+16 positions; coefficient magnitude limit is 127. Default non-RD bounded search
+remains unchanged for compatibility.
+
+Evidence (2026-12-15, current AVM `main` avmdec, not a full M2.5 gate): Baya
+le896 I420 q100 RD (broad) = 9614 bytes, Y/U/V SSE 23470935/483354/114389,
+qdelta 0/0, y preserved, decodes with AVM main; bounded same case = 10000
+bytes, Y SSE 24113598 (RD saves 386 bytes and 642,663 Y SSE, same chroma).
+Baya le896 I400 q100/q60 RD == bounded (no regression). Full M2.5
+Baya/full-prepared equal-bytes sweep with SSIM/boundary metrics remains to be
+run as admission evidence.
 
 ### M2.1 - Broader scan positions
 

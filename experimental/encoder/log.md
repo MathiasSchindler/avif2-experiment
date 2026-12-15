@@ -1804,3 +1804,17 @@ prepared images begin at 896x424, so all remain explicit unsupported cases.
 - **Not run / open:** M2.5 real-image/equal-bytes gate (Baya/full-prepared),
   M1 full gate rerun under new broad RD policy, and all M3 normative
   kernel/syntax/search/parity work.
+
+## 2026-12-15 — M2 evidence (Baya le896, current AVM main)
+
+- **Baya le896 I420 q100, --search rd (broad M2):** 9614 bytes,
+  Y/U/V SSE 23470935/483354/114389, PSNR_y not recorded by CLI in this run,
+  qdelta_u=0 qdelta_v=0, rd trials 408576, qdelta trials 9, y preserved 1.
+  Mode counts dc=754 v=318 h=257 smooth=313 smooth_v=179 smooth_h=271 paeth=36;
+  residual skip=1533 dc=226 ac=369. Decoded by current AVM main avmdec (`a2354de`).
+- **Same case, --search bounded:** 10000 bytes, Y/U/V SSE 24113598/483354/114389.
+  RD saves 386 bytes and 642,663 Y SSE with identical chroma.
+- **Baya le896 I400 q100/q60:** RD == bounded (q100 6723 bytes / 23785681;
+  q60 10593 / 21519229), no regression.
+- **Status:** M2 code increments have real texture-heavy prepared-image win;
+  full M2.5 aggregate/equal-bytes sweep still not run.
