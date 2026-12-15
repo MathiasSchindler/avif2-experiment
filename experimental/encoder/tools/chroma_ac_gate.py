@@ -32,7 +32,7 @@ def main() -> int:
         default=ENCODER / "build/av2-encoder-experiment")
     parser.add_argument(
         "--avmdec", type=Path,
-        default=ROOT / "build/reference/avm/avmdec")
+        default=ROOT / "build/reference/avm-current/avmdec")
     parser.add_argument(
         "--project-decoder", type=Path,
         default=ROOT / "build/host-cmake/av2heif-decoder")

@@ -20,7 +20,7 @@ from typing import Any, Sequence
 ROOT = Path(__file__).resolve().parents[3]
 ENCODER = ROOT / "experimental/encoder"
 DEFAULT_ENCODER = ENCODER / "build/av2-encoder-experiment"
-DEFAULT_AVMDEC = ROOT / "build/reference/avm/avmdec"
+DEFAULT_AVMDEC = ROOT / "build/reference/avm-current/avmdec"
 DEFAULT_PROJECT = ROOT / "build/host-cmake/av2heif-decoder"
 DEFAULT_OUTPUT = ENCODER / "metrics/blockiness-m0.json"
 DEFAULT_ARTIFACTS = ENCODER / "metrics/blockiness-m0"

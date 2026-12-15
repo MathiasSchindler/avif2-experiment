@@ -18,8 +18,8 @@ TOOLS = Path(__file__).resolve().parent
 if str(TOOLS) not in sys.path:
     sys.path.insert(0, str(TOOLS))
 NORMATIVE = ROOT / "experimental/encoder/src/normative_cdfs.inc"
-DEFAULT_AVMENC = ROOT / "build/reference/avm/avmenc"
-DEFAULT_AVMDEC = ROOT / "build/reference/avm/avmdec"
+DEFAULT_AVMENC = ROOT / "build/reference/avm-current/avmenc"
+DEFAULT_AVMDEC = ROOT / "build/reference/avm-current/avmdec"
 DEFAULT_PROJECT_DECODER = ROOT / "build/host-cmake/av2heif-decoder"
 CASES = ((17, 17), (17, 32), (32, 17), (32, 32), (48, 64), (64, 64))
 Q_CONTEXT_CASES = (90, 91, 141, 191)

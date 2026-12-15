@@ -1,8 +1,8 @@
 {
   "all_avm_pass": true,
   "avm_revision": "966a7d7cd6fcf60360caf5dc413b2aeeb65e144d",
-  "avmdec_sha256": "c247cbb4e71e48bdec89f3c8b2b8efdce17f673aeaa39e3c116a276d16286aa0",
-  "avmenc_sha256": "830c5f7a82e071560501183fb85ea9e2632ce7665c9033232ac64b546efb7e64",
+  "avmdec_sha256": "01af4ccc4af98850449e67af6a97c92e34e036671afb36d63931c1fd133741d7",
+  "avmenc_sha256": "41735787cdb24179efbe91b5228fb5646a14a95110284cc189141193ae781173",
   "cases": [
     {
       "avmdec_returncode": 0,

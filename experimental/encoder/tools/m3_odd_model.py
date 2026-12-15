@@ -14,8 +14,8 @@ from m3_dc_model import choose_dc_level
 
 
 ROOT = Path(__file__).resolve().parents[3]
-DEFAULT_AVMENC = ROOT / "build/reference/avm/avmenc"
-DEFAULT_AVMDEC = ROOT / "build/reference/avm/avmdec"
+DEFAULT_AVMENC = ROOT / "build/reference/avm-current/avmenc"
+DEFAULT_AVMDEC = ROOT / "build/reference/avm-current/avmdec"
 DEFAULT_PROJECT_DECODER = ROOT / "build/host-cmake/av2heif-decoder"
 CASES = ((1, 1), (7, 9), (9, 7), (15, 15), (1, 16), (16, 1))
 

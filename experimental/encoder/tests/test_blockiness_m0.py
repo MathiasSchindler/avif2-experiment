@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[3]
 ENCODER = ROOT / "experimental/encoder"
 REPORT = ENCODER / "metrics/blockiness-m0.json"
 DRIVER = ENCODER / "build/m3-i400-intra-driver"
-AVMDEC = ROOT / "build/reference/avm/avmdec"
+AVMDEC = ROOT / "build/reference/avm-current/avmdec"
 PROJECT = ROOT / "build/host-cmake/av2heif-decoder"
 
 import sys

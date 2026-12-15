@@ -122,7 +122,7 @@ class DirectionalIntraModelTests(TestCase):
             self.skipTest("pinned AVM parity disabled by unit-only run")
         root = Path(__file__).parents[3]
         avmdec = Path(os.environ.get(
-            "AVMDEC", root / "build/reference/avm/avmdec"))
+            "AVMDEC", root / "build/reference/avm-current/avmdec"))
         library = avmdec.parent / "libavm.a"
         self.assertTrue(library.is_file(), f"pinned AVM library missing: {library}")
         output = Path(__file__).parents[1] / "build/directional-intra-avm-driver"

@@ -216,7 +216,7 @@ class BlockyM1GateExecutionTests(unittest.TestCase):
         if not probe["available"]:
             self.skipTest("experimental encoder does not yet support --search rd")
         for path in (
-            ROOT / "build/reference/avm/avmdec",
+            ROOT / "build/reference/avm-current/avmdec",
             ROOT / "build/host-cmake/av2heif-decoder",
         ):
             if not path.is_file():

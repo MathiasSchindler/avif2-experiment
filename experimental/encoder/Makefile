@@ -1,7 +1,7 @@
 CC ?= cc
 READELF ?= readelf
 PYTHON ?= python3
-AVMDEC ?= $(abspath ../../build/reference/avm/avmdec)
+AVMDEC ?= $(abspath ../../build/reference/avm-current/avmdec)
 PROJECT_DECODER ?= $(abspath ../../build/host-cmake/av2heif-decoder)
 BUILD := build
 TARGET := $(BUILD)/av2-encoder-experiment

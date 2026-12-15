@@ -13,7 +13,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[3]
 ENCODER = ROOT / "experimental/encoder"
 DEFAULT_OUT = ENCODER / "build/encoder-32x32-investigation/tool"
-DEFAULT_AVMDEC = ROOT / "build/reference/avm/avmdec"
+DEFAULT_AVMDEC = ROOT / "build/reference/avm-current/avmdec"
 DEFAULT_PROJECT_DECODER = ROOT / "build/host-cmake/av2heif-decoder"
 
 

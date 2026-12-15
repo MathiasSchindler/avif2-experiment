@@ -45,7 +45,7 @@ class EncoderOracleTests(unittest.TestCase):
     def test_existing_reference_obu_smoke(self) -> None:
         avmdec = require_validator(
             self,
-            configured_path("AVMDEC", ROOT / "build/reference/avm/avmdec"),
+            configured_path("AVMDEC", ROOT / "build/reference/avm-current/avmdec"),
             "pinned avmdec",
         )
         decoder = require_validator(
@@ -82,7 +82,7 @@ class EncoderOracleTests(unittest.TestCase):
     def test_monochrome_fixture_reference_smoke(self) -> None:
         avmdec = require_validator(
             self,
-            configured_path("AVMDEC", ROOT / "build/reference/avm/avmdec"),
+            configured_path("AVMDEC", ROOT / "build/reference/avm-current/avmdec"),
             "pinned avmdec",
         )
         fixture = (

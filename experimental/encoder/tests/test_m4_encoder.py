@@ -22,7 +22,7 @@ class M4EncoderTests(unittest.TestCase):
         require_executable(self, self.binary, "experimental encoder")
         self.avmdec = require_validator(
             self,
-            configured_path("AVMDEC", ROOT / "build/reference/avm/avmdec"),
+            configured_path("AVMDEC", ROOT / "build/reference/avm-current/avmdec"),
             "pinned avmdec",
         )
         self.project = require_validator(

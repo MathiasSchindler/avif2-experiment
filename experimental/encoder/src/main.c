@@ -131,6 +131,41 @@ static void report_partition_winners(
     report_u64(transform_counts[1U]);
 }
 
+
+static int search_reports_intra_mode(EncAc8x8Search search) {
+    return search == ENC_AC8X8_SEARCH_DIRECTIONAL ||
+           search == ENC_AC8X8_SEARCH_DIRECTIONAL_EXACT ||
+           search == ENC_AC8X8_SEARCH_DIRECTIONAL_FULL ||
+           search == ENC_AC8X8_SEARCH_DIRECTIONAL_FULL_EXACT ||
+           search == ENC_AC8X8_SEARCH_INTRA;
+}
+
+static int search_is_rd(EncAc8x8Search search) {
+    return search == ENC_AC8X8_SEARCH_RD ||
+           search == ENC_AC8X8_SEARCH_PARTITION_RD;
+}
+
+static EncM3IntraSearch map_m3_intra_search(EncAc8x8Search search) {
+    if (search == ENC_AC8X8_SEARCH_DIRECTIONAL) {
+        return ENC_M3_INTRA_SEARCH_DIRECTIONAL;
+    }
+    if (search == ENC_AC8X8_SEARCH_DIRECTIONAL_EXACT) {
+        return ENC_M3_INTRA_SEARCH_DIRECTIONAL_EXACT;
+    }
+    if (search == ENC_AC8X8_SEARCH_DIRECTIONAL_FULL) {
+        return ENC_M3_INTRA_SEARCH_DIRECTIONAL_FULL;
+    }
+    if (search == ENC_AC8X8_SEARCH_DIRECTIONAL_FULL_EXACT) {
+        return ENC_M3_INTRA_SEARCH_DIRECTIONAL_FULL_EXACT;
+    }
+    if (search == ENC_AC8X8_SEARCH_INTRA) {
+        return ENC_M3_INTRA_SEARCH_INTRA;
+    }
+    if (search == ENC_AC8X8_SEARCH_PLANE_QDELTA) {
+        return ENC_M3_INTRA_SEARCH_PLANE_QDELTA;
+    }
+    return ENC_M3_INTRA_SEARCH_OFF;
+}
 static void report_m3_metrics(const EncM3Result *result) {
     report_error("encoder: bytes=");
     report_u64(result->stream_size);
@@ -158,11 +193,7 @@ static void report_m3_metrics(const EncM3Result *result) {
         report_error(" qindex=");
         report_u64(result->qindex);
     }
-    if (quality_search == ENC_AC8X8_SEARCH_DIRECTIONAL ||
-        quality_search == ENC_AC8X8_SEARCH_DIRECTIONAL_EXACT ||
-        quality_search == ENC_AC8X8_SEARCH_DIRECTIONAL_FULL ||
-        quality_search == ENC_AC8X8_SEARCH_DIRECTIONAL_FULL_EXACT ||
-        quality_search == ENC_AC8X8_SEARCH_INTRA) {
+    if (search_reports_intra_mode(quality_search)) {
         report_error(" intra_mode=");
         report_u64(result->intra_mode);
     }
@@ -196,11 +227,7 @@ static void report_chroma_metrics(const EncM3ChromaResult *result) {
     report_i64(result->u_qdelta);
     report_error(" qdelta_v=");
     report_i64(result->v_qdelta);
-    if (quality_search == ENC_AC8X8_SEARCH_DIRECTIONAL ||
-        quality_search == ENC_AC8X8_SEARCH_DIRECTIONAL_EXACT ||
-        quality_search == ENC_AC8X8_SEARCH_DIRECTIONAL_FULL ||
-        quality_search == ENC_AC8X8_SEARCH_DIRECTIONAL_FULL_EXACT ||
-        quality_search == ENC_AC8X8_SEARCH_INTRA) {
+    if (search_reports_intra_mode(quality_search)) {
         report_error(" luma_mode=");
         report_u64(result->luma_mode);
         report_error(" chroma_mode=");
@@ -281,7 +308,7 @@ static EncStatus release_mapping(EncMemoryMapping *mapping) {
     return enc_page_free(mapping);
 }
 
-static EncStatus release_i400_memory(
+static EncStatus release_encode_mappings(
     EncMemoryMapping *workspace, EncMemoryMapping *stream,
     EncMemoryMapping *reconstruction) {
     EncStatus status = ENC_OK;
@@ -398,7 +425,7 @@ static int run_i400_encode(const char *input_path, size_t width,
             uses_ac8x8_search(quality_search)
                 ? ac_layout.pixel_count : layout.pixel_count,
             &reconstruction) != ENC_OK) {
-        (void)release_i400_memory(&workspace, &stream, &reconstruction);
+        (void)release_encode_mappings(&workspace, &stream, &reconstruction);
         (void)enc_i400_input_close(&input);
         report_error("encoder: cannot allocate I400 workspace\n");
         return ENC_EXIT_ENCODER;
@@ -425,44 +452,32 @@ static int run_i400_encode(const char *input_path, size_t width,
         status = enc_m3_intra_i400_q_workspace(
             input.plane, input.width, input.height, input.stride,
             (unsigned int)qindex,
-            quality_search == ENC_AC8X8_SEARCH_DIRECTIONAL
-                ? ENC_M3_INTRA_SEARCH_DIRECTIONAL
-                : quality_search == ENC_AC8X8_SEARCH_DIRECTIONAL_EXACT
-                    ? ENC_M3_INTRA_SEARCH_DIRECTIONAL_EXACT
-                : quality_search == ENC_AC8X8_SEARCH_DIRECTIONAL_FULL
-                    ? ENC_M3_INTRA_SEARCH_DIRECTIONAL_FULL
-                : quality_search == ENC_AC8X8_SEARCH_DIRECTIONAL_FULL_EXACT
-                    ? ENC_M3_INTRA_SEARCH_DIRECTIONAL_FULL_EXACT
-                : quality_search == ENC_AC8X8_SEARCH_INTRA
-                    ? ENC_M3_INTRA_SEARCH_INTRA
-                    : quality_search == ENC_AC8X8_SEARCH_PLANE_QDELTA
-                        ? ENC_M3_INTRA_SEARCH_PLANE_QDELTA
-                    : ENC_M3_INTRA_SEARCH_OFF,
+            map_m3_intra_search(quality_search),
             workspace.data, workspace.size,
             stream.data, stream.size,
             (uint8_t *)reconstruction.data, reconstruction.size, &result);
     }
     if (status != ENC_OK) {
-        (void)release_i400_memory(&workspace, &stream, &reconstruction);
+        (void)release_encode_mappings(&workspace, &stream, &reconstruction);
         (void)enc_i400_input_close(&input);
         report_error("encoder: I400 DC encoding failed\n");
         return ENC_EXIT_ENCODER;
     }
     status = enc_i400_input_close(&input);
     if (status != ENC_OK) {
-        (void)release_i400_memory(&workspace, &stream, &reconstruction);
+        (void)release_encode_mappings(&workspace, &stream, &reconstruction);
         report_error("encoder: cannot release I400 input\n");
         return ENC_EXIT_INPUT_IO;
     }
     status = enc_file_write_atomic(
         output_path, stream.data, result.stream_size);
     if (status != ENC_OK) {
-        (void)release_i400_memory(&workspace, &stream, &reconstruction);
+        (void)release_encode_mappings(&workspace, &stream, &reconstruction);
         report_error("encoder: output write failed\n");
         return ENC_EXIT_OUTPUT_IO;
     }
     report_m3_metrics(&result);
-    if (release_i400_memory(
+    if (release_encode_mappings(
             &workspace, &stream, &reconstruction) != ENC_OK) {
         report_error("encoder: cannot release I400 workspace\n");
         return ENC_EXIT_ENCODER;
@@ -546,19 +561,7 @@ static int run_i400_image_encode(const char *input_path,
             image->planes[0].bytes.data, image->planes[0].width,
             image->planes[0].height, image->planes[0].stride,
             (unsigned int)qindex,
-            quality_search == ENC_AC8X8_SEARCH_DIRECTIONAL
-                ? ENC_M3_INTRA_SEARCH_DIRECTIONAL
-                : quality_search == ENC_AC8X8_SEARCH_DIRECTIONAL_EXACT
-                    ? ENC_M3_INTRA_SEARCH_DIRECTIONAL_EXACT
-                : quality_search == ENC_AC8X8_SEARCH_DIRECTIONAL_FULL
-                    ? ENC_M3_INTRA_SEARCH_DIRECTIONAL_FULL
-                : quality_search == ENC_AC8X8_SEARCH_DIRECTIONAL_FULL_EXACT
-                    ? ENC_M3_INTRA_SEARCH_DIRECTIONAL_FULL_EXACT
-                : quality_search == ENC_AC8X8_SEARCH_INTRA
-                    ? ENC_M3_INTRA_SEARCH_INTRA
-                    : quality_search == ENC_AC8X8_SEARCH_PLANE_QDELTA
-                        ? ENC_M3_INTRA_SEARCH_PLANE_QDELTA
-                    : ENC_M3_INTRA_SEARCH_OFF,
+            map_m3_intra_search(quality_search),
             workspace.data, workspace.size,
             stream.data, stream.size, (uint8_t *)reconstruction.data,
             reconstruction.size, &result);
@@ -574,9 +577,7 @@ static int run_i400_image_encode(const char *input_path,
         goto cleanup;
     }
     report_m3_metrics(&result);
-    if ((quality_search == ENC_AC8X8_SEARCH_RD ||
-         quality_search == ENC_AC8X8_SEARCH_PARTITION_RD) &&
-        have_ac_result) {
+    if (search_is_rd(quality_search) && have_ac_result) {
         report_rd_winners(
             ac_result.rd_mode_counts, ac_result.rd_residual_counts,
             ac_result.candidate_trials, 0U, 0, 0);
@@ -589,7 +590,7 @@ static int run_i400_image_encode(const char *input_path,
     }
     result_status = ENC_EXIT_OK;
 cleanup:
-    if (release_i400_memory(&workspace, &stream, &reconstruction) != ENC_OK &&
+    if (release_encode_mappings(&workspace, &stream, &reconstruction) != ENC_OK &&
         result_status == ENC_EXIT_OK) {
         report_error("encoder: cannot release I400 workspace\n");
         result_status = ENC_EXIT_ENCODER;
@@ -617,7 +618,6 @@ static int run_chroma_encode(const char *input_path,
     EncStatus status;
     size_t offset = 0U;
     size_t plane;
-    int cleanup_failed = 0;
     int result_status = ENC_EXIT_ENCODER;
     int have_ac_result = 0;
     int collision_status = validate_output_path(input_path, output_path);
@@ -705,19 +705,7 @@ static int run_chroma_encode(const char *input_path,
     } else {
         status = enc_m3_intra_yuv8_q_workspace(
             &input, (unsigned int)qindex,
-            quality_search == ENC_AC8X8_SEARCH_DIRECTIONAL
-                ? ENC_M3_INTRA_SEARCH_DIRECTIONAL
-                : quality_search == ENC_AC8X8_SEARCH_DIRECTIONAL_EXACT
-                    ? ENC_M3_INTRA_SEARCH_DIRECTIONAL_EXACT
-                : quality_search == ENC_AC8X8_SEARCH_DIRECTIONAL_FULL
-                    ? ENC_M3_INTRA_SEARCH_DIRECTIONAL_FULL
-                : quality_search == ENC_AC8X8_SEARCH_DIRECTIONAL_FULL_EXACT
-                    ? ENC_M3_INTRA_SEARCH_DIRECTIONAL_FULL_EXACT
-                : quality_search == ENC_AC8X8_SEARCH_INTRA
-                    ? ENC_M3_INTRA_SEARCH_INTRA
-                : quality_search == ENC_AC8X8_SEARCH_PLANE_QDELTA
-                    ? ENC_M3_INTRA_SEARCH_PLANE_QDELTA
-                : ENC_M3_INTRA_SEARCH_OFF,
+            map_m3_intra_search(quality_search),
             workspace.data, workspace.size,
             stream.data, stream.size, &reconstruction, &result);
     }
@@ -732,9 +720,7 @@ static int run_chroma_encode(const char *input_path,
         goto cleanup;
     }
     report_chroma_metrics(&result);
-    if ((quality_search == ENC_AC8X8_SEARCH_RD ||
-         quality_search == ENC_AC8X8_SEARCH_PARTITION_RD) &&
-        have_ac_result) {
+    if (search_is_rd(quality_search) && have_ac_result) {
         report_rd_winners(
             ac_result.rd_mode_counts, ac_result.rd_residual_counts,
             ac_result.candidate_trials, ac_result.rd_qdelta_trials,
@@ -748,10 +734,8 @@ static int run_chroma_encode(const char *input_path,
     }
     result_status = ENC_EXIT_OK;
 cleanup:
-    if (release_mapping(&reconstruction_memory) != ENC_OK) cleanup_failed = 1;
-    if (release_mapping(&stream) != ENC_OK) cleanup_failed = 1;
-    if (release_mapping(&workspace) != ENC_OK) cleanup_failed = 1;
-    if (cleanup_failed) {
+    if (release_encode_mappings(
+            &workspace, &stream, &reconstruction_memory) != ENC_OK) {
         report_error("encoder: cannot release chroma workspace\n");
         if (result_status == ENC_EXIT_OK) result_status = ENC_EXIT_ENCODER;
     }

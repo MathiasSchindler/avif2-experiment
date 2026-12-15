@@ -15,7 +15,7 @@ class Ac8x8ProductionTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         cls.encoder = ENCODER / "build/av2-encoder-experiment"
-        cls.avmdec = ROOT / "build/reference/avm/avmdec"
+        cls.avmdec = ROOT / "build/reference/avm-current/avmdec"
         cls.project = ROOT / "build/host-cmake/av2heif-decoder"
         if not all(path.is_file() for path in
                    (cls.encoder, cls.avmdec, cls.project)):

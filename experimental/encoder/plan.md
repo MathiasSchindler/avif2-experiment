@@ -268,8 +268,8 @@ range syntax helpers cover signed literals, UVLC/SVLC, `ns`, subexponential
 coding with reference recentering, alignment/trailing bits, and general
 base/BR/remainder coefficient values. The C and Python models independently
 decode the frozen writer transcript matrix; six generated complete M1/M3/M4
-streams, rather than raw transcripts, decode exactly in the hash-pinned AVM
-v1.0.0 and project validators. Exact commands, hashes, capacities, and post-M2
+streams, rather than raw transcripts, decode exactly in the current AVM
+`main` reference decoder (recorded commit/hash) and project validators. Exact commands, hashes, capacities, and post-M2
 limits are recorded in `log.md` and `spec-notes/m2-validator-matrix.md`.
 
 ### [x] M3 — Real prepared-image DC encoder

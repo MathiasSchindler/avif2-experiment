@@ -57,7 +57,7 @@ class M1EncoderTests(unittest.TestCase):
     def test_pinned_decoders_emit_constant_plane(self) -> None:
         avmdec = require_validator(
             self,
-            configured_path("AVMDEC", ROOT / "build/reference/avm/avmdec"),
+            configured_path("AVMDEC", ROOT / "build/reference/avm-current/avmdec"),
             "pinned avmdec",
         )
         project = require_validator(

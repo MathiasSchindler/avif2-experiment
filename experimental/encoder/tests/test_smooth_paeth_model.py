@@ -68,7 +68,7 @@ class SmoothPaethModelTests(TestCase):
         if os.environ.get("ENCODER_TEST_UNIT_ONLY") == "1":
             self.skipTest("pinned AVM parity disabled by unit-only run")
         library = Path(os.environ.get(
-            "AVMDEC", ROOT / "build/reference/avm/avmdec")).parent / "libavm.a"
+            "AVMDEC", ROOT / "build/reference/avm-current/avmdec")).parent / "libavm.a"
         output = ENCODER / "build/smooth-paeth-avm-driver"
         completed = subprocess.run([
             os.environ.get("CC", "cc"), "-std=c11", "-Wall", "-Wextra",

@@ -1,6 +1,6 @@
 {
   "schema": "av2-m3-plane-qdelta-v1",
-  "avmdec_sha256": "c247cbb4e71e48bdec89f3c8b2b8efdce17f673aeaa39e3c116a276d16286aa0",
+  "avmdec_sha256": "01af4ccc4af98850449e67af6a97c92e34e036671afb36d63931c1fd133741d7",
   "project_decoder_sha256": "7d17f598f2cdffe7dfb4ab46982cf5c4822215a5f429cb39e7748a60ce5ef535",
   "candidate_policy": {
     "shared_deltas": [

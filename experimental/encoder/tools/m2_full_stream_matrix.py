@@ -17,10 +17,10 @@ ENCODER = ROOT / "experimental/encoder"
 FIXTURES = ENCODER / "fixtures/m2-full-streams"
 MANIFEST = FIXTURES / "manifest.json"
 DEFAULT_ENCODER = ENCODER / "build/av2-encoder-experiment"
-DEFAULT_AVMDEC = ROOT / "build/reference/avm/avmdec"
+DEFAULT_AVMDEC = ROOT / "build/reference/avm-current/avmdec"
 DEFAULT_PROJECT = ROOT / "build/host-cmake/av2heif-decoder"
 PINNED_AVMDEC_SHA256 = (
-    "c247cbb4e71e48bdec89f3c8b2b8efdce17f673aeaa39e3c116a276d16286aa0"
+    "01af4ccc4af98850449e67af6a97c92e34e036671afb36d63931c1fd133741d7"
 )
 
 

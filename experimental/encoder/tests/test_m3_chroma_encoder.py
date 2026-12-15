@@ -17,7 +17,7 @@ DRIVER = ENCODER / "build" / "m3-chroma-driver"
 VECTORS = ENCODER / "tests" / "m3_chroma_vectors.json"
 WORK = ENCODER / "build" / "m3-chroma-parity"
 PINNED_AVMDEC_SHA256 = (
-    "c247cbb4e71e48bdec89f3c8b2b8efdce17f673aeaa39e3c116a276d16286aa0"
+    "01af4ccc4af98850449e67af6a97c92e34e036671afb36d63931c1fd133741d7"
 )
 PINNED_PROJECT_SHA256 = (
     "7d17f598f2cdffe7dfb4ab46982cf5c4822215a5f429cb39e7748a60ce5ef535"
@@ -44,7 +44,7 @@ class M3ChromaEncoderTests(TestCase):
         avmdec = require_validator(
             self,
             Path(os.environ.get(
-                "AVMDEC", ROOT / "build/reference/avm/avmdec")),
+                "AVMDEC", ROOT / "build/reference/avm-current/avmdec")),
             "pinned avmdec")
         project = require_validator(
             self,

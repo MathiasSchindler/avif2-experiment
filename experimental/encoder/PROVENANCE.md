@@ -58,6 +58,23 @@ encoder implementation.
   passes typed planes to encoder-local workspace APIs; no external image or
   allocation library was introduced.
 
+## AVM reference decoder/encoder (current main)
+
+The encoder's reference AVM binaries are built from current AVM `main`
+by `scripts/setup-avm.sh --current` (top-level script, not modified by this
+experiment). The default reference path used by encoder tools/tests is
+`build/reference/avm-current/`.
+
+- **Repository:** `https://github.com/AOMediaCodec/avm.git`
+- **Branch/selection:** current `main` (`--current` setup mode)
+- **Recorded commit:** `a2354de79c2827628a7bedf80932dbd5433ae47f` (2026-12-15 local build)
+- **avmdec SHA-256:** `01af4ccc4af98850449e67af6a97c92e34e036671afb36d63931c1fd133741d7`
+- **avmenc SHA-256:** `41735787cdb24179efbe91b5228fb5646a14a95110284cc189141193ae781173`
+
+Historical metrics/log entries may record earlier pinned AVM binaries; those
+entries remain historical evidence and are not rewritten. New validation runs
+should record the AVM commit and binary hashes they used.
+
 ## AV2 v1.0.0 normative CDF attachments
 
 `tools/generate_cdf_subset.py` reads only official local specification

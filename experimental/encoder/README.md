@@ -11,7 +11,7 @@ decoders. Their paths remain configurable:
 
 ```sh
 make -C experimental/encoder test \
-  AVMDEC="$PWD/build/reference/avm/avmdec" \
+  AVMDEC="$PWD/build/reference/avm-current/avmdec" \
   PROJECT_DECODER="$PWD/build/host-cmake/av2heif-decoder"
 ```
 
@@ -154,8 +154,8 @@ all 125 CDF parameter combinations, bypass/tell/finish, split buffers,
 carry/`0xff` stress, and capacity failures. Raw range transcripts are not
 valid image streams. Separately, six generated complete M1/M3/M4 streams cover
 coefficient-free, base/BR/remainder, multi-block adaptation, and AC/sign
-syntax; these must decode byte-identically in hash-pinned AVM v1.0.0 and the
-project decoder.
+syntax; these must decode byte-identically in the current AVM `main`
+reference `avmdec` (see `PROVENANCE.md`) and the project decoder.
 
 The M1 CLI is:
 
@@ -309,7 +309,7 @@ and its qindex-100 DC behavior are unchanged.
 
 That command emits 21 bytes with SHA-256
 `9d84278811a478aaece5b87bf9340e47d1dfd20badc6af0765776840f8d98c15`.
-Local C, pinned `avmdec`, and the project decoder reconstruct the exact source,
+Local C, the current AVM `main` reference `avmdec`, and the project decoder reconstruct the exact source,
 SHA-256
 `fa5e2dc3cd94a1e52711093de4db4bc9d7d1124d86c2c4389534521761edbf93`
 (SSE 0, infinite PSNR). This is the first completed AC-stream submilestone,

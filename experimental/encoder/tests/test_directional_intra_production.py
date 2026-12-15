@@ -7,7 +7,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
 ENCODER = ROOT / "experimental/encoder/build/av2-encoder-experiment"
-AVMDEC = ROOT / "build/reference/avm/avmdec"
+AVMDEC = ROOT / "build/reference/avm-current/avmdec"
 PROJECT = ROOT / "build/host-cmake/av2heif-decoder"
 WORK = ROOT / "experimental/encoder/build/directional-production"
 FORMATS = ("i400", "i420", "i444")

@@ -137,7 +137,7 @@ class EncoderInputIntegrationTests(TestCase):
             require_validator(
                 self,
                 configured_path(
-                    "AVMDEC", ROOT / "build/reference/avm/avmdec"
+                    "AVMDEC", ROOT / "build/reference/avm-current/avmdec"
                 ),
                 "pinned avmdec",
             ),

@@ -125,7 +125,7 @@ class M1RawSyntaxTests(unittest.TestCase):
     def test_black_box_decoders_accept_rebuilt_stream(self) -> None:
         avmdec = require_validator(
             self,
-            configured_path("AVMDEC", ROOT / "build/reference/avm/avmdec"),
+            configured_path("AVMDEC", ROOT / "build/reference/avm-current/avmdec"),
             "pinned avmdec",
         )
         project = require_validator(

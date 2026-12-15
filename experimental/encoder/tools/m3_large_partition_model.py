@@ -14,8 +14,8 @@ from m3_dc_model import choose_dc_level, reconstruct_dc
 
 
 ROOT = Path(__file__).resolve().parents[3]
-DEFAULT_AVMENC = ROOT / "build/reference/avm/avmenc"
-DEFAULT_AVMDEC = ROOT / "build/reference/avm/avmdec"
+DEFAULT_AVMENC = ROOT / "build/reference/avm-current/avmenc"
+DEFAULT_AVMDEC = ROOT / "build/reference/avm-current/avmdec"
 DEFAULT_PROJECT_DECODER = ROOT / "build/host-cmake/av2heif-decoder"
 DEFAULT_OUTPUT = ROOT / "experimental/encoder/build/m3-large-partitions"
 CASES = (

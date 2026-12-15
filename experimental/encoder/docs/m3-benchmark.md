@@ -22,7 +22,7 @@ the locked qindex sweep `50,100,150,200` and writes one object per Q to
 `experimental/encoder/results/m3-benchmark.jsonl`. The record includes tool
 hashes, exact commands, exit codes, nanosecond timings, OBU bytes and exact
 bits-per-pixel numerator/denominator. Successful streams are decoded by pinned
-`build/reference/avm/avmdec` and the project decoder; their I400 bytes must be
+`build/reference/avm-current/avmdec` and the project decoder; their I400 bytes must be
 identical. Encoder-reported local bytes and SSE must agree with the encoded
 file and decoded reconstruction, and a nonzero workspace byte count is
 mandatory. Source distortion is

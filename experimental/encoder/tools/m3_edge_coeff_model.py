@@ -26,10 +26,10 @@ SHAPES = ("8x16", "16x8", "8x8")
 NORMATIVE = ROOT / "experimental/encoder/src/normative_cdfs.inc"
 ENCODER = ROOT / "experimental/encoder"
 DRIVER = ENCODER / "build/m3-boundary-partition-driver"
-AVMDEC = ROOT / "build/reference/avm/avmdec"
+AVMDEC = ROOT / "build/reference/avm-current/avmdec"
 PROJECT_DECODER = ROOT / "build/host-cmake/av2heif-decoder"
 PINNED_AVMDEC_SHA256 = (
-    "c247cbb4e71e48bdec89f3c8b2b8efdce17f673aeaa39e3c116a276d16286aa0"
+    "01af4ccc4af98850449e67af6a97c92e34e036671afb36d63931c1fd133741d7"
 )
 
 

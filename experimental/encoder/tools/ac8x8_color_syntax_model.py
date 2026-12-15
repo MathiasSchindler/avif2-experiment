@@ -17,12 +17,12 @@ ROOT = Path(__file__).resolve().parents[3]
 ENCODER = ROOT / "experimental/encoder"
 TOOLS = ENCODER / "tools"
 DRIVER = ENCODER / "build/ac8x8-color-syntax-driver"
-AVMDEC = ROOT / "build/reference/avm/avmdec"
+AVMDEC = ROOT / "build/reference/avm-current/avmdec"
 PROJECT = ROOT / "build/host-cmake/av2heif-decoder"
 VECTORS = ENCODER / "tests/ac8x8_color_syntax_vectors.json"
 PROBES = ENCODER / "tests/ac8x8_color_syntax_probes.json"
 PINNED_AVMDEC_SHA256 = (
-    "c247cbb4e71e48bdec89f3c8b2b8efdce17f673aeaa39e3c116a276d16286aa0"
+    "01af4ccc4af98850449e67af6a97c92e34e036671afb36d63931c1fd133741d7"
 )
 PINNED_PROJECT_SHA256 = (
     "7d17f598f2cdffe7dfb4ab46982cf5c4822215a5f429cb39e7748a60ce5ef535"

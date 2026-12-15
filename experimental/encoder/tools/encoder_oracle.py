@@ -16,7 +16,7 @@ from typing import Any, Sequence
 
 
 ROOT = Path(__file__).resolve().parents[3]
-DEFAULT_AVMDEC = ROOT / "build/reference/avm/avmdec"
+DEFAULT_AVMDEC = ROOT / "build/reference/avm-current/avmdec"
 DEFAULT_OUTPUT_ROOT = ROOT / "build/encoder-oracle"
 PROJECT_DECODER_CANDIDATES = (
     ROOT / "build/av2heif-decoder",

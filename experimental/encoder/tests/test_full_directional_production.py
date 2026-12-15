@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[3]
 ENCODER = ROOT / "experimental/encoder"
 DRIVER = ENCODER / "build/full-directional-syntax-driver"
 AVMDEC = Path(os.environ.get(
-    "AVMDEC", ROOT / "build/reference/avm/avmdec"))
+    "AVMDEC", ROOT / "build/reference/avm-current/avmdec"))
 PROJECT = Path(os.environ.get(
     "PROJECT_DECODER", ROOT / "build/host-cmake/av2heif-decoder"))
 
