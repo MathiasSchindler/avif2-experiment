@@ -271,7 +271,7 @@ host. This is measured local reproducibility, not yet a cross-platform claim.
 ### Current prepared-image corpus
 
 The `current-prepared-8bit` research suite pins upstream AVM `main` at
-`43229663eabbc1032faebe47199acc1cd6acddc3` (14 December 2026) in
+`a2354de79c2827628a7bedf80932dbd5433ae47f` (15 December 2026) in
 [`recipes/encodings-current.json`](recipes/encodings-current.json). It
 adds 84 raw AV2 still streams: I400, I420, and I444 at QP 152 for each of the
 28 preparations, using the encoder's default coding tools at `cpu-used=9`.
@@ -283,16 +283,18 @@ On Unix, build the exact revision and generate or verify the local files:
 
 ```sh
 sh scripts/setup-avm.sh --corpus
+make decoder
 python3 tools/generate_image_references.py \
   --recipe images/recipes/encodings-current.json --resume
 python3 tools/verify_image_references.py \
-  --recipe images/recipes/encodings-current.json --require-files
+  --recipe images/recipes/encodings-current.json --require-files \
+  --decoder build/native/av2heif-decoder
 node tools/validate_image_references_wasm.js docs/decoder.wasm \
   current-prepared-8bit images/recipes/encodings-current.json
 ```
 
 The media are ignored by Git and written under
-`reference/avm-43229663eabbc1032faebe47199acc1cd6acddc3/current-prepared-8bit/`.
+`reference/avm-a2354de79c2827628a7bedf80932dbd5433ae47f/current-prepared-8bit/`.
 The separate pin does not replace the AVM v1.0.0 baseline or claim AVIF2
 conformance. It can be refreshed when newer encodes give better coverage.
 
@@ -331,7 +333,13 @@ These results cover the three sampled photographs at `cpu-used=9`, not
 the high-effort profiles or other workloads. The project Linux no-libc
 decoder also matched the new AVM output exactly on all 84 corpus streams.
 
-For the Scarlet Flycatcher QP spectrum, the same pinned build encodes all
+Two [Scarlet Flycatcher regression cases](../tests/fixtures/scarlet-flycatcher-directional-edges.json)
+were re-encoded with the current corpus pin at QP 138 and QP 151 (SSIM).
+The streams and `avmdec` outputs were byte-identical to the earlier
+`43229663` results. Both exercise directional prediction at the bottom of
+the coded plane, where filtering can carry a difference into the visible crop.
+
+For the Scarlet Flycatcher QP spectrum, the current corpus build encodes all
 256 8-bit I420 QPs and compares speed 4 with and without quantization
 matrices at six shared QPs. Run it with independent per-image workers:
 

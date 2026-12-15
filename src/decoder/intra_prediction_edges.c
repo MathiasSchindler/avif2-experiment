@@ -109,10 +109,11 @@ void av2h_prepare_directional_edges(const Av2hLeafMode *mode, int angle, uint16_
     }
     if (filter_edges != 0U && mode->mrl_index == 0U && references->above != NULL &&
         references->above_count != 0U) {
-        size_t above_filter_count = angle < 90                ? (size_t)width + height + 1U
-                                    : angle > 180 && edge_ibp ? (size_t)width + height + 1U
-                                    : missing_left_ibp        ? (size_t)width + height + 1U
-                                                              : (size_t)width + 1U;
+        size_t above_filter_count = (size_t)width + 1U;
+        if (angle < 90 || (angle > 180 && edge_ibp) || missing_left_ibp)
+            above_filter_count += height;
+        else if (references->above_count < width)
+            above_filter_count = references->above_count + 1U;
         av2h_directional_filter_edge(
             above - 1, above_filter_count,
             av2h_directional_filter_strength(
@@ -128,6 +129,8 @@ void av2h_prepare_directional_edges(const Av2hLeafMode *mode, int angle, uint16_
         } else if (mode->mode == AV2H_INTRA_HORIZONTAL && mode->angle_delta == 1 && width == 16U &&
                    height == 16U) {
             left_filter_count += width;
+        } else if (references->left_count < height) {
+            left_filter_count = references->left_count + 1U;
         }
         av2h_directional_filter_edge(
             left - 1, left_filter_count,

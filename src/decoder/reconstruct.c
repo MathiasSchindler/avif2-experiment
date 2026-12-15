@@ -422,14 +422,16 @@ AV2H_NOINLINE Av2hStatus av2h_luma_reconstruct_to_plane(
     for (index = 0U; index < left_count; ++index) {
         size_t source_y = (size_t)block_y + index;
         if (source_y >= plane->height) {
+            /* Directional prediction extends the edge after counting available samples. */
+            if (av2h_directional_base_angle(mode->mode) != 0)
+                break;
             source_y = plane->height - 1U;
         }
         if (!av2h_plane_sample_reconstructed(plane, (size_t)block_x - 1U - mode->mrl_index,
-                                             source_y)) {
-            left_count = index;
+                                             source_y))
             break;
-        }
     }
+    left_count = index;
     for (index = 0U; index < left_count; ++index) {
         size_t source_y = (size_t)block_y + index;
         if (source_y >= plane->height) {

@@ -309,6 +309,29 @@ static void test_s3_deblock_tight_bounds(void) {
     }
 }
 
+static void test_partial_directional_edges(void) {
+    const uint8_t top[] = { 90U, 90U, 90U, 10U };
+    const uint8_t side[] = { 60U, 60U, 60U, 60U, 60U, 60U, 60U, 20U };
+    Av2hLumaReferences refs = { 0 };
+    Av2hLeafMode mode = { 0 };
+    uint8_t above[5U + 34U];
+    uint8_t left[5U + 34U];
+    refs.above = top;
+    refs.above_count = sizeof(top);
+    refs.left = side;
+    refs.left_count = sizeof(side);
+    refs.has_above_left = 1U;
+    refs.above_left = 80U;
+    mode.mode = AV2H_INTRA_D135;
+    av2h_prepare_directional_edges(&mode, 135, 16U, 16U, &refs, 1U,
+                                   above + 5U, left + 5U, 34U, 0, 0U);
+    /* The last real sample is filtered, but its repeated extension stays unfiltered. */
+    CHECK(above[5U + 3U] == 40U);
+    CHECK(above[5U + 4U] == 10U);
+    CHECK(left[5U + 7U] == 35U);
+    CHECK(left[5U + 8U] == 20U);
+}
+
 static void test_s3_directional_negative_prefix_and_helper_bounds(void) {
     static const Av2hIntraMode dir_modes[] = {
         AV2H_INTRA_D45, AV2H_INTRA_D67, AV2H_INTRA_VERTICAL, AV2H_INTRA_D113,
@@ -707,6 +730,7 @@ int main(void) {
     test_degenerate_mhccp_and_cfl();
     test_extreme_intrabc_and_filters();
     test_s3_deblock_tight_bounds();
+    test_partial_directional_edges();
     test_s3_directional_negative_prefix_and_helper_bounds();
     test_s3_odd_crop_cross_plane_and_lut_bounds();
     return failures != 0;

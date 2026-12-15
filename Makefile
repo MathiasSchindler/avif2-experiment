@@ -783,6 +783,14 @@ test-c: test-host-build test-private-headers
 		--output $(HOST_BUILD_DIR)/scarlet-flycatcher-no-tcq-no-ccso.i420 \
 		--expected c11dbf1606ee02954699756e131f026e3fa45c44d7c5c585112913e0eadfbc48
 	$(PYTHON) tools/build_checks.py parity --decoder $(HOST_DECODER) \
+		--input tests/fixtures/scarlet-flycatcher-qp138.obu \
+		--output $(HOST_BUILD_DIR)/scarlet-flycatcher-qp138.i420 \
+		--expected 160b67e8c390d5e023bffc08373bd463855458ef1c815a73b8e56e8977614ceb
+	$(PYTHON) tools/build_checks.py parity --decoder $(HOST_DECODER) \
+		--input tests/fixtures/scarlet-flycatcher-ssim-qp151.obu \
+		--output $(HOST_BUILD_DIR)/scarlet-flycatcher-ssim-qp151.i420 \
+		--expected e7e58f1a7e8f50f19ad087abe6093eb2f180e4ad1246f3761c5174d31bdbbc99
+	$(PYTHON) tools/build_checks.py parity --decoder $(HOST_DECODER) \
 		--input tests/fixtures/10bit/baya-weaver-default-i420.obu \
 		--output $(HOST_BUILD_DIR)/baya-weaver-default.yuv420p10le \
 		--expected adb18c7fee3fc2c77e40316c3fe6582d4fe13620b6467ae8fab17dcc4f96f285

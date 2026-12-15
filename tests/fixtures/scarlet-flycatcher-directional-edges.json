@@ -1,0 +1,31 @@
+{
+  "source": "095 Scarlet Flycatcher in Encontro das Águas State Park Photo by Giles Laurent",
+  "creator": "Giles Laurent",
+  "source_page": "https://commons.wikimedia.org/w/index.php?oldid=1246417320",
+  "license": "CC-BY-SA-4.0",
+  "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+  "adaptation": "Resized to 896x598, converted to full-range BT.709 8-bit I420, and encoded as one AV2 still picture.",
+  "prepared_input": "images/prepared/le896/scarlet-flycatcher/source-896x598-yuv420p8.i420",
+  "prepared_sha256": "6ca6fb6be475d3e19cbe2afb8f8d7c8882af2ef540ae8211c5fcc2f128a773c3",
+  "dimensions": [896, 598],
+  "format": "i420",
+  "avm_revision": "a2354de79c2827628a7bedf80932dbd5433ae47f",
+  "encoder_sha256": "81a767757e70b01f52e14fe7848dddc088b2e313242219b2e2b245fb93ecd8e2",
+  "decoder_sha256": "886896663092edd47f02dfff1d8e9789dae06715e0dda21edde37f5d68572310",
+  "encode_options": "--debug --codec=av2 --obu --passes=1 --limit=1 --good --cpu-used=9 --threads=1 --row-mt=0 --profile=0 --bit-depth=8 --input-bit-depth=8 --width=896 --height=598 --i420 --input-chroma-subsampling-x=1 --input-chroma-subsampling-y=1 --chroma-sample-position=unspecified --force-video-mode=0 --film-grain-test=0 --enable-lcr=0 --enable-operating-point-sets=0 --enable-atlas=0 --end-usage=q --test-decode=fatal --quiet",
+  "decode_options": "--codec=av2 --threads=1 --limit=1 --rawvideo --output-bit-depth=8",
+  "fixtures": [
+    {
+      "file": "scarlet-flycatcher-qp138.obu",
+      "additional_encode_options": "--qp=138",
+      "encoded_sha256": "eb68fdb7c570f9c0977eae19d05e3ffd852db64824c193b6c07ca47f9bb9d1f0",
+      "decoded_sha256": "160b67e8c390d5e023bffc08373bd463855458ef1c815a73b8e56e8977614ceb"
+    },
+    {
+      "file": "scarlet-flycatcher-ssim-qp151.obu",
+      "additional_encode_options": "--tune=ssim --qp=151",
+      "encoded_sha256": "2144fd49126f6487b2a2939b42ed4d081e5aace1f61f9ab07a0b261a19383d83",
+      "decoded_sha256": "e7e58f1a7e8f50f19ad087abe6093eb2f180e4ad1246f3761c5174d31bdbbc99"
+    }
+  ]
+}
