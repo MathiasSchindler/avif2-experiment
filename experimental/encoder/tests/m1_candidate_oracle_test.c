@@ -963,7 +963,36 @@ static int tree_oracle(void) {
         equal_bytes(splits[0], splits[1], BLOCKS);
 }
 
+static int inverse_trial_oracle(void) {
+    uint8_t samples[64], prediction[64], decoded[64];
+    for (size_t i = 0; i < 64; ++i) {
+        samples[i] = (uint8_t)(i * 43U);
+        prediction[i] = (uint8_t)(255U - i * 11U);
+    }
+    for (int adst = 0; adst <= 1; ++adst) {
+        const int16_t (*basis)[8] = adst ? adst8 : dct8;
+        for (unsigned int qi = 1; qi <= 255; qi += 127) {
+            EncInverse8 inverse = {0};
+            int16_t levels[64] = {0};
+            uint32_t q = qlookup(qi);
+            for (size_t i = 0; i < 192; ++i) {
+                size_t pos = (i * 23U) % 64U;
+                int before = levels[pos];
+                int after = i >= 128 ? 0 : (int)((i * 47U) % 255U) - 127;
+                levels[pos] = (int16_t)after;
+                uint64_t expected = reconstruct8_until(
+                    samples, levels, prediction, q, decoded, UINT64_MAX, basis);
+                if (inverse8_trial(&inverse, basis, pos, before, after, q,
+                                   samples, prediction, UINT64_MAX) != expected) return 0;
+                inverse8_commit(&inverse, basis, pos, before, after, q);
+            }
+        }
+    }
+    return 1;
+}
+
 int main(void) {
+    if (!inverse_trial_oracle()) return 1;
     if (!tree_oracle()) return 1;
     size_t fixture;
     for (fixture = 1U; fixture <= ORACLE_MAX_LEAVES; ++fixture) {

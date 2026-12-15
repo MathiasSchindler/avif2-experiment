@@ -143,6 +143,14 @@ static void report_tree(const EncTreeStats *tree) {
     report_u64(tree->uv_splits);
     report_error(" tree_angular=");
     report_u64(tree->angular);
+    report_error(" tree_outward=");
+    report_u64(tree->outward);
+    report_error(" tree_mrl1=");
+    report_u64(tree->mrl[0]);
+    report_error(" tree_mrl2=");
+    report_u64(tree->mrl[1]);
+    report_error(" tree_mrl3=");
+    report_u64(tree->mrl[2]);
 }
 
 static void report_partition_winners(

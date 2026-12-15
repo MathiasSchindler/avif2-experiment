@@ -57,8 +57,8 @@ safe 90°..180° classic angular surface: V through D113/D135/D157 to H, includi
 all legal deltas in that range, with four-tap luma IDIF, linear chroma
 interpolation, normative edge filtering, wide-angle mapping, and MRLS=0.
 `--search directional-full-exact` exercises all 56 classic joint directional
-tokens as a syntax/kernel oracle; outward D45/D67/D203 production admission is
-held back until transform-order reference availability is modeled exactly.
+tokens as a syntax/kernel oracle. The default I400 RD path below has its
+own transform-order search, including outward angles.
 `--search intra` extends the cardinal surface with luma
 Smooth, Smooth-V, Smooth-H, and Paeth throughout the complete 1..1440
 production dimension range, including the legacy 8x8 and small-I420 syntax
@@ -97,8 +97,10 @@ for all three formats compares both prediction split axes at eligible
 It also considers larger seam-based splits and independent UV rectangles.
 Prediction splits differ from transform subdivisions: each child can
 choose its own mode. Deblocking follows the actual transform boundaries.
-A separate I400 refinement can add a non-cardinal angle between 90 and
-180 degrees to the ordinary RD trials. See [Astra](docs/plan-astra.md)
+I400 retains the intermediate 90 to 180 degree search, then ranks all
+56 classic tokens on four reference lines for leaves with both edges.
+The best additional predictor competes with the seven ordinary modes.
+Secondary-line blending is off. See [Astra](docs/plan-astra.md)
 for eligibility, exclusions and the measured runtime cost.
 `--search partition-rd` remains available for the small partition probes.
 Tiny color inputs with an axis of
@@ -107,7 +109,8 @@ Tiny color inputs with an axis of
 `rd_horizontal_splits` and `rd_vertical_splits` count emitted prediction
 splits. `rd_partition_selected` still reports the unsplit 16x16 transform.
 `tree_selected` signals an emitted recursive tree, while `tree_angular`
-counts emitted angular blocks from the separate refinement. Other `tree_*`
+counts blocks using the angular refinement. `tree_outward` and `tree_mrl1`
+through `tree_mrl3` count its outward and nonzero-line choices. Other `tree_*`
 fields describe the recursive candidate even when the incumbent won.
 `rd_broad_selected`, `adst_blocks`, `deblock_mask`,
 `cdef_strength`, `restoration_units`, and `cfl_blocks` describe emitted tools
@@ -122,10 +125,10 @@ make -C experimental/encoder blocky-quality-gate \
   PROJECT_DECODER="$PWD/build/host-debug/av2heif-decoder"
 ```
 
-The [quality report](metrics/astra-angular-gate.json) compares default CLI
+The [quality report](metrics/astra-mrl-gate.json) compares default CLI
 output with a separate core encode and checks the actual local pixels
 against both decoders. It reuses unchanged streams from the
-[recursive baseline](metrics/astra-tree-gate.json) and earlier gates.
+[interior-angle baseline](metrics/astra-angular-gate.json) and earlier gates.
 The eight-qindex Baya budget is aggregate, **not**
 a per-image byte cap. The 17 q100 comparisons also enforce individual
 M1 byte and per-plane SSE ceilings.

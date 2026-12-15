@@ -8,7 +8,7 @@ describe the encoder at each milestone, not the defaults of the current build.
 `make -C experimental/encoder blocky-quality-gate` runs the default CLI and a
 separate core encode of every input, compares OBU bytes and checks **actual
 reconstructed pixels** against AVM and the project decoder. See the
-[current report](metrics/astra-angular-gate.json) and [Astra results](docs/plan-astra.md#priority-1-prediction-partitions).
+[current report](metrics/astra-mrl-gate.json) and [Astra results](docs/plan-astra.md#priority-1-prediction-partitions).
 The following figures are the [pre-Astra baseline](metrics/blocky-quality-gate.json).
 
 - All 38 cases passed: eight Baya qindices in three formats and 14 full

@@ -8332,7 +8332,7 @@
     "16x8",
     "8x8"
   ],
-  "normative_cdf_sha256": "5cc60c720e2315dc03ab372c45b9117bbd52defb3124c3a096a59c82fb45d413",
+  "normative_cdf_sha256": "28f4710dd82137016da6ce9c4a1978f39828c1512cd4ab002fc5c202633a57df",
   "profiles": [
     "flat128",
     "alternating-8x8-dc"

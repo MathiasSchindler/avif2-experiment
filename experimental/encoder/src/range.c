@@ -4,12 +4,16 @@
 #define ENC_RANGE_PROB_SHIFT 7U
 
 static unsigned int range_floor_log2(uint32_t value) {
+#if defined(__GNUC__) || defined(__clang__)
+    return 31U - (unsigned int)__builtin_clz(value);
+#else
     unsigned int result = 0U;
     while (value > 1U) {
         value >>= 1U;
         ++result;
     }
     return result;
+#endif
 }
 
 static EncStatus range_output_byte(EncRangeWriter *writer, uint8_t value) {
@@ -70,7 +74,17 @@ static void range_normalize(EncRangeWriter *writer, uint64_t low,
     shift = 15U - range_floor_log2(range);
     count = writer->count;
     available = count + (int)shift;
-    if (available >= 0) {
+    if (writer->tell_only && available >= 0) {
+        /* Byte carries do not affect tell. Keep count in the normal range. */
+        size_t bytes = 1U + ((unsigned int)available >> 3U);
+        if (writer->symbols_out > SIZE_MAX - bytes) {
+            writer->status = ENC_OVERFLOW;
+            return;
+        }
+        writer->symbols_out += bytes;
+        available -= (int)bytes * 8;
+        low = 0U;
+    } else if (available >= 0) {
         count += 16;
         mask = (UINT64_C(1) << (unsigned int)count) - 1U;
         if (available >= 8) {
@@ -100,19 +114,16 @@ static uint32_t range_probability_scale(uint16_t inverse_probability,
     return ((reduced_range * reduced_probability) >> 7U) << 3U;
 }
 
-static EncStatus range_validate_cdf(EncRangeWriter *writer,
-                                    const uint16_t *inverse_cdf,
+static EncStatus range_validate_cdf(const uint16_t *inverse_cdf,
                                     size_t symbol_count) {
     size_t index;
     if (inverse_cdf == 0 || symbol_count < 2U || symbol_count > 16U ||
         inverse_cdf[symbol_count - 1U] != 0U) {
-        writer->status = ENC_INVALID_ARGUMENT;
-        return writer->status;
+        return ENC_INVALID_ARGUMENT;
     }
     for (index = 1U; index < symbol_count; ++index) {
         if (inverse_cdf[index - 1U] < inverse_cdf[index]) {
-            writer->status = ENC_INVALID_ARGUMENT;
-            return writer->status;
+            return ENC_INVALID_ARGUMENT;
         }
     }
     return ENC_OK;
@@ -134,6 +145,7 @@ void enc_range_writer_init(EncRangeWriter *writer, void *data, size_t capacity) 
     writer->status =
         (data == 0 && capacity != 0U) ? ENC_INVALID_ARGUMENT : ENC_OK;
     writer->finished = 0;
+    writer->tell_only = 0;
     writer->changes = 0;
     writer->change_count = 0U;
     writer->change_capacity = 0U;
@@ -198,29 +210,10 @@ EncStatus enc_range_writer_literal(EncRangeWriter *writer, uint32_t value,
     return ENC_OK;
 }
 
-EncStatus enc_range_cdf_update(uint16_t *inverse_cdf, size_t symbol_count,
-                               uint32_t symbol) {
-    size_t interval;
-    unsigned int rate;
+static void range_adapt(uint16_t *inverse_cdf, size_t symbol_count,
+                        uint32_t symbol, unsigned int rate) {
     uint32_t target = ENC_RANGE_TOP;
     size_t index;
-    if (inverse_cdf == 0 || symbol_count < 2U || symbol_count > 16U ||
-        symbol >= symbol_count ||
-        inverse_cdf[symbol_count - 1U] != 0U ||
-        inverse_cdf[symbol_count] > 32U) {
-        return ENC_INVALID_ARGUMENT;
-    }
-    for (index = 1U; index < symbol_count; ++index) {
-        if (inverse_cdf[index - 1U] < inverse_cdf[index]) {
-            return ENC_INVALID_ARGUMENT;
-        }
-    }
-    interval = inverse_cdf[symbol_count] > 31U ? 2U
-        : inverse_cdf[symbol_count] > 15U ? 1U : 0U;
-    rate = 2U + inverse_cdf[symbol_count + 1U + interval];
-    if (rate > 15U) {
-        return ENC_INVALID_ARGUMENT;
-    }
     for (index = 0U; index + 1U < symbol_count; ++index) {
         if (index == symbol) {
             target = 0U;
@@ -236,6 +229,21 @@ EncStatus enc_range_cdf_update(uint16_t *inverse_cdf, size_t symbol_count,
     if (inverse_cdf[symbol_count] < 32U) {
         ++inverse_cdf[symbol_count];
     }
+}
+
+static unsigned int range_adaptation_rate(const uint16_t *cdf, size_t count) {
+    size_t interval = cdf[count] > 31U ? 2U : cdf[count] > 15U ? 1U : 0U;
+    return 2U + cdf[count + 1U + interval];
+}
+
+EncStatus enc_range_cdf_update(uint16_t *inverse_cdf, size_t symbol_count,
+                               uint32_t symbol) {
+    if (symbol >= symbol_count ||
+        range_validate_cdf(inverse_cdf, symbol_count) != ENC_OK ||
+        inverse_cdf[symbol_count] > 32U) return ENC_INVALID_ARGUMENT;
+    unsigned int rate = range_adaptation_rate(inverse_cdf, symbol_count);
+    if (rate > 15U) return ENC_INVALID_ARGUMENT;
+    range_adapt(inverse_cdf, symbol_count, symbol, rate);
     return ENC_OK;
 }
 
@@ -244,6 +252,7 @@ EncStatus enc_range_writer_symbol(EncRangeWriter *writer, uint32_t symbol,
                                   size_t symbol_count, int update_cdf) {
     uint32_t upper;
     uint32_t lower;
+    unsigned int rate = 0U;
     uint64_t low;
     EncStatus status;
     if (writer == 0) {
@@ -256,15 +265,14 @@ EncStatus enc_range_writer_symbol(EncRangeWriter *writer, uint32_t symbol,
         writer->status = ENC_INVALID_ARGUMENT;
         return writer->status;
     }
-    status = range_validate_cdf(writer, inverse_cdf, symbol_count);
+    status = range_validate_cdf(inverse_cdf, symbol_count);
     if (status != ENC_OK) {
+        writer->status = status;
         return status;
     }
     if (update_cdf) {
-        size_t interval = inverse_cdf[symbol_count] > 31U ? 2U
-            : inverse_cdf[symbol_count] > 15U ? 1U : 0U;
         if (inverse_cdf[symbol_count] > 32U ||
-            2U + inverse_cdf[symbol_count + 1U + interval] > 15U) {
+            (rate = range_adaptation_rate(inverse_cdf, symbol_count)) > 15U) {
             writer->status = ENC_INVALID_ARGUMENT;
             return writer->status;
         }
@@ -296,8 +304,7 @@ EncStatus enc_range_writer_symbol(EncRangeWriter *writer, uint32_t symbol,
                 change->saved[index] = inverse_cdf[index];
             }
         }
-        writer->status =
-            enc_range_cdf_update(inverse_cdf, symbol_count, symbol);
+        range_adapt(inverse_cdf, symbol_count, symbol, rate);
     }
     return writer->status;
 }
@@ -340,6 +347,10 @@ EncStatus enc_range_writer_finish(EncRangeWriter *writer) {
         return ENC_INVALID_ARGUMENT;
     }
     if (writer->status != ENC_OK || writer->finished) {
+        return writer->status;
+    }
+    if (writer->tell_only) {
+        writer->status = ENC_INVALID_ARGUMENT;
         return writer->status;
     }
     tell = enc_range_writer_tell(writer);

@@ -1916,3 +1916,34 @@ prepared images begin at 896x424, so all remain explicit unsupported cases.
 - Verified CLI/core bytes and three-way pixels on the gate. Another 72
   mixed-texture probes matched both decoders. ASan/UBSan passed the tree
   oracle, diagonal ramp and split I444 fixture.
+
+## 2026-12-15 — Astra P2: outward angles, single-line MRLS and faster trials
+
+- The hosted `-pg` profile of the 256x256 Jinan q100 crop (origin 256,200)
+  counted 3,193,342 inverse transforms, about 49% of sampled CPU time.
+  For each coefficient edit, keep the unrounded horizontal and vertical
+  sums and propagate just the changed row across the exact rounding and
+  clipping boundary. The native oracle compares both DCT and ADST against
+  full reconstruction at q1, q128 and q255, including edits back to zero.
+- Coefficient rate trials now count normalization bits without materializing
+  bytes. They still adapt and restore the CDFs. The real writer and trial
+  counter share validation, interval scaling and adaptation. The speed-only
+  build reproduced all 38 prior stream hashes. The crop averaged 3.63 s
+  before and 1.70 s after in serial old/new/new/old order (3,226 bytes).
+- Added transform-order outward references, `mrl_index` 1..3 and the
+  mandatory secondary selector fixed to zero. Before combining deblocking,
+  151 targeted cases and all 14 prepared photographs matched local, AVM
+  and project pixels. The unfiltered Baya q120 trial lost boundary quality.
+  Reusing the existing deblocker restored that gain and admitted Succisa.
+- [Final gate](metrics/astra-mrl-gate.json): 38/38 exact, eight strict
+  gains against the [interior-angle search](metrics/astra-angular-gate.json),
+  30 unchanged. All eight improved SSIM and boundary error as well as bytes
+  and Y SSE. The 17 q100 points moved from 281,051 to 274,630 bytes and
+  1,185,907,396 to 1,152,618,687 Y SSE. Peak workspace did not increase.
+  All former full-image 16x16 transform witnesses were replaced by strict
+  wins. Dedicated transform, ADST and uneven tests retain positive coverage.
+- Serial old/new/new/old wall times in seconds for the final CLI, with
+  every OBU hash checked: Hong Kong Harbour q100 18.466/10.257/10.247/18.361;
+  Jinan q100 42.048/22.221/22.167/41.945. See the
+  [roadmap](docs/plan-astra.md#outward-angles-and-reference-lines) for
+  remaining limitations and the complete breakdown.

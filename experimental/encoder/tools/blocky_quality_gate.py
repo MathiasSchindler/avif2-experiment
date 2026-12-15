@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check recursive partitions and angular search against both locked Astra stages."""
+"""Check extended angles and reference lines against the locked angular search."""
 
 import argparse
 import json
@@ -107,10 +107,8 @@ def main():
           json.loads((METRICS / "blocky-m2-gate.json").read_text())["cases"]}
     m3 = {r["id"]: r for r in
           json.loads((METRICS / "blocky-m3-gate.json").read_text())["cases"]}
-    previous_path = METRICS / "astra-p1-gate.json"
+    previous_path = METRICS / "astra-angular-gate.json"
     previous = {r["id"]: r for r in json.loads(previous_path.read_text())["cases"]}
-    tree_path = METRICS / "astra-tree-gate.json"
-    tree_baseline = {r["id"]: r for r in json.loads(tree_path.read_text())["cases"]}
     baya, _ = baya_weaver_cases()
     prepared, _ = prepared_corpus_cases("smallest", None)
     with tempfile.TemporaryDirectory(dir=BUILD) as tmp:
@@ -126,6 +124,7 @@ def main():
         rectangles = []
         recursive = []
         angular = []
+        extended = []
         cfl = []
         for r in cases:
             name = r["id"]
@@ -134,27 +133,28 @@ def main():
                     r["workspace_bytes"] > incumbent["workspace_bytes"]):
                 raise ValueError(f"{name}: source or workspace changed")
             tree = r["tree"]
-            prior_tree = tree_baseline[name]
             if tree["angular"]:
                 if tree["selected"] or r["format"] != "i400":
                     raise ValueError(f"{name}: unexpected angular combination")
                 angular.append(name)
-                r["stream"] = f"astra-angular-gate/{name}.obu"
+            lines = sum(tree[f"mrl{i}"] for i in (1, 2, 3))
+            if max(lines, tree["outward"]) > tree["angular"]:
+                raise ValueError(f"{name}: inconsistent emitted directional counts")
+            if r["obu_sha256"] != incumbent["obu_sha256"]:
+                if not tree["angular"] or not (tree["outward"] or lines):
+                    raise ValueError(f"{name}: changed without a new directional tool")
+                if (r["bytes"] > incumbent["bytes"] or
+                        any(a > b for a, b in zip(r["sse"], incumbent["sse"], strict=True)) or
+                        (r["bytes"] == incumbent["bytes"] and r["sse"] == incumbent["sse"])):
+                    raise ValueError(f"{name}: no strict gain against the previous search")
+                extended.append(name)
+                r["stream"] = f"astra-mrl-gate/{name}.obu"
             else:
-                r["stream"] = prior_tree["stream"]
-                if (r["obu_sha256"] != prior_tree["obu_sha256"] or
-                        sha256_file(METRICS / r["stream"]) != r["obu_sha256"]):
-                    raise ValueError(f"{name}: partition output changed without angular selection")
+                r["stream"] = incumbent["stream"]
+                if sha256_file(METRICS / r["stream"]) != r["obu_sha256"]:
+                    raise ValueError(f"{name}: retained stream hash mismatch")
             if tree["selected"]:
                 recursive.append(name)
-            if tree["selected"] or tree["angular"]:
-                baseline = prior_tree if tree["angular"] else incumbent
-                if (r["bytes"] > baseline["bytes"] or
-                        any(a > b for a, b in zip(r["sse"], baseline["sse"], strict=True)) or
-                        (r["bytes"] == baseline["bytes"] and r["sse"] == baseline["sse"])):
-                    raise ValueError(f"{name}: no strict gain against the previous search")
-            elif r["obu_sha256"] != incumbent["obu_sha256"]:
-                raise ValueError(f"{name}: unaccounted stream change")
             if r["horizontal_splits"] or r["vertical_splits"]:
                 rectangles.append(name)
             prev = m2[name]
@@ -206,10 +206,13 @@ def main():
         if set(previous) != {r["id"] for r in cases} or not rectangles or not any(
                 r["tree"]["selected"] and r["tree"]["split8"] for r in cases):
             raise ValueError("Expected complete Astra corpus and an emitted depth-two gain")
-        if set(tree_baseline) != set(previous) or not angular:
-            raise ValueError("Expected a matched tree baseline and an emitted angular gain")
-        if not partitions or not cfl:
-            raise ValueError("Expected real-image gains from both mixed transforms and CfL")
+        if not extended or not all(any(r["tree"][tool] for r in cases)
+                                   for tool in ("outward", "mrl1", "mrl2", "mrl3")):
+            raise ValueError("Expected outward angles and all three additional reference lines")
+        # A new winner may displace every historical 16x16 transform witness.
+        prior_partitions = {n for n, r in previous.items() if r["partition_selected"]}
+        if not prior_partitions or prior_partitions - set(partitions) - set(extended) or not cfl:
+            raise ValueError("Missing mixed transform incumbent, strict replacement or CfL gain")
         if not any(r["cdef_strength"] and not r["restoration_units"] for r in cases) or \
                 not any(r["restoration_units"] for r in cases):
             raise ValueError("Expected CDEF alone and CDEF with restoration")
@@ -230,8 +233,7 @@ def main():
             "prediction_split_wins": rectangles,
             "recursive_wins": recursive,
             "angular_wins": angular,
-            "tree_report_sha256": sha256_file(tree_path),
-            "tree_baseline": totals([(r["bytes"], r["sse"]) for r in tree_baseline.values()]),
+            "extended_wins": extended,
             "previous_report_sha256": sha256_file(previous_path),
             "before": totals([(r["bytes"], r["sse"]) for r in previous.values()]),
             "after": totals([(r["bytes"], r["sse"]) for r in cases]),
@@ -243,14 +245,14 @@ def main():
                       (CLI, DRIVER, args.avmdec, args.project_decoder)},
             "cases": cases,
         }
-        streams = METRICS / "astra-angular-gate"
+        streams = METRICS / "astra-mrl-gate"
         streams.mkdir(exist_ok=True)
-        for name in angular:
+        for name in extended:
             (streams / (name + ".obu")).write_bytes((Path(tmp) / name / "rd.obu").read_bytes())
-        (METRICS / "astra-angular-gate.json").write_text(
+        (METRICS / "astra-mrl-gate.json").write_text(
             json.dumps(report, indent=2, sort_keys=True) + "\n")
         print("Quality gate PASS", report["before"], report["after"],
-              "tree:", recursive, "angular:", angular)
+              "extended:", extended)
 
 
 if __name__ == "__main__":

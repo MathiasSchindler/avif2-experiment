@@ -365,7 +365,8 @@ static void test_adaptive_round_trip(void) {
         size_t count_index;
         for (count_index = 0U; count_index < ARRAY_SIZE(counts);
              ++count_index) {
-            EncRangeWriter writer;
+            EncRangeWriter writer, counter;
+            uint16_t counter_cdf[ENC_CDF_MAX_SIZE];
             size_t index;
             make_inverse_cdf(initial_cdf, symbol_count);
             initial_cdf[symbol_count] = counts[count_index];
@@ -377,6 +378,9 @@ static void test_adaptive_round_trip(void) {
                 (uint16_t)(initial_cdf[symbol_count + 1U] + 2U);
             copy_u16(encoder_cdf, initial_cdf, symbol_count + 4U);
             copy_u16(expected_cdf, initial_cdf, symbol_count + 4U);
+            copy_u16(counter_cdf, initial_cdf, symbol_count + 4U);
+            enc_range_writer_init(&counter, 0, 0U);
+            counter.tell_only = 1;
             enc_range_writer_init(&writer, data, sizeof(data));
             for (index = 0U; index < symbol_count * 2U; ++index) {
                 symbols[index] = index < symbol_count
@@ -385,12 +389,18 @@ static void test_adaptive_round_trip(void) {
                 CHECK(enc_range_writer_symbol(
                           &writer, symbols[index], encoder_cdf,
                           symbol_count, 1) == ENC_OK);
+                CHECK(enc_range_writer_symbol(
+                          &counter, symbols[index], counter_cdf,
+                          symbol_count, 1) == ENC_OK);
+                CHECK(enc_range_writer_tell(&counter) == enc_range_writer_tell(&writer));
                 model_update_cdf(
                     expected_cdf, symbol_count, symbols[index]);
             }
             for (index = 0U; index < symbol_count + 4U; ++index) {
                 CHECK(encoder_cdf[index] == expected_cdf[index]);
+                CHECK(counter_cdf[index] == expected_cdf[index]);
             }
+            CHECK(enc_range_writer_finish(&counter) == ENC_INVALID_ARGUMENT);
             CHECK(enc_range_writer_finish(&writer) == ENC_OK);
             check_decode_symbols(
                 data, enc_range_writer_bytes_used(&writer), symbols,

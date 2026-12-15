@@ -98,7 +98,7 @@ expected row/value count, ascending Q15 thresholds, parameter index, and
 adaptation count before emitting tracked `src/normative_cdfs.inc`. The
 generated file records every input hash next to its table.
 
-The 3,491-row subset covers partition, prediction, filter, transform,
+The 3,494-row subset covers partition, prediction, filter, transform,
 quantizer and coefficient syntax for the supported paths. This includes
 128 rows from `default_do_uneven_4way_partition_cdf.h` (SHA-256
 `a7644325eb682179358f27dc1d788d1c996efec6e23f00e9f512de312ff2d3b3`).
@@ -106,6 +106,11 @@ Partition traversal and split contexts follow AV2 sections 5.20.3 and
 5.20.5. Directional reference filtering follows the intra prediction
 process in section 7.13.2, including `get_filter_type_above` and
 `get_filter_type_left` for Smooth-family neighbors.
+Single-line MRLS also uses the three normative rows from
+`default_mrl_sec_index_cdf.h` (SHA-256
+`42edaf55429854a15be6ca82d660e39da9192afe300590702d0b1b04d7043d5b`).
+The line offsets and reference construction follow sections 7.13.2.7-8
+and the sample availability rules in sections 5.20.2.3 and 5.20.7.24.
 It also hash-checks all 125 normative
 parameter-adjustment rows.
 `make check-generated` rejects changed attachments or stale generated data.

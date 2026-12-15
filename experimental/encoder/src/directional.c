@@ -113,37 +113,25 @@ static void filter_edge(uint8_t *edge, size_t count, unsigned int strength) {
     }
 }
 
-static uint8_t edge_sample(
-    const uint8_t *edge, size_t count, int index, uint8_t fallback) {
-    if (edge == 0 || count == 0U) return fallback;
-    if (index >= -2 && index < 0) return edge[index];
-    if (index < -2) return edge[-2];
-    return edge[(size_t)index < count ? (size_t)index : count - 1U];
-}
-
-int enc_directional_predict(
+static int directional_predict(
     uint8_t token, unsigned int plane,
     const uint8_t *above, size_t above_count,
     const uint8_t *left, size_t left_count, uint8_t corner,
-    size_t width, size_t height, uint8_t *output) {
-    return enc_directional_predict_context(token, plane, above, above_count, left,
-        left_count, corner, width, height, 0, output);
-}
-
-int enc_directional_predict_context(
-    uint8_t token, unsigned int plane,
-    const uint8_t *above, size_t above_count,
-    const uint8_t *left, size_t left_count, uint8_t corner,
-    size_t width, size_t height, int smooth_edge, uint8_t *output) {
+    size_t width, size_t height, int smooth_edge,
+    const EncDirectionalEdges8 *edges, uint8_t *output) {
+    static const int line_delta[4] = {0, 1, -1, 0};
+    int line = edges ? (int)enc_directional_line(token) : 0;
+    if (line > 3) return 0;
+    token -= (uint8_t)(line * ENC_DIRECTIONAL_COUNT);
     uint8_t joint;
     uint8_t mode;
     int8_t delta;
     int angle;
-    uint8_t above_storage[67U];
-    uint8_t left_storage[67U];
-    uint8_t *above_edge = above_storage + 2U;
-    uint8_t *left_edge = left_storage + 2U;
-    size_t edge_count = width + height + 3U;
+    uint8_t above_storage[71U];
+    uint8_t left_storage[71U];
+    uint8_t *above_edge = above_storage + 5U;
+    uint8_t *left_edge = left_storage + 5U;
+    size_t edge_count = width + height + 2U * (unsigned int)line;
     size_t index;
     size_t row;
     size_t column;
@@ -157,30 +145,24 @@ int enc_directional_predict_context(
         return 0;
     }
     angle = wide_angle(
-        width, height, directional_mode_angle[mode] + (int)delta * 3);
+        width, height, directional_mode_angle[mode] + (int)delta * 3 + line_delta[line]);
+    size_t above_limit = angle < 90 ? 2U * width : width;
+    size_t left_limit = angle > 180 ? 2U * height : height;
+    if (!above) above_limit = 0U;
+    if (!left) left_limit = 0U;
+    if (above_count < above_limit) above_limit = above_count;
+    if (left_count < left_limit) left_limit = left_count;
     for (index = 0U; index < edge_count; ++index) {
-        size_t above_limit = angle < 90
-            ? (above_count < 2U * width ? above_count : 2U * width)
-            : width < above_count ? width : above_count;
-        size_t left_limit = angle > 180
-            ? (left_count < 2U * height ? left_count : 2U * height)
-            : height < left_count ? height : left_count;
-        above_edge[index] = edge_sample(
-            above, above_limit,
-            (int)(index < above_limit ? index :
-                  above_limit != 0U ? above_limit - 1U : 0U),
-            above_fallback);
-        left_edge[index] = edge_sample(
-            left, left_limit,
-            (int)(index < left_limit ? index :
-                  left_limit != 0U ? left_limit - 1U : 0U),
-            left_fallback);
+        above_edge[index] = above_limit ? above[index < above_limit ? index : above_limit - 1U]
+                                        : above_fallback;
+        left_edge[index] = left_limit ? left[index < left_limit ? index : left_limit - 1U]
+                                      : left_fallback;
     }
-    above_edge[-1] = corner;
-    left_edge[-1] = corner;
-    above_edge[-2] = corner;
-    left_edge[-2] = corner;
-    if (angle != 90 && angle != 180) {
+    for (int i = 0; i <= line; ++i) {
+        above_edge[-1 - i] = edges ? edges->above_corner[i] : corner;
+        left_edge[-1 - i] = edges ? edges->left_corner[i] : corner;
+    }
+    if (!line && angle != 90 && angle != 180) {
         int need_right = angle < 90;
         int need_bottom = angle > 180;
         size_t above_size = width + (need_right ? height : 0U) + 1U;
@@ -209,14 +191,14 @@ int enc_directional_predict_context(
         above_edge[width] = above_edge[width - 1U];
         above_edge[width + 1U] = above_edge[width - 1U];
     } else {
-        size_t maximum = width + height - 1U;
+        size_t maximum = edge_count - 1U;
         left_edge[maximum + 1U] = left_edge[maximum];
         left_edge[maximum + 2U] = left_edge[maximum];
         above_edge[maximum + 1U] = above_edge[maximum];
         above_edge[maximum + 2U] = above_edge[maximum];
     }
-    left_edge[-2] = left_edge[-1];
-    above_edge[-2] = above_edge[-1];
+    left_edge[-2 - line] = left_edge[-1 - line];
+    above_edge[-2 - line] = above_edge[-1 - line];
     for (row = 0U; row < height; ++row) {
         for (column = 0U; column < width; ++column) {
             int base;
@@ -233,20 +215,20 @@ int enc_directional_predict_context(
             }
             if (angle < 90) {
                 int distance =
-                    (int)(row + 1U) * directional_derivative[angle];
+                    ((int)row + 1 + line) * directional_derivative[angle];
                 base = (distance >> 6) + (int)column;
                 shift = (distance >> 1) & 31;
                 edge = above_edge;
             } else if (angle < 180) {
                 int distance = ((int)column << 6) -
-                    (int)(row + 1U) * directional_derivative[180 - angle];
+                    ((int)row + 1 + line) * directional_derivative[180 - angle];
                 base = distance >> 6;
-                if (base >= -1) {
+                if (base >= -1 - line) {
                     shift = (distance >> 1) & 31;
                     edge = above_edge;
                 } else {
                     distance = ((int)row << 6) -
-                        (int)(column + 1U) *
+                        ((int)column + 1 + line) *
                             directional_derivative[angle - 90];
                     base = distance >> 6;
                     shift = (distance >> 1) & 31;
@@ -254,37 +236,58 @@ int enc_directional_predict_context(
                 }
             } else {
                 int distance =
-                    (int)(column + 1U) * directional_derivative[270 - angle];
+                    ((int)column + 1 + line) * directional_derivative[270 - angle];
                 base = (distance >> 6) + (int)row;
                 shift = (distance >> 1) & 31;
                 edge = left_edge;
             }
             if ((angle < 90 || angle > 180) &&
-                base >= (int)(width + height - 1U) +
+                base >= (int)(edge_count - 1U) +
                     (plane == 0U ? 1 : 0)) {
                 output[row * width + column] =
-                    edge[width + height - 1U];
+                    edge[edge_count - 1U];
                 continue;
             }
             if (plane == 0U) {
                 int sum = 0;
                 size_t tap;
                 for (tap = 0U; tap < 4U; ++tap) {
-                    sum += directional_interp[shift][tap] *
-                        edge_sample(edge, edge_count, base + (int)tap - 1,
-                                    edge[0U]);
+                    sum += directional_interp[shift][tap] * edge[base + (int)tap - 1];
                 }
                 value = directional_round_shift(sum, 7U);
             } else {
                 value = directional_round_shift(
-                    (int)edge_sample(
-                        edge, edge_count, base, edge[0U]) * (32 - shift) +
-                    (int)edge_sample(
-                        edge, edge_count, base + 1, edge[0U]) * shift,
+                    (int)edge[base] * (32 - shift) + (int)edge[base + 1] * shift,
                     5U);
             }
             output[row * width + column] = directional_clip(value);
         }
     }
     return 1;
+}
+
+int enc_directional_predict8(uint8_t token, const EncDirectionalEdges8 *edges,
+                             int smooth_edge, uint8_t *output) {
+    if (!edges) return 0;
+    return directional_predict(token, 0U, edges->above, edges->above_count,
+        edges->left, edges->left_count, edges->above_corner[0], 8U, 8U,
+        smooth_edge, edges, output);
+}
+
+int enc_directional_predict_context(
+    uint8_t token, unsigned int plane,
+    const uint8_t *above, size_t above_count,
+    const uint8_t *left, size_t left_count, uint8_t corner,
+    size_t width, size_t height, int smooth_edge, uint8_t *output) {
+    return directional_predict(token, plane, above, above_count, left, left_count,
+        corner, width, height, smooth_edge, 0, output);
+}
+
+int enc_directional_predict(
+    uint8_t token, unsigned int plane,
+    const uint8_t *above, size_t above_count,
+    const uint8_t *left, size_t left_count, uint8_t corner,
+    size_t width, size_t height, uint8_t *output) {
+    return enc_directional_predict_context(token, plane, above, above_count, left,
+        left_count, corner, width, height, 0, output);
 }

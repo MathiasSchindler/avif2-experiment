@@ -88,6 +88,7 @@ static int writer_fields_equal(
         left->pending_ff == right->pending_ff &&
         left->status == right->status &&
         left->finished == right->finished &&
+        left->tell_only == right->tell_only &&
         enc_range_writer_tell(left) == enc_range_writer_tell(right);
 }
 

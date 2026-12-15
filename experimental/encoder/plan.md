@@ -53,9 +53,10 @@ and reality diverge.
   explicit `directional`/`intra`/`plane-qdelta`/`bounded`/
   `partition-rd` modes, caller-owned workspace, static no-libc Linux x86-64.
 - **Quality milestones (blocky):** M2.5 verified. Limited M3-M7 tools are
-  integrated and covered by the [38-case gate](metrics/astra-angular-gate.json).
+  integrated and covered by the [38-case gate](metrics/astra-mrl-gate.json).
   The [Astra roadmap](docs/plan-astra.md) tracks 17 groups. Bounded recursive
-  partitioning is verified and directional prediction is in progress.
+  partitioning and single-line I400 directional prediction are verified.
+  Mixed chroma modes and secondary-line blending remain open.
   See [blocky.md](blocky.md) for admission boundaries, measured gains and
   open work. Full AV2 tool coverage and rate control are not claimed.
 

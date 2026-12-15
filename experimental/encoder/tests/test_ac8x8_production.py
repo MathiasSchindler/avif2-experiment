@@ -123,14 +123,38 @@ class Ac8x8ProductionTests(unittest.TestCase):
         self.assertLess(len(stream), 1159)
         self.assertLess(sum((a - b) ** 2 for a, b in zip(source, decoded)), 7317983)
 
-    def test_adst_beats_dct_on_prepared_crop(self) -> None:
+    def test_adst_retained_on_prepared_crop(self) -> None:
+        full = (ROOT / "images/prepared/le896/hong-kong-harbour-night/"
+                "source-896x424-gray8.i400").read_bytes()
+        source = b"".join(full[y * 896 + 384:y * 896 + 512] for y in range(148, 276))
+        stream, decoded, metrics = self.encode("adst", source, 128, 128, 80, "rd")
+        self.assertRegex(metrics, r"adst_blocks=[1-9]")
+        self.assertLessEqual(len(stream), 1576)
+        self.assertLessEqual(sum((a - b) ** 2 for a, b in zip(source, decoded)), 6425340)
+
+    def test_outward_mrl_beats_previous_adst_on_prepared_crop(self) -> None:
         full = (ROOT / "images/prepared/le896/finland-warbirds/"
                 "source-896x504-gray8.i400").read_bytes()
         source = b"".join(full[y * 896 + 384:y * 896 + 512] for y in range(188, 316))
-        stream, decoded, metrics = self.encode("adst", source, 128, 128, 80, "rd")
-        self.assertRegex(metrics, r"adst_blocks=[1-9]")
-        self.assertLess(len(stream), 853)
-        self.assertLess(sum((a - b) ** 2 for a, b in zip(source, decoded)), 1533011)
+        stream, decoded, metrics = self.encode("mrl", source, 128, 128, 80, "rd")
+        self.assertRegex(metrics, r"tree_outward=[1-9]")
+        for line in (1, 2, 3):
+            self.assertRegex(metrics, rf"tree_mrl{line}=[1-9]")
+        self.assertLess(len(stream), 849)
+        self.assertLess(sum((a - b) ** 2 for a, b in zip(source, decoded)), 1475035)
+
+    def test_extended_references_on_odd_superblock_edges(self) -> None:
+        source = bytes(40 + 7 * ((x + 2 * y) % 24)
+                       for y in range(83) for x in range(113))
+        stream, decoded, metrics = self.encode("odd", source, 113, 83, 60, "rd")
+        self.assertRegex(metrics, r"tree_outward=[1-9]")
+        self.assertRegex(metrics, r"tree_mrl[123]=[1-9]")
+        repeat, local = self.work / "repeat.obu", self.work / "local.raw"
+        subprocess.run([ENCODER / "build/ac8x8-color-gate-driver", self.work / "odd.i400",
+                        "113", "83", "60", repeat, local, "i400"],
+                       check=True, capture_output=True, timeout=30)
+        self.assertEqual(repeat.read_bytes(), stream)
+        self.assertEqual(local.read_bytes(), decoded)
 
     def test_angular_after_smooth_uses_neighbor_edge_filter(self) -> None:
         source = bytes(40 + 7 * (((4 * x - 2 * y) // 4) % 24)

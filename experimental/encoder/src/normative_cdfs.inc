@@ -566,6 +566,13 @@ static const uint16_t enc_norm_mrl_index[3U][5U] = {
     {16076U, 23806U, 28762U, 1U, 0U},
 };
 
+/* default_mrl_sec_index_cdf.h sha256: 42edaf55429854a15be6ca82d660e39da9192afe300590702d0b1b04d7043d5b */
+static const uint16_t enc_norm_mrl_sec_index[3U][3U] = {
+    {19678U, 6U, 0U},
+    {12287U, 6U, 0U},
+    {9574U, 6U, 0U},
+};
+
 /* default_fsc_mode_cdf.h sha256: 64e8bc4636afbcaf712c1ff220be0dff2ad0d67909669a6a8f4e396a63670fb0 */
 static const uint16_t enc_norm_fsc_mode[24U][3U] = {
     {30503U, 3U, 0U},

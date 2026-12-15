@@ -55,6 +55,8 @@ EncStatus enc_syntax_cdfs_init(EncSyntaxCdfs *cdfs) {
         y_mode_offset, enc_norm_y_mode_offset, ENC_Y_MODE_OFFSET_ROWS, 6U);
     MATERIALIZE_TABLE(
         mrl_index, enc_norm_mrl_index, ENC_MRL_INDEX_ROWS, 4U);
+    MATERIALIZE_TABLE(
+        mrl_sec_index, enc_norm_mrl_sec_index, ENC_MRL_INDEX_ROWS, 2U);
     MATERIALIZE_TABLE(is_cfl, enc_norm_is_cfl, ENC_IS_CFL_ROWS, 2U);
     MATERIALIZE_TABLE(cfl_mhccp, enc_norm_cfl_mhccp, 1U, 2U);
     MATERIALIZE_TABLE(cfl_index, enc_norm_cfl_index, 1U, 2U);

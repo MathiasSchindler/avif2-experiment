@@ -21,6 +21,7 @@ typedef struct {
     size_t pending_ff;
     EncStatus status;
     int finished;
+    int tell_only;
     EncCdfChange *changes;
     size_t change_count;
     size_t change_capacity;

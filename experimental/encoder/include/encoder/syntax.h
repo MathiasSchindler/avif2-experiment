@@ -59,6 +59,7 @@ typedef struct {
     uint16_t y_mode_index[ENC_Y_MODE_INDEX_ROWS][12U];
     uint16_t y_mode_offset[ENC_Y_MODE_OFFSET_ROWS][10U];
     uint16_t mrl_index[ENC_MRL_INDEX_ROWS][8U];
+    uint16_t mrl_sec_index[ENC_MRL_INDEX_ROWS][6U];
     uint16_t is_cfl[ENC_IS_CFL_ROWS][6U];
     uint16_t cfl_mhccp[1U][6U];
     uint16_t cfl_index[1U][6U];

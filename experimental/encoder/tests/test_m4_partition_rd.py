@@ -128,6 +128,9 @@ class M4PartitionRdTests(unittest.TestCase):
                 work = Path(temp)
                 source = work / f"bands.{fmt}"
                 pixels = bytearray()
+                if fmt == "i400":
+                    photo = (ROOT / "images/prepared/le896/chinnathurai-church/"
+                             "source-896x896-gray8.i400").read_bytes()
                 for y in range(96):
                     for x in range(96):
                         if fmt != "i400":
@@ -136,7 +139,7 @@ class M4PartitionRdTests(unittest.TestCase):
                             value = (35 if x < 8 else 150 if x < 24 else
                                      80 if x < 40 else 90 if x < 56 else 215)
                         else:
-                            value = 24 + (x * 11 + y * 7 + x * y // 17) % 180
+                            value = photo[(400 + y) * 896 + 400 + x]
                         pixels.append(value)
                 if fmt != "i400":
                     size = 48 if fmt == "i420" else 96

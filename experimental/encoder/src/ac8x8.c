@@ -22,7 +22,8 @@ enum {
     RD_PARTITION_ADST,
     RD_RECT,
     RD_TREE,
-    RD_ANGULAR
+    RD_ANGULAR,
+    RD_EXTENDED
 };
 
 enum {
@@ -256,6 +257,12 @@ static void forward_basis8(
     }
 }
 
+static int dequant8(int level, uint32_t q) {
+    unsigned int magnitude = (unsigned int)(level < 0 ? -level : level);
+    int value = (int)((magnitude * q + 4U) >> 3U);
+    return clip_int(-32768, 32767, level < 0 ? -value : value);
+}
+
 static uint64_t reconstruct8_until(
     const uint8_t samples[64U], const int16_t levels[64U],
     const uint8_t prediction[64U], uint32_t q, uint8_t output[64U],
@@ -267,12 +274,7 @@ static uint64_t reconstruct8_until(
     size_t x;
     size_t index;
     for (index = 0U; index < 64U; ++index) {
-        int level = levels[index];
-        unsigned int magnitude =
-            level < 0 ? (unsigned int)(-level) : (unsigned int)level;
-        uint32_t dequant = (magnitude * q + 4U) >> 3U;
-        coeff[index] = clip_int(
-            -32768, 32767, level < 0 ? -(int)dequant : (int)dequant);
+        coeff[index] = dequant8(levels[index], q);
     }
     for (y = 0U; y < 8U; ++y) {
         for (x = 0U; x < 8U; ++x) {
@@ -460,9 +462,65 @@ static void search_block_collect_positions(
     }
 }
 
+/* One level edit affects just one horizontal row. Keep both passes'
+ * unrounded sums so the change crosses the rounding boundary exactly. */
+typedef struct {
+    int horizontal[64];
+    int vertical[64];
+} EncInverse8;
+
+static void inverse8_delta(
+    const EncInverse8 *state, const int16_t basis[8][8], size_t position,
+    int change, int delta[8]) {
+    const int *row = state->horizontal + position / 8U * 8U;
+    for (size_t x = 0; x < 8; ++x) {
+        int next = row[x] + basis[position % 8][x] * change;
+        delta[x] = clip_int(-32768, 32767, round_shift(next, 7)) -
+                   clip_int(-32768, 32767, round_shift(row[x], 7));
+    }
+}
+
+static void inverse8_commit(
+    EncInverse8 *state, const int16_t basis[8][8], size_t position,
+    int before, int after, uint32_t q) {
+    if (before == after) return;
+    int change = dequant8(after, q) - dequant8(before, q);
+    int delta[8];
+    inverse8_delta(state, basis, position, change, delta);
+    for (size_t x = 0; x < 8; ++x) {
+        state->horizontal[position / 8 * 8 + x] += basis[position % 8][x] * change;
+    }
+    for (size_t y = 0; y < 8; ++y) {
+        for (size_t x = 0; x < 8; ++x) {
+            state->vertical[y * 8 + x] += basis[position / 8][y] * delta[x];
+        }
+    }
+}
+
+static uint32_t inverse8_trial(
+    const EncInverse8 *state, const int16_t basis[8][8], size_t position,
+    int before, int after, uint32_t q, const uint8_t samples[64],
+    const uint8_t prediction[64], uint64_t limit) {
+    int delta[8];
+    uint32_t error = 0;
+    inverse8_delta(state, basis, position, dequant8(after, q) - dequant8(before, q), delta);
+    for (size_t y = 0; y < 8; ++y) {
+        for (size_t x = 0; x < 8; ++x) {
+            size_t i = y * 8 + x;
+            int sum = state->vertical[i] + basis[position / 8][y] * delta[x];
+            /* Clipping to 8-bit samples subsumes the residual clip. */
+            int value = clip_int(0, 255, prediction[i] + round_shift(sum, 11));
+            int diff = samples[i] - value;
+            error += (uint32_t)(diff * diff);
+        }
+        if (error > limit) break;
+    }
+    return error;
+}
+
 static EncStatus search_block_range(
     EncSyntaxCdfs *cdfs, size_t q_context,
-    const int16_t basis[8][8],
+    EncInverse8 *inverse, const int16_t basis[8][8],
     const uint8_t samples[64U], const uint8_t prediction[64U],
     unsigned int qindex, uint32_t cost_q,
     const int analysis[64U], const size_t positions[ENC_AC8X8_MAX_POSITIONS],
@@ -470,7 +528,6 @@ static EncStatus search_block_range(
     int16_t best[64U],
     uint64_t *best_sse, uint64_t *best_cost, size_t *best_rate) {
     uint32_t q = qlookup(qindex);
-    uint8_t trial_reconstruction[64U];
     size_t index;
     for (index = start; index < end; ++index) {
         size_t position = positions[index];
@@ -503,9 +560,8 @@ static EncStatus search_block_range(
             for (copy = 0U; copy < 64U; ++copy) trial[copy] = best[copy];
             trial[position] = (int16_t)value;
             /* Even a zero-bit residual cannot recover excess distortion. */
-            sse = reconstruct8_until(
-                samples, trial, prediction, q, trial_reconstruction, local_cost / 4096U,
-                basis);
+            sse = inverse8_trial(inverse, basis, position, best[position], value,
+                                 q, samples, prediction, local_cost / 4096U);
             if (sse > local_cost / 4096U) continue;
             EncStatus status = enc_ac8x8_trial_rate(
                 cdfs, trial, q_context, 0U, 0U, basis == adst8, &rate);
@@ -520,7 +576,8 @@ static EncStatus search_block_range(
                 local_rate = rate;
             }
         }
-        for (choice = 0U; choice < 64U; ++choice) best[choice] = local[choice];
+        inverse8_commit(inverse, basis, position, best[position], local[position], q);
+        best[position] = local[position];
         *best_sse = local_sse;
         *best_cost = local_cost;
         *best_rate = local_rate;
@@ -529,7 +586,7 @@ static EncStatus search_block_range(
 }
 
 static EncStatus search_block_refine(
-    EncSyntaxCdfs *cdfs, size_t q_context,
+    EncSyntaxCdfs *cdfs, size_t q_context, EncInverse8 *inverse,
     const uint8_t samples[64U], const uint8_t prediction[64U],
     unsigned int qindex, uint32_t cost_q,
     const size_t positions[ENC_AC8X8_MAX_POSITIONS], size_t position_count,
@@ -537,7 +594,6 @@ static EncStatus search_block_refine(
     int16_t best[64U],
     uint64_t *best_sse, uint64_t *best_cost, size_t *best_rate) {
     uint32_t q = qlookup(qindex);
-    uint8_t trial_reconstruction[64U];
     size_t index;
     for (index = 0U; index < position_count; ++index) {
         size_t position = positions[index];
@@ -559,9 +615,8 @@ static EncStatus search_block_refine(
             for (copy = 0U; copy < 64U; ++copy) trial[copy] = best[copy];
             trial[position] = (int16_t)value;
             if (nonzero_count(trial) > nonzero_limit) continue;
-            sse = reconstruct8_until(
-                samples, trial, prediction, q, trial_reconstruction, *best_cost / 4096U,
-                dct8);
+            sse = inverse8_trial(inverse, dct8, position, base, value,
+                                 q, samples, prediction, *best_cost / 4096U);
             if (sse > *best_cost / 4096U) continue;
             EncStatus status = enc_ac8x8_trial_rate(
                 cdfs, trial, q_context, 0U, 0U, 0U, &rate);
@@ -569,7 +624,8 @@ static EncStatus search_block_refine(
             cost = rd_cost(sse, rate, cost_q);
             if (candidate_better(cost, sse, rate, trial,
                     *best_cost, *best_sse, *best_rate, best)) {
-                for (copy = 0U; copy < 64U; ++copy) best[copy] = trial[copy];
+                inverse8_commit(inverse, dct8, position, base, value, q);
+                best[position] = (int16_t)value;
                 *best_sse = sse;
                 *best_cost = cost;
                 *best_rate = rate;
@@ -586,6 +642,7 @@ static EncStatus search_block(
     int full_search, int search_policy,
     int16_t best[64U], uint8_t reconstructed[64U]) {
     int analysis[64U];
+    EncInverse8 inverse = {0};
     uint32_t q = qlookup(qindex);
     uint64_t best_sse;
     uint64_t best_cost;
@@ -617,7 +674,7 @@ static EncStatus search_block(
     if (status != ENC_OK) return status;
     best_cost = rd_cost(best_sse, best_rate, cost_q);
     status = search_block_range(
-        &cdfs, q_context, basis,
+        &cdfs, q_context, &inverse, basis,
         samples, prediction, qindex, cost_q, analysis, positions,
         0U, base_count, ENC_AC8X8_MAX_NONZERO,
         broad ? (int)ENC_AC8X8_LEVEL_LIMIT_BROAD : (int)ENC_AC8X8_LEVEL_LIMIT,
@@ -629,7 +686,7 @@ static EncStatus search_block(
         search_block_collect_positions(
             analysis, full_search, -1, broad_count - base_count, positions + base_count);
         status = search_block_range(
-            &cdfs, q_context, basis,
+            &cdfs, q_context, &inverse, basis,
             samples, prediction, qindex, cost_q, analysis, positions,
             base_count, broad_count, ENC_AC8X8_MAX_NONZERO_BROAD,
             (int)ENC_AC8X8_LEVEL_LIMIT_BROAD,
@@ -637,7 +694,7 @@ static EncStatus search_block(
         if (status != ENC_OK) return status;
     }
     if (broad && full_search && (search_policy & SEARCH_TWO_POSITIONS) == 0) {
-        status = search_block_refine(&cdfs, q_context,
+        status = search_block_refine(&cdfs, q_context, &inverse,
             samples, prediction, qindex, cost_q,
             positions, broad_count, ENC_AC8X8_MAX_NONZERO_BROAD,
             (int)ENC_AC8X8_LEVEL_LIMIT_BROAD,
@@ -800,6 +857,35 @@ static void rd_mark_reconstructed(
     }
 }
 
+/* Angular candidates require both edges. The corner availability mask is
+ * always on the adjacent line, even when sampling a more distant line. */
+static void rd_directional_edges(
+    EncDirectionalEdges8 *edges, unsigned int line,
+    const uint8_t *pixels, size_t stride, size_t width, size_t height,
+    size_t x, size_t y, size_t sb_x, size_t sb_y, const uint8_t cells[32]) {
+    size_t top = y == sb_y ? y - 1U : y - 1U - line;
+    size_t left = x - 1U - line;
+    edges->above_count = edges->left_count = 8U;
+    for (size_t i = 8U; i < 16U && x + i < width; i += 4U) {
+        if (!rd_sample_reconstructed(sb_x, sb_y, cells, x + i, y - 1U)) break;
+        edges->above_count += 4U;
+    }
+    for (size_t i = 8U; i < 16U && y + i < height; i += 4U) {
+        if (!rd_sample_reconstructed(sb_x, sb_y, cells, x - 1U, y + i)) break;
+        edges->left_count += 4U;
+    }
+    for (size_t i = 0; i < edges->above_count; ++i) {
+        edges->above[i] = pixels[top * stride + x + i];
+    }
+    for (size_t i = 0; i < edges->left_count; ++i) {
+        edges->left[i] = pixels[(y + i) * stride + left];
+    }
+    for (size_t i = 0; i <= line; ++i) {
+        edges->above_corner[i] = pixels[top * stride + x - 1U - i];
+        edges->left_corner[i] = pixels[(y == sb_y ? top : y - 1U - i) * stride + left];
+    }
+}
+
 static void rd_intra_prediction(
     uint8_t mode, const uint8_t *reconstruction, size_t padded_width,
     size_t width, size_t height, size_t block_x, size_t block_y,
@@ -817,6 +903,14 @@ static void rd_intra_prediction(
     size_t left_count = 0U;
     width = (width + 7U) & ~(size_t)7U;
     height = (height + 7U) & ~(size_t)7U;
+    if (mode >= ENC_DIRECTIONAL_FIRST_TOKEN) {
+        EncDirectionalEdges8 edges;
+        rd_directional_edges(&edges, enc_directional_line(mode), reconstruction,
+            padded_width, width, height, block_x, block_y,
+            superblock_x, superblock_y, cells);
+        (void)enc_directional_predict8(mode, &edges, smooth_edge, output);
+        return;
+    }
     if (block_y != 0U) {
         size_t limit = mode >= 5U && mode <= 7U
             ? 2U * block_width : block_width;
@@ -859,12 +953,6 @@ static void rd_intra_prediction(
     corner = above_edge != 0 && left_edge != 0 ? above[-1] :
              above_edge != 0 ? above[0U] :
              left_edge != 0 ? left[0U] : 128U;
-    if (mode >= ENC_DIRECTIONAL_FIRST_TOKEN) {
-        (void)enc_directional_predict_context(
-            mode, 0U, above_edge, above_count, left_edge, left_count, corner,
-            block_width, block_height, smooth_edge, output);
-        return;
-    }
     enc_m3_intra_prediction(
         mode, 0U, above_edge, above_count, left_edge, left_count, corner,
         block_width, block_height, output);
@@ -1235,24 +1323,32 @@ static uint64_t rd_incumbent_leaf_error(
     return error;
 }
 
-/* Rank the reconstruction-safe interior angles on the first transform.
- * Later transforms are evaluated with their actual reconstructed edges. */
+/* Rank angles on the first transform. Exact trials rebuild the edges of
+ * subsequent transforms from the selected residuals. */
 static uint8_t rd_angular_shortlist(
     const EncAc8x8RdSearchState *state, size_t x, size_t y, int smooth_edge) {
     uint8_t best = 0U;
     uint64_t best_error = UINT64_MAX;
     if (!x || !y) return 0U;
-    /* The cardinal endpoints are already in the search and win ties. */
-    for (uint8_t token = 26U; token <= 54U; ++token) {
-        uint8_t predicted[256U];
-        rd_intra_prediction(token, state->padded_reconstruction, state->padded_width,
-            state->width, state->height, x, y, state->superblock_x, state->superblock_y,
-            state->reconstructed_cells, 8U, 8U, smooth_edge, predicted);
-        uint64_t error = active_error(
-            state->input, state->width, state->height, state->stride, x, y, predicted);
-        if (error < best_error || (error == best_error && token == 54U)) {
-            best_error = error;
-            best = token;
+    int extended = state->partition_search == RD_EXTENDED;
+    for (unsigned int line = 0; line <= (extended ? 3U : 0U); ++line) {
+        EncDirectionalEdges8 edges;
+        rd_directional_edges(&edges, line, state->padded_reconstruction,
+            state->padded_width, (state->width + 7U) & ~(size_t)7U,
+            (state->height + 7U) & ~(size_t)7U, x, y,
+            state->superblock_x, state->superblock_y, state->reconstructed_cells);
+        for (unsigned int base = extended ? ENC_DIRECTIONAL_FIRST_TOKEN : 26U;
+             base <= (extended ? ENC_DIRECTIONAL_LAST_TOKEN : 54U); ++base) {
+            uint8_t token = (uint8_t)(base + line * ENC_DIRECTIONAL_COUNT);
+            uint8_t predicted[64];
+            (void)enc_directional_predict8(token, &edges, smooth_edge, predicted);
+            uint64_t error = active_error(
+                state->input, state->width, state->height, state->stride, x, y, predicted);
+            if (error < best_error ||
+                (error == best_error && (token == 26U || token == 54U))) {
+                best_error = error;
+                best = token;
+            }
         }
     }
     return best == 26U || best == 54U ? 0U : best;
@@ -1298,7 +1394,7 @@ static EncStatus rd_select_transaction_leaf(
         transform_count == 0U || transform_count > 4U) {
         return ENC_INVALID_ARGUMENT;
     }
-    int smooth_edge = state->partition_search == RD_ANGULAR &&
+    int smooth_edge = state->partition_search >= RD_ANGULAR &&
         enc_ac8x8_rd_smooth_edge(transaction);
     if (state->replay != 0) {
         size_t superblock_x = leaf_x & ~(size_t)63U;
@@ -1405,7 +1501,7 @@ static EncStatus rd_select_transaction_leaf(
         (state->broad ? SEARCH_BROAD : 0) |
         (state->qindex >= 141U && state->width >= 64U &&
          state->height >= 64U ? SEARCH_DISTORTION : 0);
-    if (state->partition_search == RD_ANGULAR) {
+    if (state->partition_search >= RD_ANGULAR) {
         candidate_modes[7] = rd_angular_shortlist(state, leaf_x, leaf_y, smooth_edge);
         if (candidate_modes[7]) ++mode_count;
     }
@@ -1493,8 +1589,14 @@ static EncStatus rd_select_transaction_leaf(
     }
     if (!selected) return ENC_OUT_OF_SPACE;
     state->squared_error += selected_error;
-    if (selected_mode_index == 7U) ++state->tree.angular;
-    else ++state->mode_counts[selected_mode_index];
+    if (selected_mode_index == 7U) {
+        unsigned int line = enc_directional_line(*selected_mode);
+        unsigned int base = *selected_mode - line * ENC_DIRECTIONAL_COUNT;
+        ++state->tree.angular;
+        if (line) ++state->tree.mrl[line - 1U];
+        if (base < 26U || base > 54U || (base == 26U && line == 2U) ||
+            (base == 54U && line == 1U)) ++state->tree.outward;
+    } else ++state->mode_counts[selected_mode_index];
     ++state->residual_counts[selected_residual_kind];
     if (state->stored_levels != 0 && state->stored_modes != 0) {
         size_t tx;
@@ -1651,7 +1753,7 @@ static EncStatus partition_rd_select_transaction_leaf(
         return ENC_OK;
     }
     if (state->partition_search < RD_PARTITION || state->partition_search == RD_RECT ||
-        state->partition_search == RD_ANGULAR ||
+        state->partition_search >= RD_ANGULAR ||
         (state->partition_search == RD_TREE &&
          (state->color || state->width > 128U || state->height > 128U)) ||
         leaf_width != 16U || leaf_height != 16U ||
@@ -2462,7 +2564,7 @@ static EncStatus enc_ac8x8_i400_rd_transaction_workspace(
     search.stored_block_count = m3_layout.block_count;
     search.stored_level_index = 0U;
     search.stored_mode_index = 0U;
-    search.incumbent_reconstruction = splits || partition_search == RD_ANGULAR
+    search.incumbent_reconstruction = splits || partition_search >= RD_ANGULAR
         ? bounded_reference : reconstruction;
     search.incumbent_stride = width;
     search.replay = 0;
@@ -2491,8 +2593,9 @@ static EncStatus enc_ac8x8_i400_rd_transaction_workspace(
         return ENC_OK;
     }
     if (partition_search == RD_TREE) result->tree = search.tree;
-    if (splits) {
-        if (!search.horizontal_splits && !search.vertical_splits && !search.tree.large) {
+    if (splits || partition_search >= RD_ANGULAR) {
+        if (!search.horizontal_splits && !search.vertical_splits && !search.tree.large &&
+            !search.tree.angular) {
             result->candidate_trials = search.trials;
             return ENC_OK;
         }
@@ -2521,7 +2624,7 @@ static EncStatus enc_ac8x8_i400_rd_transaction_workspace(
         rd_record_search_telemetry(result, &search);
         return ENC_OK;
     }
-    if (splits) {
+    if (splits || partition_search >= RD_ANGULAR) {
         if (selected_size != tile_size || selected_error != search.squared_error) {
             return ENC_SIZE_MISMATCH;
         }
@@ -2529,14 +2632,16 @@ static EncStatus enc_ac8x8_i400_rd_transaction_workspace(
             if (payload[i] != tile[i]) return ENC_SIZE_MISMATCH;
         }
     }
-    if ((broad || partition_search == RD_TREE) && width > 64U && height > 64U &&
+    int extended = partition_search == RD_EXTENDED;
+    if ((broad || partition_search == RD_TREE || (extended && tile_size < current.stream_size)) &&
+        width > 64U && height > 64U &&
         !(width % 8U || height % 8U)) {
         status = enc_deblock_search(
             input, stride, padded_reconstruction, width, height, m3_layout.padded_width,
             qindex, 8U, 0U, payload, m3_layout.stream_capacity, &search.squared_error,
             &filter, search.tx_map);
         if (status != ENC_OK) return status;
-        if (!splits && tile_size < current.stream_size && search.squared_error < current.squared_error) {
+        if (broad && tile_size < current.stream_size && search.squared_error < current.squared_error) {
             status = enc_memory_copy(workspace, m3_layout.size, padded_reconstruction,
                                      m3_layout.pixel_count);
             if (status != ENC_OK) return status;
@@ -2599,12 +2704,19 @@ static EncStatus enc_ac8x8_i400_rd_transaction_workspace(
         result->candidate_trials = search.trials;
         result->candidate_stream_size = candidate_size;
         result->candidate_squared_error = search.squared_error;
-        if (partition_search && !splits && partition_search != RD_ANGULAR) {
+        if (partition_search && !splits && partition_search < RD_ANGULAR) {
             for (row = 0U; row < 2U; ++row) {
                 result->rd_partition_counts[row] = search.partition_counts[row];
                 result->rd_transform_counts[row] = search.transform_counts[row];
             }
         }
+        return ENC_OK;
+    }
+    if (extended && current.deblock_mask &&
+        enc_deblock_boundary_sse(padded_reconstruction, m3_layout.padded_width,
+                                 input, stride, width, height, 8U) >
+        enc_deblock_boundary_sse(reconstruction, width, input, stride, width, height, 8U)) {
+        result->candidate_trials = search.trials;
         return ENC_OK;
     }
     /*
@@ -2659,7 +2771,12 @@ static EncStatus enc_ac8x8_i400_rd_transaction_workspace(
         result->tree = search.tree;
         result->tree.selected = 1;
     }
-    if (partition_search == RD_ANGULAR) result->tree.angular = search.tree.angular;
+    if (partition_search >= RD_ANGULAR) {
+        result->tree.selected = 0;
+        result->tree.angular = search.tree.angular;
+        result->tree.outward = search.tree.outward;
+        for (size_t i = 0; i < 3U; ++i) result->tree.mrl[i] = search.tree.mrl[i];
+    }
     result->adst_blocks = search.adst_blocks;
     result->cdef_strength = filter.cdef;
     result->restoration_units = restoration_units;
@@ -2705,12 +2822,19 @@ static EncStatus enc_ac8x8_i400_rd_workspace(
         input, width, height, stride, qindex, workspace, workspace_capacity,
         stream, stream_capacity, reconstruction, reconstruction_capacity,
         result, RD_TREE, 0);
-    if (status != ENC_OK || result->tree.selected || result->rd_broad_selected ||
-        result->adst_blocks || result->rd_partition_selected) return status;
+    if (status != ENC_OK) return status;
+    if (!result->tree.selected && !result->rd_broad_selected &&
+        !result->adst_blocks && !result->rd_partition_selected) {
+        status = enc_ac8x8_i400_rd_transaction_workspace(
+            input, width, height, stride, qindex, workspace, workspace_capacity,
+            stream, stream_capacity, reconstruction, reconstruction_capacity,
+            result, RD_ANGULAR, 0);
+        if (status != ENC_OK) return status;
+    }
     return enc_ac8x8_i400_rd_transaction_workspace(
         input, width, height, stride, qindex, workspace, workspace_capacity,
         stream, stream_capacity, reconstruction, reconstruction_capacity,
-        result, RD_ANGULAR, 0);
+        result, RD_EXTENDED, 0);
 }
 
 static EncStatus enc_ac8x8_i400_partition_rd_workspace(

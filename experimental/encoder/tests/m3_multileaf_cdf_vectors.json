@@ -35747,7 +35747,7 @@
     ],
     "width": 32
   },
-  "normative_cdf_sha256": "5cc60c720e2315dc03ab372c45b9117bbd52defb3124c3a096a59c82fb45d413",
+  "normative_cdf_sha256": "28f4710dd82137016da6ce9c4a1978f39828c1512cd4ab002fc5c202633a57df",
   "persistence": {
     "cdf_reset": "tile initialization only",
     "coefficient_spatial_context": "updated after every transform; above persists and left is overwritten/reset by superblock-row traversal",

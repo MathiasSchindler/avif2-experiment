@@ -48,6 +48,8 @@ typedef struct {
     size_t uneven;
     size_t uv_splits;
     size_t angular;
+    size_t outward;
+    size_t mrl[3];
     int selected;
 } EncTreeStats;
 

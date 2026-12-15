@@ -83,7 +83,8 @@ static size_t m3_luma_mode_index(
 static EncStatus write_m3_intra_mode(
     EncRangeWriter *writer, EncSyntaxCdfs *cdfs,
     size_t block_width, size_t block_height, size_t block_size_group,
-    uint8_t mode, uint8_t left_mode, uint8_t above_mode) {
+    uint8_t mode, uint8_t left_mode, uint8_t above_mode,
+    unsigned int line, unsigned int line_context) {
     size_t context = (size_t)m3_directional_mode(left_mode) +
         (size_t)m3_directional_mode(above_mode);
     size_t mode_index = m3_luma_mode_index(
@@ -109,8 +110,10 @@ static EncStatus write_m3_intra_mode(
             enc_syntax_fsc_mode_cdf(cdfs, 0U, block_size_group),
             2U, 1) != ENC_OK ||
         (m3_directional_mode(mode) && enc_range_writer_symbol(
-            writer, 0U, enc_syntax_mrl_index_cdf(cdfs, 0U),
-            4U, 1) != ENC_OK)) {
+            writer, line, enc_syntax_mrl_index_cdf(cdfs, line_context),
+            4U, 1) != ENC_OK) ||
+        (line && enc_range_writer_symbol(
+            writer, 0U, cdfs->mrl_sec_index[0], 2U, 1) != ENC_OK)) {
         return enc_range_writer_status(writer);
     }
     return ENC_OK;
@@ -1317,7 +1320,6 @@ static EncStatus write_ac16x16_dc_coeff(
 EncStatus enc_ac8x8_trial_rate(
     EncSyntaxCdfs *cdfs, const int16_t levels[64U], size_t q_context,
     size_t skip_context, size_t sign_context, unsigned int tx_token, size_t *tell_bits) {
-    uint8_t data[512U];
     /* At most base + BR per position, skip, EOB, extra, TX type and sign. */
     EncCdfChange changes[2U * 64U + 5U];
     EncRangeWriter writer;
@@ -1326,7 +1328,8 @@ EncStatus enc_ac8x8_trial_rate(
         skip_context >= 10U || sign_context >= 3U || tx_token > 1U) {
         return ENC_INVALID_ARGUMENT;
     }
-    enc_range_writer_init(&writer, data, sizeof(data));
+    enc_range_writer_init(&writer, 0, 0U);
+    writer.tell_only = 1;
     writer.changes = changes;
     writer.change_capacity = sizeof(changes) / sizeof(changes[0U]);
     status = write_ac8x8_tx_coeff(
@@ -1673,8 +1676,8 @@ static uint32_t m3_commit_leaf_mode(
     for (index = 0U; index < height_units && row + index < 16U; ++index) {
         state->mode_left[row + index] = mode;
     }
-    return (uint32_t)mode | ((uint32_t)left_mode << 6U) |
-        ((uint32_t)above_mode << 12U);
+    return (uint32_t)mode | ((uint32_t)(left_mode & 63U) << 6U) |
+        ((uint32_t)(above_mode & 63U) << 12U);
 }
 
 static uint32_t m3_leaf_mode(
@@ -1825,7 +1828,7 @@ static EncStatus write_m3_leaf(
         state->writer, state->cdfs, block_width, block_height,
         block_size_group, mode,
         (uint8_t)((packed_mode >> 6U) & 63U),
-        (uint8_t)((packed_mode >> 12U) & 63U));
+        (uint8_t)((packed_mode >> 12U) & 63U), 0U, 0U);
     if (status != ENC_OK) return status;
     if (enc_range_writer_symbol(
             state->writer,
@@ -1881,7 +1884,7 @@ static EncStatus write_m3_large_leaf(
             state->writer, state->cdfs, block_width, block_height,
             block_size_group, mode,
             (uint8_t)((packed_mode >> 6U) & 63U),
-            (uint8_t)((packed_mode >> 12U) & 63U));
+            (uint8_t)((packed_mode >> 12U) & 63U), 0U, 0U);
         if (status != ENC_OK) return status;
         if (enc_range_writer_symbol(
                 state->writer,
@@ -2187,14 +2190,30 @@ static EncStatus m3_rd_write_leaf(
         transform_count == 0U || transform_count > 4U) {
         return ENC_INVALID_ARGUMENT;
     }
+    unsigned int line = enc_directional_line(token);
+    if (line > 3U) return ENC_INVALID_ARGUMENT;
+    size_t column = block_x / 4U;
+    size_t row = (block_y / 4U) % 16U;
+    /* add_neighbor takes the first two available positions in this SB row.
+     * At a border both can lie on the same edge. */
+    unsigned int line_context = 0;
+    if (block_x) line_context += state->mode_left[row + block_height / 4U - 1U] >> 6;
+    if (row) line_context += state->mode_above[column + block_width / 4U - 1U] >> 6;
+    if (!row && block_x) line_context += state->mode_left[row] >> 6;
+    if (!block_x && row) line_context += state->mode_above[column] >> 6;
     packed_mode = m3_commit_leaf_mode(
-        state, token, block_x, block_y, block_width, block_height);
+        state, (uint8_t)(token - line * ENC_DIRECTIONAL_COUNT),
+        block_x, block_y, block_width, block_height);
     if (packed_mode == UINT32_MAX) return ENC_INVALID_ARGUMENT;
+    if (line) {
+        for (size_t i = 0; i < block_width / 4U; ++i) state->mode_above[column + i] |= 64U;
+        for (size_t i = 0; i < block_height / 4U; ++i) state->mode_left[row + i] |= 64U;
+    }
     status = write_m3_intra_mode(
         state->writer, state->cdfs, block_width, block_height,
         block_size_group, (uint8_t)(packed_mode & 63U),
         (uint8_t)((packed_mode >> 6U) & 63U),
-        (uint8_t)((packed_mode >> 12U) & 63U));
+        (uint8_t)((packed_mode >> 12U) & 63U), line, line_context);
     if (status != ENC_OK) return status;
     if (enc_range_writer_symbol(
             state->writer,
@@ -3599,7 +3618,7 @@ static EncStatus enc_m3_yuv_grid_tile_q(
                 2U, 1) != ENC_OK ||
             write_m3_intra_mode(
                 &writer, &cdfs, 8U, 8U, 2U,
-                luma_mode, 0U, 0U) != ENC_OK ||
+                luma_mode, 0U, 0U, 0U, 0U) != ENC_OK ||
             enc_range_writer_symbol(
                 &writer, 0U,
                 enc_syntax_tx_do_partition_cdf(&cdfs, 0U, 0U, 1U),

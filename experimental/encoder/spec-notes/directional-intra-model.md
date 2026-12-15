@@ -1,13 +1,42 @@
 # Classic directional intra model for fixed production leaves
 
-Status: cardinal DC/V/H remains behind `--search directional`. The broader
+This note distinguishes the default RD path from the earlier whole-stream
+comparators. `--search directional` compares cardinal DC/V/H. The broader
 `--search directional-full` production path admits joint tokens 26..54,
 covering V through D113/D135/D157 to H and every legal delta whose mapped
 angle remains in 90°..180°. All 56 classic joint modes are implemented and
 exercised by `--search directional-full-exact` and the syntax/kernel tests.
-Outward D45/D67/D203 production admission is intentionally held until
-transform-order extended-reference availability is modeled exactly. DIP,
-nonzero MRLS, CfL, MHCCP, and IBP remain outside this surface.
+Those explicit comparators do not select nonzero MRLS.
+
+## Default RD: extended I400 references
+
+The [MRLS gate](../metrics/astra-mrl-gate.json) covers a separate default
+I400 pass using all 56 classic tokens, including outward D45/D67/D203.
+For each eligible prediction leaf the first 8x8 transform ranks angles
+by active SSE on lines 0..3. Tokens 9..64 represent line zero; adding
+56 per extra line lets the stored mode byte replay both decisions. Only
+the base joint mode participates in luma neighbor reordering.
+
+- Require both edges. Count contiguous reconstructed 4x4 cells to the
+  right of the top edge and below the left edge, stopping at the first
+  unavailable cell. The row above the superblock can extend to the right;
+  the column to its left stops at the bottom of that superblock. Repeat
+  the last available sample to fill the projection.
+- For line `m`, sample column `x-1-m` and row `y-1-m` except that the top
+  of a superblock always uses row `y-1`. Build distinct above and left
+  corner samples at indices `-1` through `-1-m`. Availability still uses
+  the adjacent cells. Rebuild these edges after each transform commit.
+- Add angle offsets `{0,1,-1,0}` respectively. Only line zero applies the
+  Smooth-sensitive edge filters. IDIF projection uses the selected line
+  distance and extends the maximum base by `2*m`.
+- `mrl_index` context counts nonzero-line neighbors among the first two
+  available positions in the same superblock row: bottom-left, top-right,
+  then the starts of the left and top edges. Both may lie along one edge.
+  A nonzero line writes `mrl_sec_index=0` in context zero because no
+  neighbor uses secondary-line blending.
+
+The following sections describe the original explicit comparators and
+their historical gates, not the eligibility of the default RD passes.
 
 ## Enablement and syntax
 
@@ -149,5 +178,5 @@ cases with deterministic output, exact local/pinned-AVM/project parity, 21
 strict wins, 12 prepared-image wins, 17,403,864 aggregate SSE reduction,
 one fewer byte, and a 33.3 ms median measured process time.
 
-**Broader directional status: PARTIAL — safe 90°..180° production profile
-complete; outward-angle production admission remains open.**
+**Explicit directional-full status:** the original 90°..180° profile is
+unchanged. For the broader default path see the RD section above.

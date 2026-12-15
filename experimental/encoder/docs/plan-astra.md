@@ -43,7 +43,7 @@ comparable bytes. Do not infer frequency or benefit from an enable flag.
 | Priority | Feature group | First work and evidence needed |
 | ---: | --- | --- |
 | 1 | General adaptive partitioning | Bounded recursive search verified for I400, I420 and I444; see below. |
-| 2 | Complete directional prediction, MRLS and chroma modes | Interior I400 angles admitted. Next: outward angles, extra reference lines and mixed UV prediction parity before combining with CfL. |
+| 2 | Complete directional prediction, MRLS and chroma modes | I400 outward angles and single-line MRLS admitted. Next: mixed UV prediction parity, secondary-line blending and broader color coverage. |
 | 3 | Broader transform sizes and types | Expand DCT/ADST choices to rectangular leaves, larger AC blocks, flip-ADST and identity. Verify basis orientation, scans and EOB-dependent signaling. |
 | 4 | Better coefficient optimization and trellis search | Compare a bounded ordinary trellis with existing zero/adjacent-level refinement. Cross-check tiny cases against exhaustive rate and distortion. |
 | 5 | DIP and IBP | Implement data-driven and bi-directional intra predictors separately; verify their references, syntax, edge handling and incremental wins. |
@@ -123,17 +123,16 @@ child syntax, transform order and neighbor context rules.
 
 ## Priority 2: directional prediction, MRLS and chroma modes
 
-**Status: first I400 increment admitted.** When the recursive, wide,
-16x16 transform and ADST alternatives have not won, rank 29 angles
+**Status: I400 single-line search verified; color work remains.** The initial
+I400 increment runs when the recursive, wide,
+16x16 transform and ADST alternatives have not won. It ranks 29 angles
 (90 through 180 degrees) on the first 8x8 transform of leaves with both
-reference edges. Trial the best non-cardinal winner alongside the seven
+reference edges. It trials the best non-cardinal winner alongside the seven
 ordinary predictors with actual residuals and syntax. A Smooth-family
 neighbor changes the directional edge filter. Its mode comes from the
 start of the neighboring edge, unlike the far-end mode for joint syntax.
-Outward angles, nonzero reference lines and mixed directional/Paeth UV
-prediction remain open.
 
-The [current gate](../metrics/astra-angular-gate.json) retained all recursive
+The [interior-angle gate](../metrics/astra-angular-gate.json) retained all recursive
 winners and added two angular wins. Each of these five changes improved both
 luma SSIM and boundary error; the other 33 streams match the one-level report.
 
@@ -152,6 +151,51 @@ were unchanged. Summed CLI times in separate parallel runs were 622 s
 angular). These are not elapsed suite times. Serial q100 CLI comparisons
 in old/new/new/old order averaged 12.12 vs 18.40 s on Hong Kong Harbour
 and 30.26 vs 41.87 s on Jinan, with all output hashes checked.
+
+### Outward angles and reference lines
+
+The final I400 pass keeps the entire previous stream as its incumbent,
+including any transform, filter or tree winner. It ranks 56 joint modes
+on each of lines 0, 1, 2 and 3 for leaves with both edges available.
+Only the best extra predictor enters exact skip/DC/AC trials alongside
+the ordinary seven. This is a shortlist, not exhaustive residual search
+over 224 predictors. The pass uses fixed 8x8 transforms, not the recursive
+tree. See [reference derivation](../spec-notes/directional-intra-model.md).
+
+Eligible extended candidates also trial deblocking. Replacing a previously
+deblocked stream must not increase boundary SSE. On Baya q120 omitting
+this step reduced bytes and pixel error but worsened SSIM and boundary
+error. With deblocking, SSIM rose from 0.926091 to 0.927368 and boundary
+SSE fell from 17,622,850 to 17,276,434 against the incumbent.
+
+The [MRLS gate](../metrics/astra-mrl-gate.json) checks against the locked
+interior-angle report. All eight changes improved bytes, Y SSE, SSIM and
+boundary SSE. The other 30 streams were identical, including every color
+case. Of 4,403 emitted angular refinement blocks, 2,622 used outward angles;
+1,043, 750 and 1,228 used lines 1, 2 and 3 respectively. These counts overlap.
+
+| Image | qindex | Bytes before / after | Y SSE before / after |
+| --- | ---: | ---: | ---: |
+| Baya Weaver | 60 | 24,953 / 24,355 | 48,672,565 / 45,963,904 |
+| Baya Weaver | 80 | 19,963 / 19,287 | 49,003,202 / 46,101,314 |
+| Baya Weaver | 120 | 10,175 / 9,557 | 60,641,486 / 59,070,441 |
+| Jinan Grand Theater | 100 | 26,835 / 24,286 | 202,244,647 / 176,116,550 |
+| Pastel Chalks | 100 | 12,172 / 9,961 | 10,148,863 / 9,456,598 |
+| Pitti Ceiling | 100 | 47,886 / 46,814 | 240,702,062 / 234,964,494 |
+| Succisa Flower Bud | 100 | 10,658 / 10,487 | 33,010,639 / 32,864,253 |
+| Toco Toucan | 100 | 13,048 / 12,630 | 23,178,143 / 22,593,750 |
+
+Across 38 cases, bytes fell from 563,982 to 555,669 and Y SSE from
+3,171,204,349 to 3,130,734,046. Peak caller workspace stayed at 34,691,392
+bytes. The summed parallel case times fell from 936 to 527 seconds.
+For serial q100 CLI runs in old/new/new/old order, checking each stream
+against its report, Hong Kong Harbour averaged 18.41 vs 10.25 s (1.80x)
+and Jinan 42.00 vs 22.19 s (1.89x). These include the new search. The
+[experiment log](../log.md) separates the speed-only result.
+
+Still open: mixed chroma predictors with independent parity, use of the
+new modes on color luma, secondary-reference blending (`mrl_sec_index=1`)
+and combinations with adaptive prediction trees.
 
 Run the encoder-local checks with explicit validator paths, for example:
 
