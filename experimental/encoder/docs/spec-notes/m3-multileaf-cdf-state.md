@@ -19,9 +19,9 @@ an AVM tile-data rejection.
 The follow-on investigation proved that rectangle and extension signaling
 were correct. The mismatch was the terminal 8x8 `do_split` context: private
 syntax used row 4 instead of row 0. See
-`m3-boundary-partition-transcript.md`. The correction is retained because
-both decoders now accept all flat and non-flat rounded classes, but the large
-path is still not publicly exposed.
+[the boundary transcript](m3-boundary-partition-transcript.md). Both decoders
+accepted the corrected flat and non-flat classes. Production now uses this
+traversal across [multiple superblocks](m3-multisuperblock-traversal.md).
 
 ## Scope and evidence
 
@@ -117,7 +117,7 @@ are locked in `tests/m3_multileaf_cdf_avm_probes.json`. Binary hashes are:
 * project decoder:
   `c0c6329cc85de13c92d04a00deff8124c9b45dbe74da8a86ddc60d9d7b4de9df`
 
-The project decoder currently rejects these AVM-generated non-flat streams at
+The project decoder pinned above rejected these AVM-generated non-flat streams at
 the first coefficient with `integer overflow (cause 7, stage 2, tell 25)`.
 That validator limitation does not affect the transcript derivation: the
 project source supplies the independent state/context boundaries, while every

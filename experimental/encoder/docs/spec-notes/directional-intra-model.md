@@ -10,7 +10,7 @@ Those explicit comparators do not select nonzero MRLS.
 
 ## Default RD: extended I400 references
 
-The [MRLS gate](../metrics/astra-mrl-gate.json) covers a separate default
+The [MRLS gate](../../metrics/astra-mrl-gate.json) covers a separate default
 I400 pass using all 56 classic tokens, including outward D45/D67/D203.
 For each eligible prediction leaf the first 8x8 transform ranks angles
 by active SSE on lines 0..3. Tokens 9..64 represent line zero; adding
@@ -63,7 +63,7 @@ an extra transform type symbol.
 Even prediction-only probes disagreed for Smooth-family UV. Outward
 16x16 UV also differed at corners, so only 8x8 UV uses outward angles.
 Do not infer general decoder support from the earlier one-leaf syntax
-tests. See the [P2 report](../metrics/astra-p2-gate.json) for emitted wins.
+tests. See the [P2 report](../../metrics/astra-p2-gate.json) for emitted wins.
 
 The following sections describe the original explicit comparators and
 their historical gates, not the eligibility of the default RD passes.
@@ -150,12 +150,11 @@ superblock availability trace.
 Local model tests establish syntax mapping, rate accounting, stable ties, the
 requested matrix, and cross-leaf/superblock availability. Test-only drivers
 link the pinned AVM library's 8x8/16x16 V/H kernels and the project decoder's
-cardinal dispatcher; both reproduce the frozen copy kernels exactly. A
+cardinal dispatcher; both reproduce the frozen copy kernels exactly.
 `tests/test_directional_intra_production.py` locks search-off compatibility,
 I400/I420/I444 complete-stream parity between pinned AVM and the project
-decoder, no SSE/byte regression, and three targeted wins. The default remains
-off because the 90-case production policy remains too expensive for an
-implicit default.
+decoder, no SSE/byte regression, and three targeted wins. This was an
+explicit comparator, not the later default RD search.
 
 ## Production bounded directional candidate evaluation
 
@@ -197,9 +196,8 @@ The independent complete decode matrix records 276771 production bytes and
 decoded aggregate Y/U/V improvements of 3622/44314/529398, with exact pinned
 AVM/project parity, deterministic reruns, and a 7263744-byte peak workspace.
 
-The ordinary default remains search-off because this runtime is acceptable for
-an explicit quality mode but too expensive as an implicit default. Explicit
-search-off streams retain their locked hashes.
+At this milestone the default was search-off. Use `--search off` to
+select DC-only coding today; the default is `--search rd`.
 
 `metrics/full-directional-gate.json` freezes 28 generated and prepared
 I400/I420/I444 cases at qindex 100. The corrected production-safe search

@@ -1,64 +1,245 @@
-# Astra: still-image encoder roadmap
+# Encoder measurements and admission history
 
-The goal is one quality-first AV2 still encoder, not a set of speed presets.
-The long-term reference is the useful spatial toolset of
-[`spatial-still-8bit`](../../../images/recipes/encodings.json), not a
-byte-for-byte imitation of AVM. [Decoder support](../../../docs/capabilities.md),
-permission in a recipe, observation in a reference OBU, and an emitted
-encoder win are four different claims. Record them separately.
+These results describe the encoder at the time of each experiment. They
+are not a second work queue. See the [checklist](plan.md) for status,
+the [development guide](development.md#quality-gate) for commands and
+the [log](log.md) for detailed decisions. Paths such as `metrics/` are
+relative to the encoder directory.
 
-This is the forward work queue. [The feature matrix](../featurematrix.md)
-describes what works now; [blocky.md](../blocky.md) records earlier quality
-milestones. The [original contract](../plan.md) still applies: isolated
-freestanding C11, scalar integer reference, caller-owned bounded memory,
-one deterministic closed-loop key picture, no container or video tools.
-Use the specification and independently derived test vectors. Invoke AVM and
-the project decoder as black boxes only.
+The latest [38-case report](../metrics/astra-p4-color-gate.json) covers 24
+Baya Weaver operating points and 14 prepared grayscale photographs.
+Jump to [partitions](#priority-1-prediction-partitions),
+[prediction](#priority-2-directional-prediction-mrls-and-chroma-modes),
+[transforms](#priority-3-transform-refinement) or
+[color trellis](#color-trellis-and-chroma-recovery).
 
-## Common admission rule
+## Bring-up and early comparisons
 
-Start each stage with the previous complete stream as the incumbent. Keep
-the earlier decision on ties. Shortlists may reduce work, but only an actual
-encode establishes the rate, including headers, partition syntax and range
-termination. Check active-crop SSE on each plane; report SSIM and signed
-boundary error separately. Reject an unproven tool rather than substituting
-its estimated gain for a measured one.
+The complete multi-leaf transform/coefficient CDF transition model is frozen
+in `tests/m3_multileaf_cdf_vectors.json` and documented in
+`spec-notes/m3-multileaf-cdf-state.md`. The production matrix transcript in
+`tests/m3_production_matrix.json` freezes all 2,304 17..64 dimension pairs;
+local reconstruction, pinned `avmdec`, and the project decoder agree exactly.
+The one-superblock transcript remains frozen. The 14 historically selected complete
+prepared planes are 896×424 (1), 896×448 (1), 896×504 (1), 896×598 (5),
+598×896 (2), 896×672 (1), and 896×896 (3); every one has deterministic OBU
+and exact local/pinned-AVM/project reconstruction parity. The explicit
+`le1440` gate additionally passes all 14 prepared sources, including three
+1440×1440 images and both axis orientations, with deterministic OBU and exact
+three-way reconstruction parity. This is a 1440-per-axis production bound,
+not arbitrary-size support. An exhaustive
+257-case check (all 256 constant 8×8 sample values plus one four-quadrant
+16×16 grid) was deterministic and byte-exact between local reconstruction,
+pinned `avmdec`, and the project decoder. Representative results are flat-128:
+19 bytes, infinite PSNR; four-quadrant 16×16: 30 bytes, infinite PSNR.
 
-For each new choice retain a positive fixture and an off/fallback fixture.
-Repeat the encode, compare CLI and core OBU bytes, then require the local
-reconstruction, pinned AVM output and project output to agree byte for byte.
-Exercise odd dimensions, superblock boundaries, all applicable formats and
-qindex contexts. Record selected versus merely tried tools, exact bytes,
-time and workspace. Require a strict real-image gain under a declared byte
-budget before default admission. Keep the existing [38-case gate](../metrics/blocky-quality-gate.json)
-as a regression comparator, not a claim about every legal combination.
+The [original DC-only comparator](../metrics/encoder-quality-baseline.json)
+locks qindices 60, 100, and 180 over four full
+prepared sources in I400/I420/I444 plus six 64x64 edge/texture patterns in all
+three formats. Every candidate is compared with the same
+`(source_case, pixel_format, qindex)` record. Bytes are complete OBU bytes;
+distortion is validator-decoded active-plane SSE, with PSNR derived per plane.
+Runtime is informative and must be measured with the same two-run procedure;
+stream, decoded-plane, input, encoder, and validator hashes are normative.
 
-Use the [reference recipes](../../../images/recipes/) and
-[census tooling](../../../tools/census/) to prioritize individual cases
-within a group. Measure actual usage and paired tool-on/off results at
-comparable bytes. Do not infer frequency or benefit from an enable flag.
+The frame-level U/V search was admitted explicitly as
+`--search plane-qdelta`. Production trials shared deltas `{0,-16,-8,8,16}`
+and at most one independently best pair, with tied DC/AC deltas per plane,
+zero-delta fallback, exact complete-stream rate, Y invariance, and a two-byte
+per-case cap. `metrics/plane-qdelta-gate.json` records four strict generated
+wins across I420/I444, 62,976 aggregate chroma-SSE reduction, 262 fewer bytes,
+and exact local/pinned-AVM/project parity. The older 24-point full-prepared 5%
+target remains an aspirational combined-quality target rather than the
+admission threshold for this explicit search mode.
 
-## Ordered work
+### 8x8 AC production admission result
 
-| Priority | Feature group | First work and evidence needed |
-| ---: | --- | --- |
-| 1 | General adaptive partitioning | Bounded recursive search verified for I400, I420 and I444; see below. |
-| 2 | Complete directional prediction, MRLS and chroma modes | Bounded joint search verified in all three formats. UV Smooth and outward 16x16 UV remain excluded by parity; see below. |
-| 3 | Broader transform sizes and types | Bounded I400 search verified: independent 8x8 choices, 8x16/16x8 and wider 16x16 AC, one-axis transforms and full identity. |
-| 4 | Better coefficient optimization and trellis search | Ordinary 8x8 luma DCT trellis verified for I400 and admitted joint I420/I444 trees, with selective wider UV search. |
-| 5 | DIP and IBP | Implement data-driven and bi-directional intra predictors separately; verify their references, syntax, edge handling and incremental wins. |
-| 6 | TCQ and parity hiding | Add normative state transitions and parity constraints independently of ordinary trellis optimization. Test valid combinations, sign boundaries and tool-off decisions. |
-| 7 | Quantization matrices | Start with predefined matrices and matched inverse quantization. Consider custom signaling after measuring gains on textures and gradients. |
-| 8 | Spatial delta-Q and adaptive quantization | Allocate bits by region, retaining frame and plane baselines. Test superblock resets, clipping and aggregate quality at matched rate. |
-| 9 | Advanced CfL, MHCCP and CCTX | Extend explicit CfL with adaptive subsampling and derived prediction; trial multi-hypothesis prediction and cross-chroma transforms separately. Check Y invariance and both UV planes. |
-| 10 | Complete deblocking, CDEF and restoration | Extend fixed-grid filters to mixed trees, edges, color and plane deltas. Add secondary strengths, custom Wiener taps, pixel-classified and switchable restoration with stage-by-stage parity. |
-| 11 | CCSO and GDF | Add cross-component sample offset and guided filtering independently, then verify the normative filter order and combined output on sharp edges. |
-| 12 | Palette, FSC and IntraBC | Extend P3's 8x8 forward skip coding (FSC) to screen-content search. Test indexed graphics and prove block-copy references are already reconstructed and legal. |
-| 13 | Lossless encoding | Admit qindex zero with lossless transforms, syntax and filter constraints. Require decoded pixels identical to source, including odd chroma extents. |
-| 14 | Segmentation and extended segmentation | Start with non-temporal segment maps and ALT_Q, then matrix selection and mixed lossless regions. Verify segment boundaries and dependencies on 7, 8 and 13. |
-| 15 | Larger superblocks and multiple tiles | Add 128/256 geometries and independent tile state with bounded workspace. Check uniform and nonuniform layouts, context resets and both filter-boundary policies. |
-| 16 | Rate control and target file size | Use complete encodes to build a quality ladder and deterministic target-size search. Apply the original plan's `max(32 bytes, 2%)` tolerance where feasible and report impossible targets explicitly. |
-| 17 | 10-bit encoding | Extend the verified paths to higher precision, starting with supported I420/I444 combinations. Test high-range arithmetic, rounded filters and independent 10-bit reconstruction. |
+The I400/I420/I444 baseline is available as `--search bounded`.
+Every luma transform searches eight low-frequency positions, with at most
+8 nonzeros and magnitude 63. Candidate streams and reconstructions are staged
+in caller workspace and committed atomically; `--search off` preserves the
+frozen DC-only path.
+
+The earlier equal-byte gate remains useful rate evidence: AC substantially
+increases stream size at fixed qindex. Production promotion prioritizes visual
+quality and keeps that tradeoff explicit in reported bytes and runtime. On the
+real 1440x960 Baya Weaver I400 preparation at qindex 100, luma SSE falls 56%
+and PSNR rises 3.56 dB, while output grows from 6,083 to 15,234 bytes and encode
+time grows from 1.73 to 28.58 seconds. Future coefficient selection should
+recover rate efficiency without weakening decoder parity or the selectable
+DC-only compatibility stream.
+
+## Blockiness and quality
+
+Here B0–B7 refer to the blockiness experiments, historically called M0–M7.
+They are distinct from the original bring-up milestones.
+
+The following figures are the [pre-Astra baseline](../metrics/blocky-quality-gate.json).
+
+- All 38 cases passed: eight Baya qindices in three formats and 14 full
+  prepared grayscale images. The aggregate Baya operating points moved from
+  343,903 to 337,552 bytes and Y/U/V SSE from
+  `[2178677218,241138019,146168169]` to `[2131446109,219622435,145187343]`.
+  This is an aggregate byte ceiling, not a claim that every qindex matches
+  the original number of bytes.
+- At q100 each of the 17 full images also meets its own M1 byte and per-plane
+  SSE ceilings. Twelve save bytes **and** reduce Y SSE. Totals are 283,714
+  versus 302,294 bytes and 1,208,844,857 versus 1,290,977,235 Y SSE.
+- At Baya I400 q100 the 8x8 boundary gradient SSE falls from 19,764,432
+  to 14,930,268. SSIM falls slightly (0.93460 to 0.93316); this is a
+  boundary-metric win, not an improvement in every perceptual metric.
+- Use `--search bounded` for the frozen comparator. Candidate counts alone
+  are not evidence that a tool was emitted.
+
+### B0: diagnosing blockiness
+
+The [M0 tool](../tools/blockiness_m0.py) froze 33 Baya Weaver
+1440x960 cases in `metrics/blockiness-m0.json`: bounded qindices 60, 80, 100,
+120, 150, 165, 180, and 220 plus q100 `off`, `intra`, and `directional`
+anchors for I400, I420, and I444. Every stream is deterministic, encoder-local
+SSE matches decoded source SSE, and pinned AVM/project reconstruction is byte
+exact. All 33 `.obu` files and 36 luma PGM crops are retained under
+`metrics/blockiness-m0/`; the report freezes input, stream, decoded-plane, and
+tool hashes.
+
+The dominant diagnosis is **residual capacity**. Moving bounded search from
+q100 to q60 increases aggregate stream size by 61.63% but improves aggregate
+luma SSE by only 3.93%; the lower-quantization 8x8 boundary/interior
+gradient-error ratio is 1.068, below the frozen 1.15 boundary blocker. This
+means the current eight-position/eight-nonzero/magnitude-63 residual search is
+saturating: spending substantially more rate through qindex alone does not
+remove proportionate error, while persistent boundary-specific excess is not
+yet demonstrated.
+
+M0 also exposed and fixed a full-size I400 Smooth local-oracle defect. The
+emitted square/two-way transform partitions keep extended transform edges
+available, but the oracle had capped every Smooth transform to in-block edges.
+A locked 32x32 Smooth regression now proves encoder-local, pinned-AVM, and
+project reconstruction equality.
+
+### B1: combined block-local search
+
+The [M1 gate](../tools/blocky_m1_gate.py) passed all 27 production
+cases: nine targeted cases, the 1440x1440 Smooth ceiling, Baya Weaver
+I400/I420/I444, and all 14 selected full prepared images. Every selected
+stream is deterministic, encoder-local SSE matches decoded source SSE, and
+pinned AVM/project reconstruction is byte exact. The 15 comparable full real
+images move from 274,261 to 268,055 bytes and aggregate per-plane SSE from
+`[1,080,593,021, 13,183,144, 1,824,526]` to
+`[1,049,089,614, 13,183,144, 1,824,526]`.
+
+There are six strict full-image Pareto wins. Baya Weaver I420 and I444 each
+save 1,126 bytes and 1,224,282 Y SSE. Chinnathurai Church, Jinan Grand
+Theater, Pitti Ceiling, and Succisa Flower Bud provide four additional full
+prepared-corpus wins. Emitted winners cover DC, both directional modes, all
+Smooth modes, Paeth, skip, DC-only, and AC; their frozen mode counts are
+`[11388,3910,3730,4010,2442,2909,1155]` and residual counts are
+`[16309,2575,10660]` in the documented stable order. Six color cases execute
+all nine qdelta trials, for 54 total, with Y reconstruction preserved.
+
+The locked Scarlet Flycatcher crop remains supporting evidence only: its
+800-byte/967,184-SSE RD stream beats bounded at 806 bytes/1,653,563 SSE, but a
+crop alone does not satisfy M1.6. Admission instead rests on the complete
+Baya/full-prepared gate above. The full run took 2:44:46 wall time, used at
+most 34,669,792 caller-owned workspace bytes, and is frozen in
+`metrics/blocky-m1-gate.json` (SHA-256
+`8228d19e8512853aa80aa9f02085247a20baed0ae2a1f07dad7885eaf2c90fb0`).
+
+### B2: broader DCT_DCT residual search
+
+Status: **verified on the [M2.5 gate](../metrics/blocky-m2-gate.json)**.
+
+The bounded AC search started with eight low-frequency positions, at
+most eight nonzero coefficients, and coefficient magnitude 63. The
+[RD implementation](../src/ac8x8.c) expanded those limits:
+RD luma search uses the 8-position/8-nonzero baseline as candidate, then a
+broad 16-position/12-nonzero extension plus deterministic zero/+1/-1 refinement
+(policy bit 8, wired into RD leaf evaluation). Broad luma level limit is 127;
+explicit bounded path keeps the original 63 limit and 8-position/8-nonzero
+behavior. Chroma AC search stayed at 8 positions/63 limit until the
+[selective P4 extension](#color-trellis-and-chroma-recovery).
+
+The earlier le896 spot check exercised the M1 transaction path, not M2.
+The live wide pass keeps all eight baseline positions, adds the eight
+strongest remaining positions, refines levels, and prices rate with
+`floor(3*q/2)` in place of `q` locally. It only replaces the M1 stream on
+non-increasing complete bytes and non-regressing plane SSE. The frozen
+unfiltered M2 gate selected it on nine full images, with 338,363 aggregate
+Baya bytes and 2,133,761,908 Y SSE. All 24 bounded Baya hashes reproduce.
+
+### B3: bounded deblocking
+
+Status: **fixed-grid subset verified** in the [M3 report](../metrics/blocky-m3-gate.json).
+The production kernel in [deblock.c](../src/deblock.c) is separate from the
+non-normative scaffold. Both dimensions must exceed 64 and be divisible by
+8 for Y or 16 for UV. Color filtering requires zero qdelta. Try off first,
+then vertical/horizontal/both with shared luma deltas 0, -2, 2, 3.
+Chroma tests both passes at delta zero. Require strictly lower plane SSE
+and non-increasing signed gradient error. Five full images selected filtering.
+
+### B4: limited partition and transform search
+
+Status: **bounded I400 subset admitted**. Full 16x16 leaves now trial skip
+and DC against four 8x8 transforms. Full-transform skip uses context zero;
+coefficient signs still use neighboring state. The pre-Astra gate included
+mixed-tree wins on Hong Kong Harbour, Pastel Chalks and Toco Toucan.
+[Astra P1](#priority-1-prediction-partitions) adds recursive prediction splits down to
+8x8, selected extended and uneven shapes, independent chroma rectangles
+and geometry-aware deblocking. In the recursive candidate only I400 images
+up to 128x128 also trial unsplit 16x16 transforms. The original I400
+transform pass remains available on larger images.
+
+#### Earlier blocked result before the skip-context correction
+
+`--search partition-rd` reuses the M1 live transaction and keeps the admitted
+fixed four-8x8 tree first with stable tie wins. Explicit caller-owned shape
+state trials a capped 16x16 no-transform-split DCT_DCT alternative at bounded
+I400 positions. Native rollback tests cover repeated split/large trials, and
+the parity suite covers flat/smooth, directional edge, checker/fine texture,
+odd boundaries, and multiple superblocks. Both 8x8 and 16x16 candidates win
+during locked synthetic search.
+
+The initial trial failed admission. Exact decoding exposed context/order
+failures when an emitted 16x16 winner was followed by later leaves, and color
+transform-tree changes require a matching chroma derivation. The final safety
+guard therefore emitted the admitted `rd` stream when a 16x16 candidate was selected;
+I420/I444 kept the fixed tree. On Baya Weaver q100, all final streams matched
+`rd` exactly: I400 15,356 bytes / Y SSE 52,513,443; I420 19,500 bytes /
+`[54,185,612,1,395,987,274,340]`; I444 21,599 bytes /
+`[54,185,612,11,787,157,1,550,186]`. Candidate trials were 116,160 /
+518,400 / 518,400, with I400 selecting eight 16x16 candidates before the
+safety fallback and color selecting none. Exact hashes, SSIM, 8x8 boundary
+metrics, runtime, workspace, and dual-decoder parity are frozen in
+`metrics/blocky-m4-partition-gate.json`.
+
+### B5: CfL and chroma mode search
+
+Status: **explicit CfL verified** for aligned 16x16 luma leaves with both
+dimensions above 64 and zero plane deltas. Search signed alpha -8 through
+8 independently for U and V against unfiltered reconstructed Y. The trial
+must not increase either plane's error or tile bytes. Five Baya points
+selected CfL with identical decoded Y. The [joint P2 pass](#joint-prediction-and-secondary-reference-lines)
+also admits directional and Paeth UV with mode-derived transforms. This
+pass can change Y independently of CfL. Smooth-family and outward 16x16
+UV remain disabled after paired validator probes.
+
+### B6: CDEF and restoration
+
+Status: **bounded I400 subset verified**. The wide, aligned candidate tries
+primary strengths 4, 8 and 12 at damping 4 with secondary strength zero.
+After CDEF the merged initial non-separable Wiener filter competes with off
+in 64x64 units. Replay emits the selected unit flags and compares complete
+stream costs. Finland and Chinnathurai selected restoration; Baya used CDEF
+alone. Color CDEF, custom Wiener taps and pixel-classified filters remain open.
+
+### B7: additional transforms and advanced coefficient tools
+
+Status: **bounded primary transform search verified on I400**.
+[Astra P3](#independent-transforms-and-native-rectangles)
+adds independent 8x8 indices, hybrids, flipped and one-axis kernels, full
+identity with FSC, and native 8x16, 16x8 and 16x16 DCT AC. Outside FSC,
+EOB=1 remains DCT_DCT. Secondary transform search, TCQ and parity hiding
+remain open.
 
 ## Priority 1: prediction partitions
 
@@ -81,7 +262,7 @@ timings. The caller workspace did not grow.
 **Starting point.** One prediction leaf can already use four 8x8 transforms
 or one 16x16 skip/DC transform. Both still share a single prediction mode.
 Two 16x8 leaves or two 8x16 leaves can choose *different* modes. The existing
-[rectangle traversal](../spec-notes/m3-large-partitions.md) provides the
+[rectangle traversal](spec-notes/m3-large-partitions.md) provides the
 child syntax, transform order and neighbor context rules.
 
 1. **One level, grayscale (implemented).** After the wide, transform-size
@@ -160,7 +341,7 @@ on each of lines 0, 1, 2 and 3 for leaves with both edges available.
 Only the best extra predictor enters exact skip/DC/AC trials alongside
 the ordinary seven. This is a shortlist, not exhaustive residual search
 over 224 predictors. The pass uses fixed 8x8 transforms, not the recursive
-tree. See [reference derivation](../spec-notes/directional-intra-model.md).
+tree. See [reference derivation](spec-notes/directional-intra-model.md).
 
 Eligible extended candidates also trial deblocking. Replacing a previously
 deblocked stream must not increase boundary SSE. On Baya q120 omitting
@@ -191,7 +372,7 @@ bytes. The summed parallel case times fell from 936 to 527 seconds.
 For serial q100 CLI runs in old/new/new/old order, checking each stream
 against its report, Hong Kong Harbour averaged 18.41 vs 10.25 s (1.80x)
 and Jinan 42.00 vs 22.19 s (1.89x). These include the new search. The
-[experiment log](../log.md) separates the speed-only result.
+[experiment log](log.md) separates the speed-only result.
 
 ### Joint prediction and secondary reference lines
 
@@ -210,7 +391,7 @@ modes require both edges. I420 considers all eight directional bases;
 I444 uses V, H, D113, D135 and D157 with effective angles in 90..180.
 Matching luma bases pass their angle delta to UV, not the reference-line
 offset. UV uses the mode-derived DCT/ADST combination. Partial layouts
-retain DC chroma in the joint candidate. The [model notes](../spec-notes/directional-intra-model.md)
+retain DC chroma in the joint candidate. The [model notes](spec-notes/directional-intra-model.md)
 explain why **UV Smooth-family modes and outward 16x16 UV are not admitted**.
 Full unrestricted AV2 mode coverage is not claimed.
 
@@ -299,7 +480,7 @@ OBU checked against its report:
 | Baya I444 | 80 | 14.55 | 10.82 | 1.34x |
 
 Peak caller workspace stayed at 34,691,392 bytes. The static CLI grew
-from 307,160 to 393,448 bytes. The [log](../log.md) records the compiler
+from 307,160 to 393,448 bytes. The [log](log.md) records the compiler
 and kernel comparisons.
 
 ### Independent transforms and native rectangles
@@ -445,7 +626,7 @@ every OBU checked against the corresponding report:
 The shared hot-path optimizations also benefit color. The static CLI grew
 from 409,112 to 430,256 bytes. Peak caller workspace stayed at 34,691,392
 bytes; bounded path and inverse-transform storage uses additional stack.
-See the [log](../log.md) for timing caveats and rejected alternatives.
+See the [log](log.md) for timing caveats and rejected alternatives.
 
 ### Color trellis and chroma recovery
 
@@ -486,20 +667,4 @@ only I444 q120 increased (+116,814). Of 15,272 edited Y transforms,
 workspace stayed at 34,691,392 bytes. The static CLI grew from 430,256
 to 434,384 bytes. Serial q80 CLI means in old/new/new/old order, checking
 every OBU hash, rose from 9.51 to 9.68 s for I420 and from 10.47 to
-10.78 s for I444. See the [log](../log.md) for additional control cases.
-
-Non-DCT and larger luma transforms, other color seeds and an actual UV
-coefficient trellis remain extensions. Next roadmap group: Priority 5,
-DIP and IBP.
-
-## Running the gates
-
-Run the encoder-local checks with explicit validator paths, for example:
-
-```sh
-make -C experimental/encoder test-unit \
-  PROJECT_DECODER="$PWD/build/host-debug/av2heif-decoder"
-make -C experimental/encoder blocky-quality-gate \
-  AVMDEC="$PWD/build/reference/avm-current/avmdec" \
-  PROJECT_DECODER="$PWD/build/host-debug/av2heif-decoder"
-```
+10.78 s for I444. See the [log](log.md) for additional control cases.

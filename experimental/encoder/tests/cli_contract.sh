@@ -9,6 +9,9 @@ error="$directory/error.stderr"
 rm -rf "$directory"
 mkdir -p "$directory"
 
+"$encoder" --help >"$error" 2>&1
+grep -q 'default search: rd' "$error"
+
 expect_status()
 {
     expected=$1

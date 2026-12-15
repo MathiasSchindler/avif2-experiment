@@ -1,4 +1,13 @@
-# Encoder oracle harness
+# Encoder tools and validation
+
+Run examples from the repository root. Script names refer to
+[tools/](../tools/). Build the encoder first; `make -C experimental/encoder test-unit`
+also builds the hosted test drivers. Some tools write tracked evidence by
+default. Check `--help` and select a scratch output for exploratory runs.
+See the [development guide](development.md#build-and-checks) for the full
+test suite and [current quality gate](development.md#quality-gate).
+
+## Decoder comparison
 
 `encoder_oracle.py` decodes one experimental raw OBU with the pinned AVM
 reference decoder and, by default, this project's decoder. It validates and
@@ -6,21 +15,26 @@ normalizes one packed planar frame, hashes both normalized outputs, compares
 them byte-for-byte, and appends JSON Lines command logs and metrics.
 
 ```sh
-python3 experimental/encoder/tools/encoder_oracle.py input.obu \
-  --width 16 --height 16 --format yuv420p10le
+python3 experimental/encoder/tools/encoder_oracle.py \
+  experimental/encoder/fixtures/avm-v1.0.0-monochrome/constant-128-8x8.obu \
+  --width 8 --height 8 --format gray8 \
+  --project-decoder build/host-debug/av2heif-decoder
 ```
 
 Supported canonical formats are `gray8`, `yuv420p8`, `yuv444p8`,
 `yuv420p10le`, and `yuv444p10le`. Decoder, work, log, and metrics paths are
 configurable; use `--help` for all options. Missing tools, decoder failures,
 unexpected output sizes or sample depths, and mismatches return nonzero.
-`--reference-only` intentionally omits the project comparison.
+`--reference-only` intentionally omits the project comparison. The 10-bit
+formats are for checking reference streams, not inputs to the 8-bit encoder.
 
 Run the unit and existing-fixture smoke test with:
 
 ```sh
 python3 -m unittest experimental/encoder/tests/test_encoder_oracle.py
 ```
+
+## Syntax, entropy and generated tables
 
 `m1_syntax.py` is the executable AV2 v1.0.0 raw-bit model for the 8×8
 constant-I400 M1 stream. It covers UVLC, ns, LEB128/OBU framing, exact
@@ -57,7 +71,7 @@ validated only by these range-decoder models; they are not image bitstreams.
 
 `m2_full_stream_matrix.py` regenerates the tracked M1/M3/M4 streams and checks
 them against their manifest. `--write` is the explicit fixture-maintenance
-mode and additionally requires the hash-pinned AVM v1.0.0 decoder and the
+mode and additionally requires the hash-pinned AVM decoder and the
 project decoder:
 
 ```sh
@@ -76,7 +90,7 @@ python3 -m unittest experimental/encoder/tests/test_syntax_helpers.py
 ```
 
 `generate_cdf_subset.py` verifies and extracts the exact AV2 v1.0.0 normative
-CDF subset used by M1 and fixed-DC 8x8 grayscale M3 syntax. It emits the
+CDF subset for partition, prediction, filter, transform and coefficient syntax. It emits the
 tracked `src/normative_cdfs.inc`; production builds never read the
 attachments. Reproduce or verify it with:
 
@@ -84,6 +98,8 @@ attachments. Reproduce or verify it with:
 python3 experimental/encoder/tools/generate_cdf_subset.py
 python3 experimental/encoder/tools/generate_cdf_subset.py --check
 ```
+
+## Transform and reconstruction models
 
 `m3_dc_model.py` is the executable 4x4/8x8 grayscale DC forward model. It
 implements qindex lookup/dequantization, the normative local inverse,
@@ -167,16 +183,17 @@ AV2 OBU headers. Add `--bits` to include each payload as MSB-first bit groups:
 ```sh
 python3 experimental/encoder/tools/obu_inspect.py --bits input.obu
 ```
+
 ## M3 benchmark
 
 `m3_boundary_partition_transcript.py` reproduces the private 8x8 boundary
 context mismatch, models every partition/mode/transform/flat-coefficient CDF
 and range transition, and probes pinned AVM plus the project decoder across
-the 24/32/40/48/56/64 flat and non-flat classes. benchmark
+the 24/32/40/48/56/64 flat and non-flat classes.
 
 `m3_benchmark.py` orchestrates the locked gray-image M3 suite, both decoders,
 integer distortion metrics, optional reconstruction parity, timing, and JSONL
-reporting. See `../docs/m3-benchmark.md`.
+reporting. See the [benchmark guide](m3-benchmark.md).
 
 `m3_prepared_corpus.py` derives and checks the complete 28-preparation image
 inventory from `images/recipes/prepared-lock.json`. It deterministically picks

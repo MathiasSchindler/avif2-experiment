@@ -62,5 +62,5 @@ all four q contexts, crops, multileaf images, and multiple superblocks.
 The equal-rate gate blocked default admission at that stage.
 `metrics/ac8x8-production.json` records 66.06% targeted AC-subset Y-SSE gain,
 but only 7/9 required wins and 4,459 candidate bytes versus 786 baseline bytes
-over the 18 targeted I400 points. The [budget tests](../tests/test_ac8x8_budgets.py)
+over the 18 targeted I400 points. The [budget tests](../../tests/test_ac8x8_budgets.py)
 preserve the subsequent equal-size and hard-budget results.

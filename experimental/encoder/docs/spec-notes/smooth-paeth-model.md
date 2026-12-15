@@ -1,12 +1,12 @@
 # AV2 smooth and Paeth incremental intra model
 
-Status: the independent model is complete and its four luma modes are admitted
-behind explicit production `--search intra`. Chroma-mode search remains
-modeled only.
+Status: the four luma modes are available in `--search intra` and the
+default `rd` path. The [joint color pass](../results.md#joint-prediction-and-secondary-reference-lines)
+also admits UV Paeth, but not the Smooth-family UV modes.
 
 ## Syntax and tool interaction
 
-Smooth, Smooth-V, Smooth-H, and Paeth are the five non-directional luma
+Smooth, Smooth-V, Smooth-H, and Paeth are the four non-DC, non-directional luma
 entries at `y_mode_index` 1, 2, 3, and 4 after DC at 0. The
 `y_mode_index` CDF context remains the number (0..2) of directional left and
 above joint modes. `y_mode_set=0` and, when allowed, `fsc_mode=0` are coded.
@@ -66,13 +66,13 @@ reduces SSE from 80,044,960 to 74,053,386 (7.49%) with 60 wins, while isolated
 mode syntax rises from 50 to 52 bytes. This passes the model admission gate:
 whole-corpus bytes do not increase, whole and targeted SSE improve by at least
 5%, and at least one quarter of cases select a new mode. It does not claim
-complete-stream encoder savings; production integration remains a later task.
+complete-stream savings; those were tested separately below.
 
 The full Python model, including prepared-crop loading and all transactional
 candidate evaluations, runs in under one second on the recorded host. See
 `metrics/smooth-paeth-model.json` for the locked counts and observed runtime.
 
-## Production admission
+## Production admission for `--search intra`
 
 The production surface trials DC, V, H, Smooth, Smooth-V, Smooth-H, then
 Paeth with stable ties and fresh complete-stream state. Smooth-family trials

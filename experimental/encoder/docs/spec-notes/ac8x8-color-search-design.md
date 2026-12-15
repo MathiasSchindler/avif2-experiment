@@ -1,6 +1,9 @@
 # Typed I400/I420/I444 luma AC8x8 search design
 
-Status: implemented in the production caller-workspace API and CLI.
+Historical design for the first luma-only AC pass. The layouts, work
+limits and projections here describe that experiment. The current
+[workspace API](../../include/encoder/ac8x8.h) supports chroma AC too;
+see the [feature matrix](../featurematrix.md) for the default search.
 
 ## Decision and API
 

@@ -149,12 +149,11 @@ decoder; both emitted identical exact flat-128 planes in every case.
 
 A second frozen probe uses the deterministic non-flat source pattern for ten
 representative dimensions. Pinned `avmenc` and `avmdec` accept all ten and
-emit the exact active sample count. The project decoder currently returns its
+emit the exact active sample count. The project decoder pinned below returned its
 diagnostic `integer overflow` for every stream when a nonzero inverse
 transform is reached (for example 32x32 reports leaf `(0,0)`, block 6,
-`eob=64`, coefficient stage 12). This is a project-decoder implementation
-limit, not an AVM conformance failure; source inspection remains the
-independent evidence for reconstruction order. The failure is frozen rather
+`eob=64`, coefficient stage 12). This was a limitation of that historical
+validator, not a result for the current encoder. The failure is frozen rather
 than hidden in `tests/m3_multileaf_avm_probes.json`.
 
 Validator SHA-256 values:
@@ -180,8 +179,8 @@ python3 experimental/encoder/tools/m3_large_partition_model.py \
 
 ## Production integration
 
-The legal path, adaptive entropy state, depth-first leaf emission, and local
-reconstruction now drive The production encoder extends this model across row-major 64x64 superblocks.
+The production encoder extends the legal traversal, adaptive entropy state,
+depth-first leaf emission and reconstruction across row-major 64x64 superblocks.
 Partition and coefficient left contexts reset at each superblock row, above
 contexts persist for the tile width, CDFs remain tile-wide, and reconstruction
 neighbors cross superblock boundaries.
@@ -189,5 +188,5 @@ neighbors cross superblock boundaries.
 The former integration mismatch is exact: terminal 8x8 boundary leaves
 used split context 4 instead of 0. The private correction passes both decoders
 for flat and non-flat 24/32/40/48/56/64 classes. See
-`m3-boundary-partition-transcript.md`. Full-image/multi-superblock promotion
+[the boundary transcript](m3-boundary-partition-transcript.md). Full-image/multi-superblock promotion
 is complete through the 1440-per-axis production bound.

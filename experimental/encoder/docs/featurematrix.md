@@ -2,14 +2,14 @@
 
 This inventory covers **the encoder**, not everything the decoder accepts or
 AVM can enable. A sequence flag, generated probability table, model or trial
-counter alone does not establish emission. See the [CLI contract](README.md),
-[quality evidence](blocky.md), [experiment log](log.md) and
-[17-priority roadmap](docs/plan-astra.md).
+counter alone does not establish emission. See the [CLI contract](development.md#cli-reference),
+[quality evidence](results.md), [experiment log](log.md) and
+[feature checklist](plan.md).
 
 **Implemented** means reachable and tested on the stated profile.
 **Partial** means a restricted, validated subset. **Disabled** means fixed
 off or inferred off. **Not implemented** means there is no production path.
-**Out of scope** means deliberately outside the [experiment](plan.md).
+**Out of scope** means deliberately outside the [experiment](development.md#explicit-non-goals).
 
 ## Current practical profile
 
@@ -19,14 +19,14 @@ qindex 1..255 (default 100). Output is one independently decodable, one-tile
 closed-loop key picture in raw AV2 OBU form. Not every tool is eligible for
 every size, format or other tool combination.
 
-The [current Astra gate](metrics/astra-p4-color-gate.json) covers 24 Baya points
+The [current Astra gate](../metrics/astra-p4-color-gate.json) covers 24 Baya points
 (eight qindices in three formats) and 14 prepared I400 photographs. It checks
 default CLI versus core OBU bytes, active-plane SSE and actual local pixels
 versus both AVM and the project decoder. Baya has an aggregate byte budget;
 the 17 q100 images also have individual M1 byte and per-plane SSE ceilings.
-The [M2](metrics/blocky-m2-gate.json) and [M3](metrics/blocky-m3-gate.json)
+The [M2](../metrics/blocky-m2-gate.json) and [M3](../metrics/blocky-m3-gate.json)
 snapshots separate wider residual search from filtering. Against the
-[first P4 gate](metrics/astra-p4-gate.json), six color points improved in
+[first P4 gate](../metrics/astra-p4-gate.json), six color points improved in
 bytes, Y/U/V SSE and luma SSIM. Boundary error improved in five and rose
 in one. The other 32 streams were byte-identical.
 
@@ -55,7 +55,7 @@ in one. The other 32 streams were byte-identical.
 | --- | --- | --- |
 | Superblocks | Partial | 64x64, row-major; above state persists and left state resets at each superblock row. No 128x128 or 256x256 superblocks. |
 | Boundary-implied partitions | Implemented | Normative MI alignment and inferred out-of-frame branches. Depth-first horizontal/vertical traversal reaches 8x8, 8x16, 16x8 and 16x16 prediction leaves. |
-| Adaptive prediction partition search | Partial | All three formats: nine choices per eligible full 16x16 parent, including both axes and independent child subdivision to 8x8. Larger pictures shortlist parents by source gradients. See [Priority 1](docs/plan-astra.md#priority-1-prediction-partitions). |
+| Adaptive prediction partition search | Partial | All three formats: nine choices per eligible full 16x16 parent, including both axes and independent child subdivision to 8x8. Larger pictures shortlist parents by source gradients. See [Priority 1](results.md#priority-1-prediction-partitions). |
 | Extended and uneven partitions | Partial | Seam-based 32x32 binary/three-way proposals and I400 64x64 orientation and uneven A/B splits of 64x32 or 32x64. No exhaustive large-tree search. |
 | Semi-decoupled partitioning (SDP) | Partial | Y then UV per superblock. Independent chroma rectangles with spatial luma-mode lookup. The joint prediction candidate pairs adaptive Y with fixed UV leaves. |
 | Luma and chroma DC | Implemented | Reconstructed neighbors, neutral fallback, padded reference bounds and rectangular chroma rounding. |
@@ -75,12 +75,12 @@ in one. The other 32 streams were byte-identical.
 | DCT_DCT | Implemented | Scalar forward analysis and inverse reconstruction. I400 supports 8x8 and native 8x16, 16x8 and 16x16 with up to 24 diagonal positions. |
 | Chroma transforms | Implemented | I420 uses 4x4, 4x8, 8x4 and 8x8. I444 uses 8x8, 8x16, 16x8 and 16x16. The mixed-mode search uses implicit DCT_DCT, ADST_DCT, DCT_ADST and ADST_ADST on square 8x8/16x16 UV. |
 | Transform partition search | Partial | A fully visible I400 leaf with an ordinary predictor may replace two or four 8x8 transforms with a single larger DCT. Color retains 8x8 Y and geometry-derived UV sizes. |
-| ADST, hybrid and flip-ADST | Partial | I400 8x8: independent prediction-dependent indices per transform. Ordinary EOB=1 infers DCT_DCT. See [Priority 3](docs/plan-astra.md#independent-transforms-and-native-rectangles). |
+| ADST, hybrid and flip-ADST | Partial | I400 8x8: independent prediction-dependent indices per transform. Ordinary EOB=1 infers DCT_DCT. See [Priority 3](results.md#independent-transforms-and-native-rectangles). |
 | Identity and one-dimensional transforms | Partial | I400 8x8: full identity via FSC, or Paeth with V_DCT, H_DCT or H_ADST and class-specific scans. |
 | IST and CCTX | Not implemented | No nonzero secondary transform or cross-chroma transform search. |
 | Skip, DC and AC coding | Implemented | Adaptive all-zero, EOB, base, BR, remainder and sign syntax; immediate coefficient-context commits and U-to-V skip context coupling. |
 | Residual optimization | Partial | Wide Y search adds eight magnitude-ranked positions to the initial eight, allows 12 nonzeros and magnitude 127, and refines levels by zeroing or stepping by one. UV uses eight positions (16 on shortlisted high-error blocks after luma trellis) and magnitude 63. |
-| Ordinary coefficient trellis | Partial | I400 and admitted joint I420/I444 trees: up to 12 positions and four paths on full 8x8 DCT_DCT luma blocks. Two-position searches retain all first edits. Exact replay and complete-stream guard. [Color refinement](docs/plan-astra.md#color-trellis-and-chroma-recovery) rebuilds CfL, not a UV trellis. |
+| Ordinary coefficient trellis | Partial | I400 and admitted joint I420/I444 trees: up to 12 positions and four paths on full 8x8 DCT_DCT luma blocks. Two-position searches retain all first edits. Exact replay and complete-stream guard. [Color refinement](results.md#color-trellis-and-chroma-recovery) rebuilds CfL, not a UV trellis. |
 | Trellis-coded quantization (TCQ) and parity hiding | Disabled | No corresponding state transitions or reconstruction. |
 | Base quantizer | Implemented | Lossy qindex 1..255, tied DC/AC configuration. Lossless qindex zero is not supported. |
 | U/V plane quantizer deltas | Partial | Default color RD freezes Y for nine frame-delta trials. The separate `plane-qdelta` comparator tries shared deltas and at most one independent pair under a two-byte cap. |
@@ -107,7 +107,7 @@ in one. The other 32 streams were byte-identical.
 | Rate control and target size | Not implemented | Qindex is specified directly; tools-only target-size experiments are not a production rate controller. |
 | Range coding and syntax helpers | Implemented | Forward carry handling and termination, capacity errors, literals, signed values, UVLC/SVLC, `ns`, subexponential coding, recentering and alignment. |
 | CDFs and contexts | Partial | Hash-locked subset for emitted symbols, all 125 adaptation parameter combinations, trial rollback and tile-persistent state. Not the complete AV2 inventory. |
-| SSE and PSNR | Implemented | Active pixel error and CLI quality diagnostics, including separate Y/U/V SSE for color. |
+| SSE and PSNR | Implemented | The CLI reports active-pixel SSE and luma PSNR for grayscale, and separate Y/U/V SSE for color. The benchmark tools derive PSNR from SSE. |
 | SSIM and boundary error | Partial | Gate tools compute deterministic luma SSIM and signed gradient error at 8x8 edges. SSIM is not a core search objective. |
 
 Update a row only after validating the **emitted** stream. `rd_horizontal_splits`

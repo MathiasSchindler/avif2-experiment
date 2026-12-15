@@ -1,5 +1,10 @@
 # M3 encoder benchmark
 
+This guide describes the grayscale bring-up suite. The [current quality
+gate](development.md#quality-gate) also exercises color, adaptive partitions
+and the coefficient trellis. The CLI defaults to `rd`; the DC qindex sweep
+explicitly requests `--search off`.
+
 `tools/m3_benchmark.py` is the reproducible M3 gate runner. Its locked suite in
 `metrics/fixtures.json` contains generated flat, horizontal-ramp, impulse, and
 odd-edge I400 inputs. It also locks offset crops, without copying licensed
@@ -81,8 +86,9 @@ Each selected full image is encoded twice at qindex 100. The selected complete
 planes are 896x424, 896x448, 896x504, five 896x598 planes, two 598x896
 planes, 896x672, and three 896x896 planes. Any inconsistent rerun is an error.
 All 14 are required to pass; `expected_blocked`, `blocked`, and `error` are
-gate failures. The current production boundary is 896 pixels per axis for
-8-bit I400, not future arbitrary dimensions or chroma.
+gate failures. The 896-pixel limit describes the selected `le896` inputs,
+not the encoder. Pass `--preparation le1440` to exercise the larger set.
+The encoder accepts up to 1440 pixels on either axis in I400, I420 and I444.
 After encoder success, the OBU byte count/hash must repeat exactly and pinned
 AVM plus the project validator must both accept it. Validator rejection is
 always an error. Successful records additionally require byte-identical local,

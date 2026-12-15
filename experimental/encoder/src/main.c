@@ -1088,7 +1088,7 @@ static void report_generic_usage(void) {
         "directional-full|directional-full-exact|intra|plane-qdelta|rd|"
         "partition-rd] OUTPUT\n"
         "formats: .i400, .i420, .i444, .bmp, .png; default qindex: 100; "
-        "default search: off\n"
+        "default search: rd\n"
         "output: sibling INPUT with its extension replaced by .obu\n");
 }
 

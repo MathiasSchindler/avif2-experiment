@@ -56,7 +56,6 @@ neighbors available at its own coordinates, reconstructs, and updates
 coefficient contexts before the next transform. Delta-Q remains once per
 superblock: when enabled, only the first eligible block consumes it.
 
-No production syntax helper was added from this investigation. The next
-implementation must follow the verified rectangular transcript, preserve
-depth-first partition order, and pass both decoders before raising the current
-1..16 dimension bound.
+The subsequent [rectangular implementation](m3-large-partitions.md)
+preserved depth-first order and passed both decoders. The original 1..16
+bound was superseded by [multi-superblock traversal](m3-multisuperblock-traversal.md).

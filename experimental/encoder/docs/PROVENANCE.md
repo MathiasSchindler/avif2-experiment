@@ -58,11 +58,12 @@ encoder implementation.
   passes typed planes to encoder-local workspace APIs; no external image or
   allocation library was introduced.
 
-## AVM reference decoder/encoder (current main)
+## AVM reference decoder/encoder (recorded main revision)
 
-The encoder's reference AVM binaries are built from current AVM `main`
-by `scripts/setup-avm.sh --current` (top-level script, not modified by this
-experiment). The default reference path used by encoder tools/tests is
+The recorded AVM binaries were built from `main` by
+[`scripts/setup-avm.sh --current`](../../../scripts/setup-avm.sh).
+This command follows a moving branch; verify the commit and binary hashes
+before comparing with frozen results. The default reference path is
 `build/reference/avm-current/`.
 
 - **Repository:** `https://github.com/AOMediaCodec/avm.git`

@@ -4,6 +4,12 @@ This is an append-only record of decisions, commands, pins, hashes, gate
 results, blockers, and restart points. Do not replace exact values with links
 or “latest”.
 
+Entries use the paths, commands and milestone names from their original
+dates. The former root plan, blockiness milestones and Astra roadmap are
+now one [feature checklist](plan.md). See [measurements](results.md)
+for comparisons and the [development guide](development.md) for current
+commands. A historical default or blocker is not a current status claim.
+
 ## 2026-08-16 — blockiness diagnosis M0
 
 - **Status:** DONE for `blocky.md` M0. The frozen gate covers Baya Weaver
@@ -1860,15 +1866,15 @@ prepared images begin at 896x424, so all remain explicit unsupported cases.
   I400 search. Restored M0 color acceptance rather than silently falling
   back to DC at high qindices. Corrected MI-padded prediction and rectangular
   chroma DC rounding. The earlier le896 spot evidence was not an M2 win.
-  [M2 gate](metrics/blocky-m2-gate.json): 38/38 three-way exact.
+  [M2 gate](../metrics/blocky-m2-gate.json): 38/38 three-way exact.
 - **P4/P5:** Verified fixed-grid deblocking, then corrected full-transform
   skip context and enabled 16x16 skip/DC alternatives on I400.
 - **P6:** Explicit CfL admitted; mixing in non-DC UV predictors caused
   project-versus-AVM pixel differences and was removed.
 - **P7:** I400 primary CDEF, merged Wiener and ADST_ADST trials admitted
-  within the bounds recorded in [blocky.md](blocky.md). All 56 center-crop
+  within the bounds recorded in [quality milestones](results.md#blockiness-and-quality). All 56 center-crop
   checks (14 photos, q60/80/100/120) were exact; 12 improved with ADST.
-- **Final gate:** [38 cases](metrics/blocky-quality-gate.json), default CLI
+- **Final gate:** [38 cases](../metrics/blocky-quality-gate.json), default CLI
   versus independent core encode, local/AVM/project pixels equal, peak
   caller workspace 34,691,392 bytes. No decoder changes or new presets.
 
@@ -1883,17 +1889,17 @@ prepared images begin at 896x424, so all remain explicit unsupported cases.
   ceilings. Require selected-versus-replayed tile identity, then a strict
   complete-stream Pareto win against the entire prior search.
 - `make -C experimental/encoder blocky-quality-gate` with the current AVM
-  and host-debug project binaries: [38/38 exact](metrics/astra-p1-gate.json).
+  and host-debug project binaries: [38/38 exact](../metrics/astra-p1-gate.json).
   Four strict wins, 34 unchanged; 153 fewer bytes and 2,202,491 less Y SSE,
-  with unchanged caller workspace. See [plan-astra.md](docs/plan-astra.md)
+  with unchanged caller workspace. See [partition results](results.md#priority-1-prediction-partitions)
   for eligibility, the runtime tradeoff and next steps.
 - Removed the superseded reduced M1 run after confirming all ten streams
   are identical to their full-gate counterparts. Its summary and original
-  report digest remain in the [frontier index](metrics/blocky-m1-corpus-frontier.json).
+  report digest remain in the [frontier index](../metrics/blocky-m1-corpus-frontier.json).
 
 ## 2026-12-15 — Astra P1 recursive trees and first P2 angular pass
 
-- The [recursive gate](metrics/astra-tree-gate.json) improved three of 38
+- The [recursive gate](../metrics/astra-tree-gate.json) improved three of 38
   one-level streams. Both axes and optional 8x8 children compete locally;
   larger seam proposals compete at complete-stream cost. The 8x32 and
   32x8 split contexts use different adjustments from rectangle orientation.
@@ -1907,11 +1913,11 @@ prepared images begin at 896x424, so all remain explicit unsupported cases.
   60 angular fixtures and 15 odd variants matched both decoders. The q100
   diagonal regression dropped from 606 to 438 bytes and 3,914,952 to
   2,513,124 Y SSE. Outward angles and extra reference lines remain open.
-- The [combined gate](metrics/astra-angular-gate.json) added Jinan and Pitti
+- The [combined gate](../metrics/astra-angular-gate.json) added Jinan and Pitti
   angular wins. Against one level: 2,579 fewer bytes, 22,014,776 less Y SSE,
   unchanged chroma and peak caller workspace. All five changed streams
   improved SSIM and boundary SSE; the other 33 were byte-identical.
-  [Serial comparisons](docs/plan-astra.md#priority-2-directional-prediction-mrls-and-chroma-modes)
+  [Serial comparisons](results.md#priority-2-directional-prediction-mrls-and-chroma-modes)
   took 38% longer on Jinan and 52% longer on Hong Kong Harbour.
 - Verified CLI/core bytes and three-way pixels on the gate. Another 72
   mixed-texture probes matched both decoders. ASan/UBSan passed the tree
@@ -1935,8 +1941,8 @@ prepared images begin at 896x424, so all remain explicit unsupported cases.
   151 targeted cases and all 14 prepared photographs matched local, AVM
   and project pixels. The unfiltered Baya q120 trial lost boundary quality.
   Reusing the existing deblocker restored that gain and admitted Succisa.
-- [Final gate](metrics/astra-mrl-gate.json): 38/38 exact, eight strict
-  gains against the [interior-angle search](metrics/astra-angular-gate.json),
+- [Final gate](../metrics/astra-mrl-gate.json): 38/38 exact, eight strict
+  gains against the [interior-angle search](../metrics/astra-angular-gate.json),
   30 unchanged. All eight improved SSIM and boundary error as well as bytes
   and Y SSE. The 17 q100 points moved from 281,051 to 274,630 bytes and
   1,185,907,396 to 1,152,618,687 Y SSE. Peak workspace did not increase.
@@ -1945,7 +1951,7 @@ prepared images begin at 896x424, so all remain explicit unsupported cases.
 - Serial old/new/new/old wall times in seconds for the final CLI, with
   every OBU hash checked: Hong Kong Harbour q100 18.466/10.257/10.247/18.361;
   Jinan q100 42.048/22.221/22.167/41.945. See the
-  [roadmap](docs/plan-astra.md#outward-angles-and-reference-lines) for
+  [roadmap](results.md#outward-angles-and-reference-lines) for
   remaining limitations and the complete breakdown.
 
 ## 2026-12-15 — Astra P2: blended MRLS, adaptive Y and mixed UV
@@ -1964,16 +1970,16 @@ prepared images begin at 896x424, so all remain explicit unsupported cases.
   ADST. Omit immediately discarded single-use CDF adaptations, reuse the
   committed inverse sums and specialize DC reconstruction. Color qdelta
   trials reuse the DC baseline and frozen Y, still writing complete tiles.
-- [38/38 exact](metrics/astra-p2-gate.json). Six color wins and Pastel
+- [38/38 exact](../metrics/astra-p2-gate.json). Six color wins and Pastel
   Chalks saved 3,648 bytes and 17,905,684 / 2,651,144 / 266,399 Y/U/V SSE
-  versus the [single-line baseline](metrics/astra-mrl-gate.json). All seven
+  versus the [single-line baseline](../metrics/astra-mrl-gate.json). All seven
   improved boundary SSE; Pastel Chalks lost 0.000099 SSIM. All other streams
   were identical. The final inverse optimization preserved every OBU and
   reconstruction hash from the first passing joint run.
 - The 152 monochrome probes selected 28 blended winners; 304 color probes
   selected 71 new winners. All selected probes passed CLI/core and both
   independent pixel checks. Native cache, exhaustive tree, ASan/UBSan and
-  43 focused integration tests passed. See [serial timings](docs/plan-astra.md#joint-prediction-and-secondary-reference-lines).
+  43 focused integration tests passed. See [serial timings](results.md#joint-prediction-and-secondary-reference-lines).
 
 ## 2026-12-15 — Astra P3: two-axis 8x8 transforms and low-band 16x16 AC
 
@@ -1982,7 +1988,7 @@ prepared images begin at 896x424, so all remain explicit unsupported cases.
   prefix savings without higher leaf SSE brought it under the P2 ceiling.
   Keep both the adaptive prediction map and the fixed extended-angle seed.
   The latter also trials eight 16x16 DCT scan positions with forward shift 13.
-- [38/38 exact](metrics/astra-p3-gate.json) against AVM and the project
+- [38/38 exact](../metrics/astra-p3-gate.json) against AVM and the project
   validator. Jinan and Baya saved 24 bytes and 10,131,122 Y SSE together.
   Boundary error improved on both. Baya lost 0.000075 SSIM. All other
   streams were unchanged. Both validators also matched 90 odd, textured
@@ -1997,13 +2003,13 @@ prepared images begin at 896x424, so all remain explicit unsupported cases.
   CLI to 478,328 bytes. Use `-O3` only for the AC, syntax and range objects;
   the independent hosted driver stays at `-O2`. With the padded contexts
   the final CLI took 1.43 s vs 1.71 s at P2, with identical crop bytes.
-  [Full photographs](docs/plan-astra.md#priority-3-transform-refinement)
+  [Full photographs](results.md#priority-3-transform-refinement)
   were 1.19x to 1.34x faster. Summed parallel case times fell from 448.58
   to 352.89 s; these are not elapsed suite times.
 
 ## 2026-12-15 — Astra P3: independent transforms, native rectangles and identity
 
-- The [flexible transform pass](docs/plan-astra.md#independent-transforms-and-native-rectangles)
+- The [flexible transform pass](results.md#independent-transforms-and-native-rectangles)
   prices independent 8x8 indices with reconstructed siblings, trials Paeth
   with a single transformed axis and FSC with full identity, and searches
   24 scan positions on 8x16, 16x8 and 16x16 DCTs.
@@ -2011,7 +2017,7 @@ prepared images begin at 896x424, so all remain explicit unsupported cases.
   on rows 4 and 12. Replaced it with the checked attachment. Dense FSC
   needed three adaptive rows per coefficient rather than two; increased
   the rollback journal and added a dense rollback regression.
-- [Gate](metrics/astra-p3-flex-gate.json): 38/38 exact. Jinan saved 82 bytes
+- [Gate](../metrics/astra-p3-flex-gate.json): 38/38 exact. Jinan saved 82 bytes
   and 480,674 Y SSE, increased SSIM by 0.001459 and reduced boundary SSE by
   4,543. The other 37 streams stayed identical. All 30 new winners from
   320 probes passed three-way pixel checks. All 112 controlled coefficient
@@ -2038,7 +2044,7 @@ prepared images begin at 896x424, so all remain explicit unsupported cases.
   changed. Instead compare each actual range prefix with its saved seed
   and reinvest only committed savings. Include DC and the strongest missing
   AC when eligible. Verify the selected tile again without the search.
-- [Gate](metrics/astra-p4-gate.json): 38/38 exact against both validators.
+- [Gate](../metrics/astra-p4-gate.json): 38/38 exact against both validators.
   Across 22 I400 cases the encoder kept 12 refinements, saving 1,643 bytes
   and 35,712,824 Y SSE. All 12 improved SSIM, nine improved boundary SSE.
   All remaining streams, including all color points, matched P3 byte for byte.
@@ -2046,7 +2052,7 @@ prepared images begin at 896x424, so all remain explicit unsupported cases.
   The 164 extra paired probes produced 56 strict wins, 85 rejections and
   23 cases with no trials, all with exact CLI/core bytes and three-way pixels.
   Native, sanitizer and 49 focused integration checks passed.
-- [Paired serial measurements](docs/plan-astra.md#priority-4-ordinary-coefficient-trellis)
+- [Paired serial measurements](results.md#priority-4-ordinary-coefficient-trellis)
   used 3.7-5.8% less wall time. Summed parallel case times rose from 370.58
   to 389.34 s in separate runs under different concurrent workloads; these
   totals are neither suite elapsed time nor controlled speed measurements.
@@ -2057,10 +2063,10 @@ prepared images begin at 896x424, so all remain explicit unsupported cases.
   Baya joint color seeds but lost on U or V every time. Reconstructing
   CfL from edited Y and reinvesting tile savings in high-error chroma
   blocks recovered all six without relaxing the per-plane guard.
-- [38-case gate](metrics/astra-p4-color-gate.json): six strict wins,
+- [38-case gate](../metrics/astra-p4-color-gate.json): six strict wins,
   32 identical streams. Saved 541 bytes and 3,904,218 / 478,161 / 68,766
   Y/U/V SSE. All six improved luma SSIM; five improved boundary SSE.
-  [Paired q80 timings](docs/plan-astra.md#color-trellis-and-chroma-recovery)
+  [Paired q80 timings](results.md#color-trellis-and-chroma-recovery)
   cost 1.8% more on I420 and 2.9% more on I444. Workspace unchanged.
 - In 184 paired synthetic and crop probes, 28 admitted refinements and
   26 rejected trials all matched the hosted core and both decoders.
@@ -2071,7 +2077,7 @@ prepared images begin at 896x424, so all remain explicit unsupported cases.
   versus 208 locally at 65x17, 96x96, 113x83, 128x128 and 192x128.
   For I420 113x83 q210, ten right-edge V pixels differed by one. These
   control discrepancies were outside the changed path and are resolved below.
-- [Production tests](tests/test_ac8x8_production.py) cover aligned crops
+- [Production tests](../tests/test_ac8x8_production.py) cover aligned crops
   with wider UV winners, odd-size luma edits with unchanged chroma error
   and a hash-locked rejection. All 33 focused integration tests, the
   unit target and targeted ASan/UBSan runs passed.
@@ -2087,7 +2093,7 @@ prepared images begin at 896x424, so all remain explicit unsupported cases.
   20,894,499 to 12,580,040 at the same decoded U/V SSE.
 - Kept the historical 16x16 AC search proposal separate from the corrected
   reconstruction. Checked the proposal for 74,895 reachable signed DC
-  residuals across qindices 1..255. All 38 [P4 color gate](metrics/astra-p4-color-gate.json)
+  residuals across qindices 1..255. All 38 [P4 color gate](../metrics/astra-p4-color-gate.json)
   streams and decoded hashes were reproduced without increasing workspace.
 - All 184 paired color probes now agree in CLI/core bytes, local/AVM/project
   pixels and per-plane SSE. Seven streams changed: the six controls and
@@ -2096,5 +2102,5 @@ prepared images begin at 896x424, so all remain explicit unsupported cases.
 - Additional checks exposed incorrect small I420 plane-delta syntax.
   The regular chroma writer handles those padded 16x16 leaves. All 336
   DC/plane-delta boundary probes and 147 partial-leaf qdelta probes passed.
-  The [production tests](tests/test_ac8x8_production.py) now compare
+  The [production tests](../tests/test_ac8x8_production.py) now compare
   reported distortion to decoded samples on every plane.

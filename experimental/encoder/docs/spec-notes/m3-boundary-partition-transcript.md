@@ -96,8 +96,9 @@ rejections. `tests/m3_boundary_partition_vectors.json` freezes every relevant
 CDF and range state.
 
 The independent Python range coder is byte-exact with the C writer for every
-flat class. The correction is confined to the >16 traversal, which is now
-public through 64; the legacy 1..16 path does not call this helper.
+flat class. The correction is confined to the >16 traversal. The probes
+cover one 64x64 root; [larger pictures](m3-multisuperblock-traversal.md)
+use multiple roots. The legacy 1..16 path does not call this helper.
 
 Run:
 
