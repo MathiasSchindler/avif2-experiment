@@ -266,10 +266,19 @@ and does not regress the locked aggregate at equal-or-lower bytes.
 
 ## M3 - Bounded deblocking
 
-Status: **started (scaffold only; not wired into encoder/gates)**.
+Status: **started (scaffold + test; not wired into encoder/gates; kernel not AV2-normative)**.
 
 Deblocking directly targets visible transform and prediction boundaries. Add
 it before CfL and before the wider restoration toolset.
+
+Current scaffold: [include/encoder/deblock.h](/home/mathias/avif2-experiment/experimental/encoder/include/encoder/deblock.h),
+[src/deblock.c](/home/mathias/avif2-experiment/experimental/encoder/src/deblock.c),
+[tests/deblock_scaffold_test.c](/home/mathias/avif2-experiment/experimental/encoder/tests/deblock_scaffold_test.c)
+(Makefile target `build/deblock-scaffold-test`). Provides explicit off
+candidate, boundary-SSE metric, and an experimental non-normative
+level-selection scaffold. Missing: AV2-normative luma/chroma filter kernel,
+loop-filter syntax/params, filtered-reconstruction integration, bounded level
+search in encode path, and post-filter local/AVM/project hash parity.
 
 ### M3.1 - Normative filter kernel
 

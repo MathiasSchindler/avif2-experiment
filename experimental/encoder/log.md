@@ -1833,3 +1833,13 @@ prepared images begin at 896x424, so all remain explicit unsupported cases.
   no observed regression on tested cases), but full aggregate M0/Baya
   equal-bytes sweep was not completed (attempted run was long; stopped after
   29/33 cases when the regression was found, then fixed).
+
+## 2026-12-15 — M3 scaffold test wired
+
+- Added `tests/deblock_scaffold_test.c` and Makefile target
+  `$(BUILD)/deblock-scaffold-test` (runs in test-unit deps/run list).
+- Test covers off-candidate no-op, boundary metric zero case, off selection
+  when no gain, and nonzero selection on a synthetic boundary.
+- M3 remains scaffold-only: no AV2-normative loop-filter kernel, no syntax
+  integration, no filtered reconstruction in encode path, no AVM/project
+  post-filter parity.

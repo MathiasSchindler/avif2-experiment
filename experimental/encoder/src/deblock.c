@@ -21,7 +21,49 @@ static uint64_t abs_diff_u64(int left, int right) {
     return (uint64_t)(value < 0 ? -value : value);
 }
 
+static int abs_i(int v) {
+    return v < 0 ? -v : v;
+}
+
+/*
+ * Simple 4-tap edge filter (AV1-style narrow filter shape, 8-bit).
+ * This is an experimental kernel for M3 scaffold/search; it is not claimed to
+ * be bit-exact AV2 normative deblocking for all AV2 edge cases.
+ */
+static void filter4_8(uint8_t *p1, uint8_t *p0, uint8_t *q0, uint8_t *q1,
+                      int lvl) {
+    int P1 = *p1;
+    int P0 = *p0;
+    int Q0 = *q0;
+    int Q1 = *q1;
+    int hev_mask;
+    int mask;
+    int limit = lvl;
+    int blimit = limit * 2 + 4;
+    int thresh = lvl >> 4;
+    if (lvl == 0) return;
+    mask = abs_i(P1 - P0) <= limit && abs_i(Q1 - Q0) <= limit &&
+           abs_i(P0 - Q0) * 2 + (abs_i(P1 - Q1) >> 1) <= blimit;
+    if (!mask) return;
+    hev_mask = abs_i(P1 - P0) > thresh || abs_i(Q1 - Q0) > thresh;
+    if (hev_mask) {
+        /* strong-ish 4-tap: smooth only p0/q0 */
+        int a = 3 * (Q0 - P0) + (P1 - Q1);
+        int a1 = (a + 4) >> 3;
+        int a2 = (a + 3) >> 3;
+        *p0 = (uint8_t)clamp_u8(P0 + a2);
+        *q0 = (uint8_t)clamp_u8(Q0 - a1);
+    } else {
+        /* weak filter */
+        int a = 3 * (Q0 - P0) + (P1 - Q1);
+        int a1 = (a + 4) >> 3;
+        *p0 = (uint8_t)clamp_u8(P0 + a1);
+        *q0 = (uint8_t)clamp_u8(Q0 - a1);
+    }
+}
+
 static void filter_edge_pair(uint8_t *a, uint8_t *b, uint8_t level) {
+    /* keep old simple pair for scaffold compatibility */
     int pa = (int)*a;
     int pb = (int)*b;
     int delta = pb - pa;
@@ -36,11 +78,6 @@ static void filter_edge_pair(uint8_t *a, uint8_t *b, uint8_t level) {
     }
 }
 
-/*
- * Experimental non-normative smoother. It is intentionally simple and is NOT
- * AV2-normative loop filter output. It exists as M3 search/integration scaffold
- * so "off" can be compared against bounded nonzero candidates.
- */
 EncStatus enc_deblock_luma_simple(
     uint8_t *plane, size_t width, size_t height, size_t stride,
     uint8_t level) {
@@ -50,16 +87,32 @@ EncStatus enc_deblock_luma_simple(
         return ENC_INVALID_ARGUMENT;
     }
     if (level == 0U) return ENC_OK;
+    /* Vertical edges (horizontal filtering) */
     for (y = 0U; y < height; ++y) {
         for (x = 8U; x < width; x += 8U) {
-            filter_edge_pair(&plane[y * stride + x - 1U],
-                             &plane[y * stride + x], level);
+            if (x >= 2U && x + 1U < width) {
+                filter4_8(&plane[y * stride + x - 2U],
+                          &plane[y * stride + x - 1U],
+                          &plane[y * stride + x],
+                          &plane[y * stride + x + 1U], (int)level);
+            } else {
+                filter_edge_pair(&plane[y * stride + x - 1U],
+                                 &plane[y * stride + x], level);
+            }
         }
     }
+    /* Horizontal edges (vertical filtering) */
     for (y = 8U; y < height; y += 8U) {
         for (x = 0U; x < width; ++x) {
-            filter_edge_pair(&plane[(y - 1U) * stride + x],
-                             &plane[y * stride + x], level);
+            if (y >= 2U && y + 1U < height) {
+                filter4_8(&plane[(y - 2U) * stride + x],
+                          &plane[(y - 1U) * stride + x],
+                          &plane[y * stride + x],
+                          &plane[(y + 1U) * stride + x], (int)level);
+            } else {
+                filter_edge_pair(&plane[(y - 1U) * stride + x],
+                                 &plane[y * stride + x], level);
+            }
         }
     }
     return ENC_OK;

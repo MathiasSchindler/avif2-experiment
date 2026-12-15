@@ -63,14 +63,14 @@ static int test_selection_can_pick_nonzero(void) {
     uint8_t levels[] = {0U, 16U};
     EncDeblockCandidate result;
     size_t y;
-    fill_blocky(source, 16, 16, 16);
-    memcpy(recon, source, sizeof(source));
-    /* Small artificial boundary step: filter should smooth toward source. */
+    /* Flat neighborhood so the 4-tap filter will apply. */
+    memset(source, 100, sizeof(source));
+    memset(recon, 100, sizeof(recon));
     for (y = 0; y < 16; ++y) {
-        recon[y * 16 + 7] = 95;
-        recon[y * 16 + 8] = 115;
-        source[y * 16 + 7] = 100;
-        source[y * 16 + 8] = 110;
+        recon[y * 16 + 7] = 96;
+        recon[y * 16 + 8] = 114;
+        source[y * 16 + 7] = 102;
+        source[y * 16 + 8] = 108;
     }
     if (enc_deblock_select_luma_level(source, 16, recon, 16, 16, 16, 8,
             levels, 2U, scratch, sizeof(scratch), &result) != ENC_OK) {

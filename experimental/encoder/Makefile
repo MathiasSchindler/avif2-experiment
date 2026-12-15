@@ -24,6 +24,7 @@ QDELTA_SYNTAX_TEST := $(BUILD)/qdelta-syntax-test
 M3_BOUNDARY_DRIVER := $(BUILD)/m3-boundary-partition-driver
 M4_TEST := $(BUILD)/m4-test
 M4_PARTITION_TEST := $(BUILD)/m4-partition-test
+DEBLOCK_TEST := $(BUILD)/deblock-scaffold-test
 AC8X8_TEST := $(BUILD)/ac8x8-test
 AC8X8_COLOR_SYNTAX_DRIVER := $(BUILD)/ac8x8-color-syntax-driver
 AC8X8_COLOR_GATE_DRIVER := $(BUILD)/ac8x8-color-gate-driver
@@ -177,6 +178,12 @@ $(M4_PARTITION_TEST): tests/m4_partition_test.c $(CORE_SOURCES)
 	$(CC) $(CPPFLAGS) -std=c11 -Wall -Wextra -Wpedantic -Werror \
 		-O2 -fno-builtin -o $@ tests/m4_partition_test.c $(CORE_SOURCES)
 
+$(DEBLOCK_TEST): tests/deblock_scaffold_test.c src/deblock.c src/memory.c
+	@mkdir -p $(dir $@)
+	$(CC) $(CPPFLAGS) -std=c11 -Wall -Wextra -Wpedantic -Werror \
+		-O2 -fno-builtin -o $@ tests/deblock_scaffold_test.c \
+		src/deblock.c src/memory.c
+
 $(AC8X8_TEST): tests/ac8x8_test.c $(CORE_SOURCES)
 	@mkdir -p $(dir $@)
 	$(CC) $(CPPFLAGS) -std=c11 -Wall -Wextra -Wpedantic -Werror \
@@ -273,6 +280,7 @@ define run-tests
 	./$(QDELTA_SYNTAX_TEST)
 	./$(M4_TEST)
 	./$(M4_PARTITION_TEST)
+	./$(DEBLOCK_TEST)
 	./$(AC8X8_TEST)
 	./$(PLATFORM_MEMORY_TEST)
 	./$(IMAGE_INPUT_TEST)
@@ -333,7 +341,7 @@ test: check-validators check-generated $(BIT_TEST) $(RANGE_TEST) \
 	$(M3_PLANE_QDELTA_DRIVER) $(M3_PLANE_QDELTA_PRODUCTION_DRIVER) \
 	$(M3_I400_INTRA_DRIVER) \
 	$(QDELTA_SYNTAX_TEST) \
-	$(M3_BOUNDARY_DRIVER) $(M4_TEST) $(M4_PARTITION_TEST) $(AC8X8_TEST) \
+	$(M3_BOUNDARY_DRIVER) $(M4_TEST) $(M4_PARTITION_TEST) $(DEBLOCK_TEST) $(AC8X8_TEST) \
 	$(AC8X8_COLOR_SYNTAX_DRIVER) $(PLATFORM_MEMORY_TEST) \
 	$(AC8X8_COLOR_GATE_DRIVER) \
 	$(IMAGE_INPUT_TEST) $(IMAGE_INPUT_FREESTANDING) $(INPUT_PLANAR_TEST) audit
@@ -347,7 +355,7 @@ test-unit: check-generated $(BIT_TEST) $(RANGE_TEST) $(M2_MATRIX_DRIVER) \
 	$(M3_PLANE_QDELTA_DRIVER) $(M3_PLANE_QDELTA_PRODUCTION_DRIVER) \
 	$(M3_I400_INTRA_DRIVER) \
 	$(QDELTA_SYNTAX_TEST) \
-	$(M3_BOUNDARY_DRIVER) $(M4_TEST) $(M4_PARTITION_TEST) $(AC8X8_TEST) \
+	$(M3_BOUNDARY_DRIVER) $(M4_TEST) $(M4_PARTITION_TEST) $(DEBLOCK_TEST) $(AC8X8_TEST) \
 	$(AC8X8_COLOR_SYNTAX_DRIVER) \
 	$(AC8X8_COLOR_GATE_DRIVER) \
 	$(PLATFORM_MEMORY_TEST) $(IMAGE_INPUT_TEST) $(IMAGE_INPUT_FREESTANDING) \
