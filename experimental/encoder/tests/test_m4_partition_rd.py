@@ -3,6 +3,7 @@
 import os
 import shutil
 import subprocess
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -68,6 +69,49 @@ class M4PartitionRdTests(unittest.TestCase):
         decoded = avm.read_bytes()
         self.assertEqual(decoded, project.read_bytes())
         return decoded
+
+    def test_prediction_splits_preserve_neighbor_context_and_replay(self) -> None:
+        self.require_tools()
+        # The byte and error ceilings are the pre-Astra default on each input.
+        cases = (
+            ("horizontal", 96, 96, 100, 355, 189250),
+            ("vertical", 99, 91, 140, 303, 360133),
+            ("mixed", 96, 96, 100, 376, 193998),
+            ("flat", 96, 96, 100, 35, 0),
+        )
+        for name, width, height, q, size, error in cases:
+            with self.subTest(name=name), tempfile.TemporaryDirectory(dir=BUILD) as folder:
+                work = Path(folder)
+                source = work / "input.i400"
+                pixels = bytearray()
+                for y in range(height):
+                    for x in range(width):
+                        a, b = (y, x) if name == "vertical" else (x, y)
+                        band = a if name == "mixed" and x >= 48 else b
+                        coord = a if (band // 8) % 2 else b
+                        pixels.append(128 if name == "flat" else 60 + 18 * (coord % 8))
+                source.write_bytes(pixels)
+                obu, repeat = work / "default.obu", work / "repeat.obu"
+                local = work / "local.raw"
+                run_cli = run([str(ENCODER_BIN), str(source), "--width", str(width),
+                               "--height", str(height), "--qindex", str(q), "-o", str(obu)])
+                self.assertEqual(run_cli.returncode, 0, run_cli.stderr)
+                stats = metrics(run_cli.stderr)
+                self.assertEqual(stats["rd_horizontal_splits"] > 0, name in ("horizontal", "mixed"))
+                self.assertEqual(stats["rd_vertical_splits"] > 0, name in ("vertical", "mixed"))
+                core = run([str(BUILD / "ac8x8-color-gate-driver"), str(source), str(width),
+                            str(height), str(q), str(repeat), str(local), "i400"])
+                self.assertEqual(core.returncode, 0, core.stderr)
+                self.assertEqual(obu.read_bytes(), repeat.read_bytes())
+                decoded = self.decode(obu, work / "avm.raw", work / "project.i400")
+                self.assertEqual(len(decoded), len(pixels))
+                self.assertEqual(decoded, local.read_bytes())
+                self.assertEqual(stats["sse_y"], sum((a - b)**2 for a, b in zip(pixels, decoded)))
+                self.assertLessEqual(obu.stat().st_size, size)
+                if name == "flat":
+                    self.assertEqual(stats["sse_y"], 0)
+                else:
+                    self.assertLess(stats["sse_y"], error)
 
     def test_i400_shapes_boundaries_and_parity(self) -> None:
         self.require_tools()

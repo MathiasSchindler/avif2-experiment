@@ -6,6 +6,9 @@ This directory is an isolated Linux x86-64 C11/nolibc encoder experiment. Run
 decoder, static-ELF, and dependency-isolation checks. It is intentionally
 absent from the repository's top-level build.
 
+See the [feature matrix](featurematrix.md) for implemented tools and the
+[Astra roadmap](docs/plan-astra.md) for the next 17 priorities.
+
 The full `test` gate requires executable pinned reference and project
 decoders. Their paths remain configurable:
 
@@ -88,11 +91,16 @@ fixed-tree candidates can use deblocking, explicit chroma-from-luma (CfL),
 and, for grayscale, primary CDEF and merged Wiener restoration. I400 also
 trials 16x16 skip/DC against four 8x8 transforms, with an additional
 ADST_ADST pass when the prior broad and mixed-tree passes did not win.
+If those passes do not win, I400 can also split a full 16x16 prediction
+block into two independently predicted 16x8 or 8x16 children. This is
+distinct from splitting the transform of a single prediction block.
 `--search partition-rd` remains available for the small partition probes.
 Color keeps its fixed transform tree; tiny color inputs with an axis of
 8 pixels or less use the bounded syntax path. `--search off` remains DC-only.
 
-`rd_broad_selected`, `rd_partition_selected`, `adst_blocks`, `deblock_mask`,
+`rd_horizontal_splits` and `rd_vertical_splits` count emitted prediction
+splits. `rd_partition_selected` still reports the unsplit 16x16 transform.
+`rd_broad_selected`, `adst_blocks`, `deblock_mask`,
 `cdef_strength`, `restoration_units`, and `cfl_blocks` describe emitted tools
 where applicable. `rd_candidate_*` counts are trial diagnostics, not proof
 of emission. See [blocky.md](blocky.md) for the bounded tool surfaces.
@@ -105,9 +113,10 @@ make -C experimental/encoder blocky-quality-gate \
   PROJECT_DECODER="$PWD/build/host-debug/av2heif-decoder"
 ```
 
-The [quality report](metrics/blocky-quality-gate.json) compares default CLI
+The [quality report](metrics/astra-p1-gate.json) compares default CLI
 output with a separate core encode and checks the actual local pixels
-against both decoders. The eight-qindex Baya budget is aggregate, **not**
+against both decoders. It references [pre-Astra streams](metrics/blocky-quality-gate/)
+when unchanged. The eight-qindex Baya budget is aggregate, **not**
 a per-image byte cap. The 17 q100 comparisons also enforce individual
 M1 byte and per-plane SSE ceilings.
 

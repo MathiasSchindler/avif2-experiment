@@ -1871,3 +1871,22 @@ prepared images begin at 896x424, so all remain explicit unsupported cases.
 - **Final gate:** [38 cases](metrics/blocky-quality-gate.json), default CLI
   versus independent core encode, local/AVM/project pixels equal, peak
   caller workspace 34,691,392 bytes. No decoder changes or new presets.
+
+## 2026-12-15 — Astra P1: one-level I400 prediction splits
+
+- The first gradient-only experiment produced mixed-axis decode failures.
+  AV2 `get_joint_mode` uses the bottom of the left edge and the right end of
+  the above edge, not their beginnings. Both syntax paths now share that
+  rule. Locked the 96x96 transition and an odd 99x91 crop in the partition tests.
+- Shortlist one axis, run nested parent/children transactions and restore
+  both entropy and pixel state. Use the original bounded reference for local
+  ceilings. Require selected-versus-replayed tile identity, then a strict
+  complete-stream Pareto win against the entire prior search.
+- `make -C experimental/encoder blocky-quality-gate` with the current AVM
+  and host-debug project binaries: [38/38 exact](metrics/astra-p1-gate.json).
+  Four strict wins, 34 unchanged; 153 fewer bytes and 2,202,491 less Y SSE,
+  with unchanged caller workspace. See [plan-astra.md](docs/plan-astra.md)
+  for eligibility, the runtime tradeoff and next steps.
+- Removed the superseded reduced M1 run after confirming all ten streams
+  are identical to their full-gate counterparts. Its summary and original
+  report digest remain in the [frontier index](metrics/blocky-m1-corpus-frontier.json).

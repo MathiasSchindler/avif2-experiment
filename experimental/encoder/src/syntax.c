@@ -1648,20 +1648,18 @@ typedef struct {
     uint8_t mode_left[16U];
 } EncM3TileState;
 
-static uint32_t m3_leaf_mode(
-    EncM3TileState *state, size_t block_x, size_t block_y,
+static uint32_t m3_commit_leaf_mode(
+    EncM3TileState *state, uint8_t token, size_t block_x, size_t block_y,
     size_t block_width, size_t block_height) {
     size_t column = block_x / 4U;
     size_t row = (block_y / 4U) % 16U;
-    uint8_t token = state->modes == 0 ? 0U :
-        state->mode_count == 1U ? state->modes[0U] :
-        state->mode_index < state->mode_count
-            ? state->modes[state->mode_index] : 255U;
     uint8_t mode;
-    uint8_t left_mode = block_x == 0U ? 0U : state->mode_left[row];
-    uint8_t above_mode = block_y == 0U ? 0U : state->mode_above[column];
     size_t width_units = block_width / 4U;
     size_t height_units = block_height / 4U;
+    /* AV2 get_joint_mode samples the far end of each edge. A neighboring
+     * prediction block may cover only part of that edge. */
+    uint8_t left_mode = block_x == 0U ? 0U : state->mode_left[row + height_units - 1U];
+    uint8_t above_mode = block_y == 0U ? 0U : state->mode_above[column + width_units - 1U];
     size_t index;
     ++state->mode_index;
     if (token == 3U) token = block_y == 0U ? 0U : 1U;
@@ -1677,6 +1675,16 @@ static uint32_t m3_leaf_mode(
     }
     return (uint32_t)mode | ((uint32_t)left_mode << 6U) |
         ((uint32_t)above_mode << 12U);
+}
+
+static uint32_t m3_leaf_mode(
+    EncM3TileState *state, size_t block_x, size_t block_y,
+    size_t block_width, size_t block_height) {
+    uint8_t token = state->modes == 0 ? 0U :
+        state->mode_count == 1U ? state->modes[0U] :
+        state->mode_index < state->mode_count
+            ? state->modes[state->mode_index] : 255U;
+    return m3_commit_leaf_mode(state, token, block_x, block_y, block_width, block_height);
 }
 
 static const int16_t *m3_block_levels(
@@ -2128,6 +2136,7 @@ typedef struct {
     EncM3TileState state;
     EncAc8x8RdLeafSearch search;
     EncPartitionRdLeafSearch partition_search;
+    EncRdSplitSearch choose_split;
     void *opaque;
 } EncAc8x8RdTile;
 
@@ -2147,34 +2156,6 @@ typedef struct {
     size_t block_width;
     size_t block_height;
 } EncAc8x8RdTransaction;
-
-static uint32_t m3_rd_leaf_mode(
-    EncM3TileState *state, uint8_t token,
-    size_t block_x, size_t block_y,
-    size_t block_width, size_t block_height) {
-    size_t column = block_x / 4U;
-    size_t row = (block_y / 4U) % 16U;
-    uint8_t mode;
-    uint8_t left_mode = block_x == 0U ? 0U : state->mode_left[row];
-    uint8_t above_mode = block_y == 0U ? 0U : state->mode_above[column];
-    size_t width_units = block_width / 4U;
-    size_t height_units = block_height / 4U;
-    size_t index;
-    ++state->mode_index;
-    if (token == 3U) token = block_y == 0U ? 0U : 1U;
-    if (token == 4U) token = block_x == 0U ? 0U : 2U;
-    if (!enc_directional_token_to_joint(token, &mode)) return UINT32_MAX;
-    for (index = 0U;
-         index < width_units && column + index < ENC_M3_MAX_MI_COLUMNS;
-         ++index) {
-        state->mode_above[column + index] = mode;
-    }
-    for (index = 0U; index < height_units && row + index < 16U; ++index) {
-        state->mode_left[row + index] = mode;
-    }
-    return (uint32_t)mode | ((uint32_t)left_mode << 6U) |
-        ((uint32_t)above_mode << 12U);
-}
 
 static EncStatus m3_rd_write_leaf(
     EncM3TileState *state, uint8_t token,
@@ -2199,7 +2180,7 @@ static EncStatus m3_rd_write_leaf(
         transform_count == 0U || transform_count > 4U) {
         return ENC_INVALID_ARGUMENT;
     }
-    packed_mode = m3_rd_leaf_mode(
+    packed_mode = m3_commit_leaf_mode(
         state, token, block_x, block_y, block_width, block_height);
     if (packed_mode == UINT32_MAX) return ENC_INVALID_ARGUMENT;
     status = write_m3_intra_mode(
@@ -2284,19 +2265,10 @@ static void m3_rd_copy_bytes(
     for (index = 0U; index < size; ++index) destination[index] = source[index];
 }
 
-static EncStatus m3_rd_transaction_trial(
-    void *transaction, uint8_t mode,
-    const int16_t *levels, size_t transform_count, uint8_t shape,
-    size_t *tell_bits) {
-    EncAc8x8RdTransaction *trial = (EncAc8x8RdTransaction *)transaction;
-    EncAc8x8RdTile *tile;
+static EncStatus m3_rd_begin_trial(EncAc8x8RdTransaction *trial) {
+    EncAc8x8RdTile *tile = trial->tile;
     size_t start;
     size_t available;
-    EncStatus status;
-    if (trial == 0 || trial->tile == 0 || levels == 0 || tell_bits == 0) {
-        return ENC_INVALID_ARGUMENT;
-    }
-    tile = trial->tile;
     start = tile->writer.position;
     if (start > tile->writer.capacity) return ENC_INVALID_ARGUMENT;
     trial->byte_offset = start == 0U ? 0U : start - 1U;
@@ -2313,14 +2285,17 @@ static EncStatus m3_rd_transaction_trial(
         return ENC_INVALID_ARGUMENT;
     }
     tile->writer.changes = trial->changes;
+    /* A child mode trial owns a separate journal from the enclosing split. */
+    tile->writer.change_count = 0U;
     tile->writer.change_capacity = sizeof(trial->changes) / sizeof(trial->changes[0U]);
     tile->writer.capacity = trial->byte_offset + trial->byte_count;
     trial->tail_saved = 0;
-    status = m3_rd_write_leaf(
-        &tile->state, mode, levels, transform_count,
-        shape,
-        trial->block_x, trial->block_y,
-        trial->block_width, trial->block_height);
+    return ENC_OK;
+}
+
+static EncStatus m3_rd_end_trial(
+    EncAc8x8RdTransaction *trial, EncStatus status, size_t *tell_bits) {
+    EncAc8x8RdTile *tile = trial->tile;
     if (status == ENC_OK) {
         size_t tell = enc_range_writer_tell(&tile->writer);
         if (tell == 0U) {
@@ -2365,6 +2340,21 @@ static EncStatus m3_rd_transaction_trial(
     tile->state.cdfs = &tile->cdfs;
     tile->state.secondary_tx_cdf = tile->secondary_tx_cdf;
     return status;
+}
+
+static EncStatus m3_rd_transaction_trial(
+    void *transaction, uint8_t mode,
+    const int16_t *levels, size_t transform_count, uint8_t shape,
+    size_t *tell_bits) {
+    EncAc8x8RdTransaction *trial = (EncAc8x8RdTransaction *)transaction;
+    EncStatus status;
+    if (!trial || !trial->tile || !levels || !tell_bits) return ENC_INVALID_ARGUMENT;
+    status = m3_rd_begin_trial(trial);
+    if (status != ENC_OK) return status;
+    status = m3_rd_write_leaf(
+        &trial->tile->state, mode, levels, transform_count, shape,
+        trial->block_x, trial->block_y, trial->block_width, trial->block_height);
+    return m3_rd_end_trial(trial, status, tell_bits);
 }
 
 EncStatus enc_ac8x8_rd_transaction_trial(
@@ -2432,15 +2422,57 @@ static EncStatus m3_rd_select_and_write(
         block_x, block_y, block_width, block_height);
 }
 
+static EncStatus m3_rd_large_partition_axis(
+    EncAc8x8RdTile *tile, size_t row, size_t column,
+    size_t width, size_t height, int axis);
+
+EncStatus enc_rect_rd_trial(
+    void *transaction, void *trial_state, uint8_t axis, size_t *tell_bits) {
+    EncAc8x8RdTransaction *trial = transaction;
+    void *saved;
+    EncStatus status;
+    if (!trial || !trial->tile || !trial_state || !tell_bits ||
+        axis > ENC_PRED_VERTICAL) return ENC_INVALID_ARGUMENT;
+    status = m3_rd_begin_trial(trial);
+    if (status != ENC_OK) return status;
+    saved = trial->tile->opaque;
+    trial->tile->opaque = trial_state;
+    status = m3_rd_large_partition_axis(
+        trial->tile, trial->block_y / 4U, trial->block_x / 4U, 4U, 4U, axis);
+    trial->tile->opaque = saved;
+    return m3_rd_end_trial(trial, status, tell_bits);
+}
+
+static EncStatus m3_rd_choose_split(
+    EncAc8x8RdTile *tile, size_t row, size_t column, uint8_t *axis) {
+    EncAc8x8RdTransaction trial;
+    trial.tile = tile;
+    trial.block_x = column * 4U;
+    trial.block_y = row * 4U;
+    return tile->choose_split(tile->opaque, &trial, trial.block_x, trial.block_y, axis);
+}
+
 static EncStatus m3_rd_large_partition(
     EncAc8x8RdTile *tile, size_t row, size_t column,
     size_t width, size_t height) {
+    uint8_t axis = ENC_PRED_KEEP;
+    if (tile->choose_split && width == 4U && height == 4U &&
+        (column + 4U) * 4U <= tile->state.width && (row + 4U) * 4U <= tile->state.height) {
+        EncStatus status = m3_rd_choose_split(tile, row, column, &axis);
+        if (status != ENC_OK) return status;
+        if (axis > ENC_PRED_VERTICAL) return ENC_INVALID_ARGUMENT;
+    }
+    return m3_rd_large_partition_axis(tile, row, column, width, height, axis);
+}
+
+static EncStatus m3_rd_large_partition_axis(
+    EncAc8x8RdTile *tile, size_t row, size_t column,
+    size_t width, size_t height, int axis) {
     EncM3TileState *state = &tile->state;
     size_t mi_columns = ((state->width + 7U) / 8U) * 2U;
     size_t mi_rows = ((state->height + 7U) / 8U) * 2U;
     int forced;
     int boundary;
-    int axis;
     size_t split_context;
     size_t rect_context;
     size_t extension_context;
@@ -2460,7 +2492,7 @@ static EncStatus m3_rd_large_partition(
         return m3_rd_large_partition(
             tile, row, column + width / 2U, width / 2U, height);
     }
-    if (width <= 4U && height <= 4U) {
+    if (width <= 4U && height <= 4U && axis == ENC_PRED_KEEP) {
         m3_partition_contexts(
             state, row, column, width, height, 1,
             &split_context, &rect_context, &extension_context);
@@ -2479,7 +2511,7 @@ static EncStatus m3_rd_large_partition(
     }
     boundary = m3_partial_boundary_axis(
         mi_rows, mi_columns, row, column, width, height);
-    axis = height >= width ? 1 : 2;
+    if (axis == ENC_PRED_KEEP) axis = height >= width ? 1 : 2;
     m3_partition_contexts(
         state, row, column, width, height, axis,
         &split_context, &rect_context, &extension_context);
@@ -2576,7 +2608,8 @@ static EncStatus m3_rd_grid_tile_q(
     void *data, size_t capacity, size_t *size,
     size_t width, size_t height, unsigned int qindex,
     EncAc8x8RdLeafSearch search,
-    EncPartitionRdLeafSearch partition_search, void *opaque, const uint8_t *units) {
+    EncPartitionRdLeafSearch partition_search, void *opaque, const uint8_t *units,
+    EncRdSplitSearch choose_split) {
     EncAc8x8RdTile tile;
     size_t block_count;
     size_t index;
@@ -2630,6 +2663,7 @@ static EncStatus m3_rd_grid_tile_q(
     }
     tile.search = search;
     tile.partition_search = partition_search;
+    tile.choose_split = choose_split;
     tile.opaque = opaque;
     if (width <= 16U && height <= 16U) {
         status = m3_rd_partition(&tile, 0U, 0U, 64U);
@@ -2679,7 +2713,7 @@ EncStatus enc_ac8x8_rd_grid_tile_q(
     EncAc8x8RdLeafSearch search, void *opaque) {
     return m3_rd_grid_tile_q(
         data, capacity, size, width, height, qindex,
-        search, 0, opaque, 0);
+        search, 0, opaque, 0, 0);
 }
 
 EncStatus enc_ac8x8_restored_tile(
@@ -2688,7 +2722,7 @@ EncStatus enc_ac8x8_restored_tile(
     EncAc8x8RdLeafSearch replay, void *opaque, const uint8_t *units) {
     if (!units || width <= 64U || height <= 64U) return ENC_INVALID_ARGUMENT;
     return m3_rd_grid_tile_q(data, capacity, size, width, height, qindex,
-                             replay, 0, opaque, units);
+                             replay, 0, opaque, units, 0);
 }
 
 EncStatus enc_partition_rd_grid_tile_q(
@@ -2697,7 +2731,18 @@ EncStatus enc_partition_rd_grid_tile_q(
     EncPartitionRdLeafSearch search, void *opaque) {
     return m3_rd_grid_tile_q(
         data, capacity, size, width, height, qindex,
-        0, search, opaque, 0);
+        0, search, opaque, 0, 0);
+}
+
+EncStatus enc_rect_rd_grid_tile_q(
+    void *data, size_t capacity, size_t *size,
+    size_t width, size_t height, unsigned int qindex,
+    EncPartitionRdLeafSearch search, void *opaque, EncRdSplitSearch choose_split) {
+    if (!choose_split || width < 16U || height < 16U || (width == 16U && height == 16U)) {
+        return ENC_INVALID_ARGUMENT;
+    }
+    return m3_rd_grid_tile_q(data, capacity, size, width, height, qindex,
+                             0, search, opaque, 0, choose_split);
 }
 
 static EncStatus write_m3_leaf_tail(
@@ -3783,6 +3828,7 @@ static EncStatus m3_rd_yuv_chroma_grid_tile_q(
     }
     tile.search = search;
     tile.partition_search = partition_search;
+    tile.choose_split = 0;
     tile.opaque = opaque;
     status = ENC_OK;
     for (row = 0U;

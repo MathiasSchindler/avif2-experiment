@@ -735,8 +735,8 @@
   },
   "reduced_heavy_gate": {
     "maximum_resident_set_kib": 180492,
-    "report": "experimental/encoder/metrics/blocky-m1-gate-reduced-heavy.json",
-    "report_sha256": "d2f43c9502ed554d5901316a4c755b042616e5cc4cb5b3def5b4a6c3cca8465e",
+    "superseded_by": "experimental/encoder/metrics/blocky-m1-gate.json",
+    "archived_report_sha256": "d2f43c9502ed554d5901316a4c755b042616e5cc4cb5b3def5b4a6c3cca8465e",
     "scope_note": "Intentionally omitted the 14-image prepared corpus, so it is supporting evidence rather than the admission gate.",
     "status": "blocked",
     "summary": {

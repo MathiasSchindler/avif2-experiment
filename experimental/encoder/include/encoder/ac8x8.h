@@ -58,6 +58,8 @@ typedef struct {
     int admitted;
     int rd_broad_selected;
     int rd_partition_selected;
+    size_t rd_horizontal_splits;
+    size_t rd_vertical_splits;
     uint8_t cdef_strength;
     size_t restoration_units;
     size_t adst_blocks;
@@ -106,6 +108,8 @@ typedef struct {
     size_t rd_partition_counts[2U];
     size_t rd_transform_counts[2U];
     size_t rd_qdelta_trials;
+    size_t rd_horizontal_splits;
+    size_t rd_vertical_splits;
     size_t cfl_blocks;
     unsigned int qindex;
     EncM3PixelFormat format;

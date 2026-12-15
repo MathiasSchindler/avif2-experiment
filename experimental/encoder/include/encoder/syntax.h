@@ -309,6 +309,19 @@ EncStatus enc_partition_rd_grid_tile_q(
     void *data, size_t capacity, size_t *size,
     size_t width, size_t height, unsigned int qindex,
     EncPartitionRdLeafSearch search, void *opaque);
+enum {
+    ENC_PRED_KEEP = 0,
+    ENC_PRED_HORIZONTAL,
+    ENC_PRED_VERTICAL
+};
+typedef EncStatus (*EncRdSplitSearch)(
+    void *opaque, void *transaction, size_t x, size_t y, uint8_t *axis);
+EncStatus enc_rect_rd_trial(
+    void *transaction, void *trial_state, uint8_t axis, size_t *tell_bits);
+EncStatus enc_rect_rd_grid_tile_q(
+    void *data, size_t capacity, size_t *size,
+    size_t width, size_t height, unsigned int qindex,
+    EncPartitionRdLeafSearch search, void *opaque, EncRdSplitSearch choose_split);
 EncStatus enc_partition_rd_yuv_chroma_grid_tile_q(
     void *data, size_t capacity, size_t *size,
     size_t width, size_t height,

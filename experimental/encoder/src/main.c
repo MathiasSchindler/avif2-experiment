@@ -588,6 +588,10 @@ static int run_i400_image_encode(const char *input_path,
             ac_result.deblock_mask);
         report_error(" rd_partition_selected=");
         report_u64(ac_result.rd_partition_selected != 0);
+        report_error(" rd_horizontal_splits=");
+        report_u64(ac_result.rd_horizontal_splits);
+        report_error(" rd_vertical_splits=");
+        report_u64(ac_result.rd_vertical_splits);
         report_error(" cdef_strength=");
         report_u64(ac_result.cdef_strength);
         report_error(" restoration_units=");

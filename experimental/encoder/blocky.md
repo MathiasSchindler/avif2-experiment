@@ -8,7 +8,8 @@ describe the encoder at each milestone, not the defaults of the current build.
 `make -C experimental/encoder blocky-quality-gate` runs the default CLI and a
 separate core encode of every input, compares OBU bytes and checks **actual
 reconstructed pixels** against AVM and the project decoder. See the
-[current report](metrics/blocky-quality-gate.json) and [streams](metrics/blocky-quality-gate/).
+[current report](metrics/astra-p1-gate.json) and [Astra P1 results](docs/plan-astra.md#priority-1-prediction-partitions).
+The following figures are the [pre-Astra baseline](metrics/blocky-quality-gate.json).
 
 - All 38 cases passed: eight Baya qindices in three formats and 14 full
   prepared grayscale images. The aggregate Baya operating points moved from
@@ -332,7 +333,9 @@ Status: **bounded I400 subset admitted**. Full 16x16 leaves now trial skip
 and DC against four 8x8 transforms. Full-transform skip uses context zero;
 coefficient signs still use neighboring state. The current gate includes
 mixed-tree wins on Hong Kong Harbour, Pastel Chalks and Toco Toucan. Color
-and partial leaves retain the fixed tree; general rectangular search is open.
+and partial leaves retain the fixed tree. [Astra P1](docs/plan-astra.md)
+adds one level of adaptive horizontal/vertical I400 prediction splits;
+deeper and more general rectangular search remains open.
 
 Do not begin with the entire AV2 partition universe. Add a small set of legal
 choices around the existing fixed tree and production transform shapes.
