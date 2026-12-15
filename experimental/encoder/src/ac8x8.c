@@ -26,7 +26,8 @@ enum {
     RD_JOINT,
     RD_TRANSFORMS,
     RD_LARGE_AC,
-    RD_FLEX
+    RD_FLEX,
+    RD_TRELLIS
 };
 
 enum {
@@ -562,6 +563,104 @@ static uint32_t inverse8_trial(
     return error;
 }
 
+enum { TRELLIS_WIDTH = 4, TRELLIS_CHOICES = 5, TRELLIS_POSITIONS = ENC_AC8X8_MAX_NONZERO_BROAD };
+
+typedef struct {
+    int16_t levels[64];
+    uint64_t cost, sse;
+    size_t rate_q4, parent;
+} EncTrellisPath;
+
+static int trellis_better(const EncTrellisPath *a, const EncTrellisPath *b) {
+    return candidate_better(a->cost, a->sse, a->rate_q4, a->levels,
+                            b->cost, b->sse, b->rate_q4, b->levels);
+}
+
+/* Unvisited positions retain their original levels. Each state is therefore
+ * a complete encodable block, including its own EOB and adaptive rate. */
+static EncStatus trellis8(const EncTxRate *prefix, const uint8_t samples[64],
+    const uint8_t prediction[64], uint32_t q, const int16_t seed[64],
+    const int analysis[64], const uint8_t *positions, size_t count,
+    size_t allowance_q4, EncTrellisPath *winner, size_t *seed_rate_q4, size_t *trials) {
+    /* For a two-position search we can retain every first edit. */
+    const size_t width = count == 2U ? TRELLIS_CHOICES : TRELLIS_WIDTH;
+    EncTrellisPath paths[2][TRELLIS_CHOICES];
+    EncInverse8 sums[2][TRELLIS_CHOICES];
+    EncTrellisPath *initial = &paths[0][0];
+    size_t active = 1;
+    uint8_t decoded[64];
+    enc_memory_fill(&sums[0][0], 0, sizeof(EncInverse8));
+    for (size_t i = 0; i < 64; ++i) {
+        initial->levels[i] = seed[i];
+        if (seed[i]) inverse8_commit(&sums[0][0], bases8[0], i, 0, seed[i], q);
+    }
+    EncStatus status = enc_rd_tx_rate_q4(prefix, seed, &initial->rate_q4);
+    if (status != ENC_OK) return status;
+    initial->sse = reconstruct8(samples, seed, prediction, q, decoded);
+    initial->cost = rd_cost(initial->sse * 16U, initial->rate_q4, q);
+    initial->parent = 0;
+    *winner = *initial;
+    uint64_t ceiling = initial->sse;
+    *seed_rate_q4 = initial->rate_q4;
+    size_t budget = initial->rate_q4 + allowance_q4;
+    for (size_t depth = 0; depth < count; ++depth) {
+        size_t src = depth & 1U, dst = src ^ 1U;
+        size_t pos = positions[depth];
+        int level = seed[pos];
+        int sign = level < 0 || (!level && analysis[pos] < 0) ? -1 : 1;
+        int ideal = clip_int(-127, 127, analysis[pos] * 8 / (int)q);
+        int values[TRELLIS_CHOICES] = {level, 0, level - sign, level + sign, ideal};
+        size_t used = 0, worst = 0;
+        for (size_t parent = 0; parent < active; ++parent) {
+            const EncTrellisPath *path = &paths[src][parent];
+            for (size_t j = 0; j < TRELLIS_CHOICES; ++j) {
+                int value = values[j];
+                if (value < -127 || value > 127 || value * sign < 0) continue;
+                size_t prior = 0;
+                while (prior < j && values[prior] != value) ++prior;
+                if (prior < j) continue;
+                EncTrellisPath candidate = *path;
+                candidate.parent = parent;
+                if (j) {
+                    ++*trials;
+                    uint64_t limit = depth + 1 == count ? ceiling : used == width ?
+                        paths[dst][worst].cost / (4096U * 16U) : UINT64_MAX;
+                    if (limit < ceiling) limit = ceiling;
+                    candidate.sse = inverse8_trial(&sums[src][parent], bases8[0], pos,
+                        level, value, q, samples, prediction, limit);
+                    if (candidate.sse > limit) continue;
+                    candidate.levels[pos] = (int16_t)value;
+                    status = enc_rd_tx_rate_q4(prefix, candidate.levels, &candidate.rate_q4);
+                    if (status != ENC_OK) return status;
+                    candidate.cost = rd_cost(candidate.sse * 16U, candidate.rate_q4, q);
+                }
+                /* Temporary increases can unlock a joint gain. The final
+                 * choice may use only bits saved by earlier transforms. */
+                if (candidate.sse <= ceiling && candidate.rate_q4 <= budget &&
+                    candidate.cost < winner->cost) *winner = candidate;
+                if (depth + 1 == count) continue;
+                if (used < width) {
+                    paths[dst][used++] = candidate;
+                } else {
+                    if (!trellis_better(&candidate, &paths[dst][worst])) continue;
+                    paths[dst][worst] = candidate;
+                }
+                worst = 0;
+                for (size_t k = 1; k < used; ++k) {
+                    if (trellis_better(&paths[dst][worst], &paths[dst][k])) worst = k;
+                }
+            }
+        }
+        for (size_t k = 0; k < used; ++k) {
+            const EncTrellisPath *path = &paths[dst][k];
+            sums[dst][k] = sums[src][path->parent];
+            inverse8_commit(&sums[dst][k], bases8[0], pos, level, path->levels[pos], q);
+        }
+        active = used;
+    }
+    return ENC_OK;
+}
+
 /* In the first low-band sweep only eight positions can be nonzero. All trials
  * start at the same pristine CDFs and zero skip/sign contexts for this pass. */
 typedef struct {
@@ -614,17 +713,19 @@ static EncStatus search_block_range(
     uint64_t *best_sse, uint64_t *best_cost, size_t *best_rate) {
     uint32_t q = qlookup(qindex);
     size_t index;
+    size_t nonzero = nonzero_count(best);
     for (index = start; index < end; ++index) {
         size_t position = positions[index];
-        int ideal = round_shift(analysis[position] * 8, 0U) / (int)q;
+        int ideal = analysis[position] * 8 / (int)q;
         int choices[6U];
         size_t choice;
-        int16_t local[64U];
+        int16_t trial[64U];
+        int16_t local = best[position];
         uint64_t local_sse = *best_sse;
         uint64_t local_cost = *best_cost;
         size_t local_rate = *best_rate;
-        size_t other_nonzero = nonzero_count(best) - (best[position] != 0);
-        for (choice = 0U; choice < 64U; ++choice) local[choice] = best[choice];
+        size_t other_nonzero = nonzero - (best[position] != 0);
+        for (choice = 0U; choice < 64U; ++choice) trial[choice] = best[choice];
         ideal = clip_int(-level_limit, level_limit, ideal);
         choices[0] = 0;
         choices[1] = ideal - 2;
@@ -633,36 +734,37 @@ static EncStatus search_block_range(
         choices[4] = ideal + 1;
         choices[5] = ideal + 2;
         for (choice = 0U; choice < 6U; ++choice) {
-            int16_t trial[64U];
             uint64_t sse;
             uint64_t cost;
             size_t rate;
-            size_t copy;
             int value = clip_int(-level_limit, level_limit, choices[choice]);
             if (value == best[position] || (value != 0 && other_nonzero >= nonzero_limit) ||
                 (choice > 1U && value == choices[choice - 1U])) continue;
             choices[choice] = value;
-            for (copy = 0U; copy < 64U; ++copy) trial[copy] = best[copy];
             trial[position] = (int16_t)value;
             /* Even a zero-bit residual cannot recover excess distortion. */
+            uint64_t ceiling = local_cost / 4096U;
             sse = inverse8_trial(inverse, basis, position, best[position], value,
-                                 q, samples, prediction, local_cost / 4096U);
-            if (sse > local_cost / 4096U) continue;
+                                 q, samples, prediction, ceiling);
+            if (sse > ceiling) continue;
             EncStatus status = cache ? trial_low_band_rate(cache, cdfs, trial, q_context, tx_token, &rate) :
                 enc_ac8x8_trial_rate(cdfs, trial, q_context, 0U, 0U, tx_token, &rate);
             if (status != ENC_OK) return status;
             cost = rd_cost(sse, rate, cost_q);
-            if (candidate_better(
-                    cost, sse, rate, trial,
-                    local_cost, local_sse, local_rate, local)) {
-                for (copy = 0U; copy < 64U; ++copy) local[copy] = trial[copy];
+            /* Only this level differs, including for magnitude and sign ties. */
+            if (cost < local_cost || (cost == local_cost &&
+                (sse < local_sse || (sse == local_sse &&
+                 (value * value < local * local ||
+                  (value * value == local * local && value < local)))))) {
+                local = (int16_t)value;
                 local_sse = sse;
                 local_cost = cost;
                 local_rate = rate;
             }
         }
-        inverse8_commit(inverse, basis, position, best[position], local[position], q);
-        best[position] = local[position];
+        inverse8_commit(inverse, basis, position, best[position], local, q);
+        best[position] = local;
+        nonzero = other_nonzero + (local != 0);
         *best_sse = local_sse;
         *best_cost = local_cost;
         *best_rate = local_rate;
@@ -683,26 +785,25 @@ static EncStatus search_block_refine(
     for (index = 0U; index < position_count; ++index) {
         size_t position = positions[index];
         int base = (int)best[position];
-        int choices[4U];
+        int choices[3U];
+        int16_t trial[64U];
+        size_t other_nonzero = nonzero_count(best) - (base != 0);
+        for (size_t i = 0; i < 64; ++i) trial[i] = best[i];
         size_t choice;
         choices[0] = 0;
         choices[1] = base - 1;
         choices[2] = base + 1;
-        choices[3] = base;
-        for (choice = 0U; choice < 4U; ++choice) {
-            int16_t trial[64U];
+        for (choice = 0U; choice < 3U; ++choice) {
             uint64_t sse;
             uint64_t cost;
             size_t rate;
-            size_t copy;
             int value = clip_int(-level_limit, level_limit, choices[choice]);
-            if (value == base) continue;
-            for (copy = 0U; copy < 64U; ++copy) trial[copy] = best[copy];
+            if (value == base || (value && other_nonzero >= nonzero_limit)) continue;
             trial[position] = (int16_t)value;
-            if (nonzero_count(trial) > nonzero_limit) continue;
+            uint64_t ceiling = *best_cost / 4096U;
             sse = inverse8_trial(inverse, bases8[0], position, base, value,
-                                 q, samples, prediction, *best_cost / 4096U);
-            if (sse > *best_cost / 4096U) continue;
+                                 q, samples, prediction, ceiling);
+            if (sse > ceiling) continue;
             EncStatus status = enc_ac8x8_trial_rate(
                 cdfs, trial, q_context, 0U, 0U, 0U, &rate);
             if (status != ENC_OK) return status;
@@ -1431,6 +1532,9 @@ typedef struct {
     const uint8_t *incumbent_reconstruction;
     size_t incumbent_stride;
     int replay;
+    int trellis;
+    size_t trellis_credit_q4;
+    uint32_t *prefix_q4;
     int partition_search;
     int broad;
     uint8_t *stored_shapes;
@@ -1457,6 +1561,68 @@ static uint16_t rd_shape(const EncAc8x8RdSearchState *state, size_t index) {
     uint16_t shape = state->stored_shapes ? state->stored_shapes[index] : 0U;
     if (state->shape_high) shape |= (uint16_t)state->shape_high[index] << 8;
     return shape;
+}
+
+static EncStatus rd_trellis_transform(EncAc8x8RdSearchState *state, void *transaction,
+    uint8_t mode, uint16_t shape, int16_t levels[4][64], size_t tx,
+    const uint8_t samples[64], const uint8_t prediction[64]) {
+    uint8_t positions[TRELLIS_POSITIONS];
+    size_t count = 0, old_eob = 0;
+    for (size_t i = 64; i && count < TRELLIS_POSITIONS; --i) {
+        uint8_t pos = scan8[i - 1];
+        if (levels[tx][pos]) {
+            if (!count) old_eob = i;
+            positions[count++] = pos;
+        }
+    }
+    if (!count && state->trellis_credit_q4 < 16U) return ENC_OK;
+    int analysis[64];
+    forward_basis8(samples, prediction, analysis, bases8[0], 8U);
+    /* Re-estimate the DC term and the strongest omitted AC on the actual
+     * reconstructed edges, which can differ from the original pass. */
+    if (!levels[tx][0] && count < TRELLIS_POSITIONS) positions[count++] = 0;
+    if (state->trellis_credit_q4 >= 16U && count < TRELLIS_POSITIONS) {
+        size_t missing = 0;
+        int peak = 0;
+        for (size_t i = 1; i < 64; ++i) {
+            size_t pos = scan8[i];
+            int magnitude = analysis[pos] < 0 ? -analysis[pos] : analysis[pos];
+            if (!levels[tx][pos] && magnitude > peak) {
+                peak = magnitude;
+                missing = pos;
+            }
+        }
+        if (missing) positions[count++] = (uint8_t)missing;
+    }
+    EncTxRate prefix;
+    EncStatus status = enc_rd_tx_prefix(transaction, mode, shape, &levels[0][0], tx, &prefix);
+    if (status != ENC_OK) return status;
+    EncTrellisPath winner;
+    size_t original_rate;
+    size_t allowance = state->trellis_credit_q4 / 2U;
+    if (allowance > 24U * 16U) allowance = 24U * 16U;
+    status = trellis8(&prefix, samples, prediction, qlookup(state->qindex),
+        levels[tx], analysis, positions, count, allowance, &winner, &original_rate,
+        &state->tree.trellis_trials);
+    enc_range_writer_undo_cdfs(&prefix.writer);
+    if (status != ENC_OK) return status;
+    int changed = 0;
+    for (size_t i = 0; i < count; ++i) {
+        size_t pos = positions[i];
+        if (winner.levels[pos] == levels[tx][pos]) continue;
+        levels[tx][pos] = winner.levels[pos];
+        state->stored_levels[(state->stored_level_index + tx) * 64 + pos] = winner.levels[pos];
+        ++changed;
+    }
+    if (changed) {
+        if (winner.rate_q4 > original_rate) state->trellis_credit_q4 -= winner.rate_q4 - original_rate;
+        ++state->tree.trellis_blocks;
+        state->tree.trellis_joint += changed > 1;
+        size_t eob = 64U;
+        while (eob && !winner.levels[scan8[eob - 1]]) --eob;
+        state->tree.trellis_eob += eob != old_eob;
+    }
+    return ENC_OK;
 }
 
 static void rd_record_search_telemetry(
@@ -1674,6 +1840,18 @@ static EncStatus rd_select_transaction_leaf(
             state->superblock_y = superblock_y;
         }
         *selected_mode = state->stored_modes[state->stored_mode_index];
+        if (state->prefix_q4) {
+            uint32_t *before = &state->prefix_q4[state->stored_level_index];
+            uint32_t now = enc_rd_prefix_q4(transaction);
+            if (state->trellis) {
+                /* Reset at each leaf: adaptation changes later symbol costs.
+                 * Only reinvest savings that actually survived in the writer. */
+                uint32_t target = *before - *before / 128U;
+                state->trellis_credit_q4 = now < target ? target - now : 0U;
+            } else {
+                *before = now;
+            }
+        }
         for (tx = 0U; tx < transform_count; ++tx) {
             size_t tx_x = (tx % (leaf_width / 8U)) * 8U;
             size_t tx_y = (tx / (leaf_width / 8U)) * 8U;
@@ -1702,6 +1880,12 @@ static EncStatus rd_select_transaction_leaf(
                     ENC_RD_BLEND8, prediction);
             uint16_t shape = rd_shape(state, state->stored_mode_index);
             unsigned int tx_token = enc_rd_tx_token(shape, tx);
+            if (state->trellis && !tx_token && shape != ENC_RD_IDENTITY &&
+                leaf_x + tx_x + 8U <= state->width && leaf_y + tx_y + 8U <= state->height) {
+                EncStatus status = rd_trellis_transform(state, transaction, *selected_mode,
+                    shape, selected_levels, tx, samples, prediction);
+                if (status != ENC_OK) return status;
+            }
             if (shape == ENC_RD_IDENTITY || (tx_token && has_ac8(selected_levels[tx]))) {
                 unsigned int type = shape == ENC_RD_IDENTITY ? 9U : tx8_type(*selected_mode, tx_token);
                 if (type >= sizeof(bases8) / sizeof(bases8[0])) return ENC_INVALID_ARGUMENT;
@@ -1731,6 +1915,24 @@ static EncStatus rd_select_transaction_leaf(
                     break;
                 }
             }
+        }
+        if (state->trellis) {
+            size_t kind = 0;
+            unsigned int previous = UINT8_MAX;
+            int mixed = 0;
+            uint16_t shape = rd_shape(state, state->stored_mode_index);
+            for (tx = 0; tx < transform_count; ++tx) {
+                if (has_ac8(selected_levels[tx])) {
+                    kind = 2;
+                    unsigned int token = enc_rd_tx_token(shape, tx);
+                    if (previous != UINT8_MAX && previous != token) mixed = 1;
+                    previous = token;
+                } else if (!kind && selected_levels[tx][0]) {
+                    kind = 1;
+                }
+            }
+            state->tree.tx_mixed += mixed;
+            ++state->residual_counts[kind];
         }
         state->stored_level_index += transform_count;
         ++state->stored_mode_index;
@@ -2134,9 +2336,11 @@ static EncStatus partition_rd_select_transaction_leaf(
                 state->squared_error += reconstruct_rect(samples, levels, leaf_width, leaf_height,
                     prediction, 0U, qlookup(state->qindex), decoded, UINT64_MAX);
                 ++state->ac_blocks;
+                if (state->trellis) ++state->residual_counts[2];
             } else {
                 state->squared_error += reconstruct_dc16(
                     samples, levels[0], prediction, qlookup(state->qindex), decoded);
+                if (state->trellis) ++state->residual_counts[levels[0] != 0];
             }
             for (y = 0U; y < leaf_height; ++y) {
                 for (x = 0U; x < leaf_width; ++x) {
@@ -2889,6 +3093,8 @@ static EncStatus enc_ac8x8_i400_rd_transaction_workspace(
     size_t tile_size;
     size_t selected_size = 0U;
     uint64_t selected_error = 0U;
+    int trellis = partition_search == RD_TRELLIS;
+    int bounded_seed = 0;
     size_t row;
     EncStatus status;
     if (broad || partition_search) {
@@ -2925,6 +3131,41 @@ static EncStatus enc_ac8x8_i400_rd_transaction_workspace(
     cursor += m3_layout.block_count;
     shapes = cursor;
     cursor += m3_layout.block_count;
+    /* The first five staging maps belong to P3. Retain the last admitted
+     * syntax decisions after them, and signed byte levels beyond the
+     * restoration scratch. Neither region is needed to pack the frame. */
+    _Static_assert(ENC_AC8X8_LEVEL_LIMIT_BROAD <= INT8_MAX, "saved levels fit in one byte");
+    size_t blocks = m3_layout.block_count;
+    int eligible = width >= 16U && height >= 16U && (width > 64U || height > 64U);
+    size_t alignment = _Alignof(uint32_t);
+    size_t map_bytes = 9U + 2U * sizeof(uint32_t);
+    if (eligible && (blocks > (m3_layout.stream_capacity - alignment) / map_bytes ||
+        3U * m3_layout.pixel_count + m3_layout.stream_capacity +
+        m3_layout.padded_pixel_count > m3_layout.size)) return ENC_OUT_OF_SPACE;
+    uint8_t *seed = cursor + 5U * blocks;
+    uint8_t *prefix_space = seed + 1U + 4U * blocks;
+    size_t misalignment = (uintptr_t)prefix_space % alignment;
+    if (misalignment) prefix_space += alignment - misalignment;
+    uint32_t *prefix_q4 = (uint32_t *)(void *)prefix_space;
+    if (eligible) {
+        search.prefix_q4 = trellis ? prefix_q4 : prefix_q4 + blocks;
+        if (!trellis) enc_memory_fill(search.prefix_q4, 0U, blocks * sizeof(*prefix_q4));
+    }
+    int8_t *seed_levels = (int8_t *)(bounded_reference - m3_layout.padded_pixel_count);
+    if (trellis) {
+        if (!eligible || !seed[0]) return ENC_OK;
+        bounded_seed = seed[0] == UINT8_MAX;
+        partition_search = bounded_seed ? RD_FIXED : seed[0] - 1;
+        broad = current.rd_broad_selected;
+    } else if (eligible && !partition_search && !broad) {
+        seed[0] = 0;
+        /* The bounded AC encode just left its levels in this slot. */
+        if (current.admitted) {
+            seed[0] = UINT8_MAX;
+            enc_memory_fill(seed + 1U, 0U, 2U * blocks);
+            for (size_t i = 0; i < blocks * 64U; ++i) seed_levels[i] = (int8_t)levels[i];
+        }
+    }
     int fixed_tx = partition_search == RD_LARGE_AC;
     if (partition_search == RD_EXTENDED || fixed_tx) {
         /* Keep the fixed angular modes alongside the joint split and TX maps.
@@ -2941,9 +3182,11 @@ static EncStatus enc_ac8x8_i400_rd_transaction_workspace(
             if (m3_layout.block_count > m3_layout.stream_capacity / 5U) return ENC_OUT_OF_SPACE;
             search.shape_high = cursor + 4U * m3_layout.block_count;
         }
-        if (partition_search == RD_TREE) enc_memory_fill(splits, 0U, m3_layout.block_count);
+        if (partition_search == RD_TREE && !trellis) enc_memory_fill(splits, 0U, m3_layout.block_count);
         enc_memory_fill(search.tx_map, 0U, m3_layout.block_count);
         search.trial_limit = UINT64_MAX;
+    } else if (partition_search == RD_RECT && trellis) {
+        splits = cursor;
     } else if (partition_search == RD_RECT) {
         /* The bounded stream staging slot is idle throughout RD and replay. */
         size_t index = 0U;
@@ -2996,7 +3239,8 @@ static EncStatus enc_ac8x8_i400_rd_transaction_workspace(
     search.incumbent_reconstruction = splits || partition_search >= RD_ANGULAR
         ? bounded_reference : reconstruction;
     search.incumbent_stride = width;
-    search.replay = 0;
+    search.replay = trellis;
+    search.trellis = trellis;
     search.partition_search = partition_search;
     search.broad = broad;
     search.adst_blocks = 0U;
@@ -3009,26 +3253,54 @@ static EncStatus enc_ac8x8_i400_rd_transaction_workspace(
         search.partition_counts[row] = 0U;
         search.transform_counts[row] = 0U;
     }
-    enc_memory_fill(
-        levels, 0U, m3_layout.block_count * 64U * sizeof(*levels));
-    if (partition_search < RD_TRANSFORMS) {
+    if (trellis) {
+        for (size_t i = 0; i < blocks * 64U; ++i) levels[i] = seed_levels[i];
+        for (size_t i = 0; i < blocks; ++i) {
+            modes[i] = seed[1U + i];
+            shapes[i] = seed[1U + blocks + i];
+            if (search.shape_high) search.shape_high[i] = seed[1U + 2U * blocks + i];
+            if (splits) splits[i] = seed[1U + 3U * blocks + i];
+        }
+        if (bounded_seed) {
+            /* The bounded writer has no per-leaf trace. Obtain it only if
+             * that stream survived the entire search. */
+            search.trellis = 0;
+            status = rd_write_mono_tile(&search, tile, m3_layout.stream_capacity, &tile_size);
+            if (status != ENC_OK) return status;
+            if (search.squared_error != current.squared_error) return ENC_SIZE_MISMATCH;
+            search.trellis = 1;
+            search.superblock_x = search.superblock_y = SIZE_MAX;
+            search.stored_mode_index = search.stored_level_index = 0;
+            search.ac_blocks = search.searched_blocks = search.squared_error = 0;
+            enc_memory_fill(padded_reconstruction, 0U, m3_layout.padded_pixel_count);
+        }
+    } else {
+        enc_memory_fill(levels, 0U, blocks * 64U * sizeof(*levels));
+    }
+    if (!trellis && partition_search < RD_TRANSFORMS) {
         enc_memory_fill(modes, 0U, m3_layout.block_count);
         enc_memory_fill(shapes, 0U, m3_layout.block_count);
     }
     /* Both payload and candidate-stream staging are idle until replay. */
-    search.rates = rd_rate_cache(payload, 2U * m3_layout.stream_capacity);
+    search.rates = trellis ? 0 : rd_rate_cache(payload, 2U * m3_layout.stream_capacity);
     status = rd_write_mono_tile(&search, tile, m3_layout.stream_capacity,
                                 &tile_size);
     search.rates = 0;
     if (status != ENC_OK) {
-        if (broad || partition_search) return status;
+        if (trellis || broad || partition_search) return status;
         *result = current;
         rd_record_search_telemetry(result, &search);
         return ENC_OK;
     }
-    if (partition_search == RD_TREE) result->tree = search.tree;
-    if (splits || partition_search >= RD_ANGULAR) {
-        if (partition_search == RD_FLEX ?
+    if (trellis) {
+        result->tree.trellis_trials = search.tree.trellis_trials;
+        result->candidate_trials += search.tree.trellis_trials;
+        if (!search.tree.trellis_blocks) return ENC_OK;
+        search.trellis = 0;
+        search.prefix_q4 = 0;
+    } else if (partition_search == RD_TREE) result->tree = search.tree;
+    if (trellis || splits || partition_search >= RD_ANGULAR) {
+        if (!trellis && (partition_search == RD_FLEX ?
             !(search.tree.tx_mixed || search.tree.tx_8x16 || search.tree.tx_16x8 ||
               search.tree.tx_wide16 || search.tree.tx_identity ||
               search.tree.tx_vert || search.tree.tx_horiz) :
@@ -3036,7 +3308,7 @@ static EncStatus enc_ac8x8_i400_rd_transaction_workspace(
             !(search.tree.tx_hybrid || search.tree.tx_flip || search.adst_blocks ||
               search.tree.tx_ac16) :
             !(search.horizontal_splits || search.vertical_splits || search.tree.large ||
-              search.tree.angular)) {
+              search.tree.angular))) {
             result->candidate_trials = search.trials;
             return ENC_OK;
         }
@@ -3060,12 +3332,12 @@ static EncStatus enc_ac8x8_i400_rd_transaction_workspace(
     status = rd_write_mono_tile(&search, tile, m3_layout.stream_capacity,
                                 &tile_size);
     if (status != ENC_OK) {
-        if (broad || partition_search) return status;
+        if (trellis || broad || partition_search) return status;
         *result = current;
         rd_record_search_telemetry(result, &search);
         return ENC_OK;
     }
-    if (splits || partition_search >= RD_ANGULAR) {
+    if (trellis || splits || partition_search >= RD_ANGULAR) {
         if (selected_size != tile_size || selected_error != search.squared_error) {
             return ENC_SIZE_MISMATCH;
         }
@@ -3135,18 +3407,18 @@ static EncStatus enc_ac8x8_i400_rd_transaction_workspace(
             }
         }
     }
-    if ((broad || partition_search) &&
-        ((partition_search && !splits && partition_search < RD_ANGULAR &&
+    if ((trellis || broad || partition_search) &&
+        ((!trellis && partition_search && !splits && partition_search < RD_ANGULAR &&
           search.transform_counts[1U] == 0U &&
           !search.adst_blocks && !search.tree.angular) ||
          candidate_size > current.stream_size ||
          search.squared_error > current.squared_error ||
          (candidate_size == current.stream_size &&
           search.squared_error == current.squared_error))) {
-        result->candidate_trials = search.trials;
+        if (!trellis) result->candidate_trials = search.trials;
         result->candidate_stream_size = candidate_size;
         result->candidate_squared_error = search.squared_error;
-        if (partition_search && !splits && partition_search < RD_ANGULAR) {
+        if (!trellis && partition_search && !splits && partition_search < RD_ANGULAR) {
             for (row = 0U; row < 2U; ++row) {
                 result->rd_partition_counts[row] = search.partition_counts[row];
                 result->rd_transform_counts[row] = search.transform_counts[row];
@@ -3154,11 +3426,11 @@ static EncStatus enc_ac8x8_i400_rd_transaction_workspace(
         }
         return ENC_OK;
     }
-    if (extended && current.deblock_mask &&
+    if ((extended || trellis) && current.deblock_mask &&
         enc_deblock_boundary_sse(padded_reconstruction, m3_layout.padded_width,
                                  input, stride, width, height, 8U) >
         enc_deblock_boundary_sse(reconstruction, width, input, stride, width, height, 8U)) {
-        result->candidate_trials = search.trials;
+        if (!trellis) result->candidate_trials = search.trials;
         return ENC_OK;
     }
     /*
@@ -3167,7 +3439,7 @@ static EncStatus enc_ac8x8_i400_rd_transaction_workspace(
      * strictly lower. The M1 partial-edge candidate remains diagnostic;
      * the wide and adaptive passes use the padded reference dimensions.
      */
-    if ((!broad && !partition_search && ((width & 15U) != 0U || (height & 15U) != 0U)) ||
+    if ((!trellis && !broad && !partition_search && ((width & 15U) != 0U || (height & 15U) != 0U)) ||
         candidate_size > stream_capacity ||
         search.squared_error > current.squared_error ||
         rd_cost(search.squared_error, candidate_size * 8U, qlookup(qindex)) >=
@@ -3200,6 +3472,35 @@ static EncStatus enc_ac8x8_i400_rd_transaction_workspace(
     result->candidate_squared_error = search.squared_error;
     result->searched_blocks = search.searched_blocks;
     result->ac_blocks = search.ac_blocks;
+    if (trellis) {
+        result->tree.trellis_trials = search.tree.trellis_trials;
+        result->tree.trellis_blocks = search.tree.trellis_blocks;
+        result->tree.trellis_joint = search.tree.trellis_joint;
+        result->tree.trellis_eob = search.tree.trellis_eob;
+        result->tree.tx_mixed = search.tree.tx_mixed;
+        for (size_t i = 0; i < 3; ++i) result->rd_residual_counts[i] = search.residual_counts[i];
+        result->candidate_trials += search.tree.trellis_trials;
+        result->admitted = 1;
+        if (bounded_seed) {
+            enc_memory_fill(result->rd_mode_counts, 0, sizeof(result->rd_mode_counts));
+            result->rd_mode_counts[0] = search.stored_mode_index;
+        }
+        result->deblock_mask = filter.mask;
+        result->cdef_strength = filter.cdef;
+        result->restoration_units = restoration_units;
+        return ENC_OK;
+    }
+    if (eligible) {
+        seed[0] = (uint8_t)(partition_search + 1);
+        for (size_t i = 0; i < blocks; ++i) {
+            prefix_q4[i] = search.prefix_q4[i];
+            seed[1U + i] = modes[i];
+            seed[1U + blocks + i] = shapes[i];
+            if (search.shape_high) seed[1U + 2U * blocks + i] = search.shape_high[i];
+            if (splits) seed[1U + 3U * blocks + i] = splits[i];
+        }
+        for (size_t i = 0; i < blocks * 64U; ++i) seed_levels[i] = (int8_t)levels[i];
+    }
     rd_record_search_telemetry(result, &search);
     result->workspace_size = layout.size;
     result->qindex = qindex;
@@ -3294,10 +3595,15 @@ static EncStatus enc_ac8x8_i400_rd_workspace(
             result, RD_LARGE_AC, 0);
         if (status != ENC_OK) return status;
     }
-    return enc_ac8x8_i400_rd_transaction_workspace(
+    status = enc_ac8x8_i400_rd_transaction_workspace(
         input, width, height, stride, qindex, workspace, workspace_capacity,
         stream, stream_capacity, reconstruction, reconstruction_capacity,
         result, RD_FLEX, 0);
+    if (status != ENC_OK || !result->squared_error) return status;
+    return enc_ac8x8_i400_rd_transaction_workspace(
+        input, width, height, stride, qindex, workspace, workspace_capacity,
+        stream, stream_capacity, reconstruction, reconstruction_capacity,
+        result, RD_TRELLIS, 0);
 }
 
 static EncStatus enc_ac8x8_i400_partition_rd_workspace(

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 
+import hashlib
 import os
 import re
 import shutil
@@ -113,6 +114,31 @@ class Ac8x8ProductionTests(unittest.TestCase):
         self.assertEqual(rd, obu.read_bytes())
         self.assertNotEqual(rd, bounded)
         self.assertNotEqual(off, obu.read_bytes())
+
+    def test_trellis_joint_edits_and_eob_on_partial_superblock(self) -> None:
+        source = bytes(40 + 7 * (((3 * x - 2 * y) // 2) % 24)
+                       for y in range(17) for x in range(65))
+        stream, decoded, metrics = self.encode("trellis", source, 65, 17, 91, "rd")
+        for tool in ("blocks", "joint", "eob"):
+            self.assertRegex(metrics, rf"tree_trellis_{tool}=[1-9]")
+        self.assertLess(len(stream), 190)
+        self.assertLess(sum((a - b) ** 2 for a, b in zip(source, decoded)), 637073)
+        repeat, local = self.work / "repeat.obu", self.work / "local.raw"
+        subprocess.run([ENCODER / "build/ac8x8-color-gate-driver", self.work / "trellis.i400",
+                        "65", "17", "91", repeat, local, "i400"],
+                       check=True, capture_output=True, timeout=30)
+        self.assertEqual(repeat.read_bytes(), stream)
+        self.assertEqual(local.read_bytes(), decoded)
+
+    def test_rejected_trellis_retains_original_adaptive_stream(self) -> None:
+        full = (ROOT / "images/prepared/le896/chinnathurai-church/"
+                "source-896x896-gray8.i400").read_bytes()
+        source = b"".join(full[y * 896 + 384:y * 896 + 512] for y in range(384, 512))
+        stream, _, metrics = self.encode("trellis-off", source, 128, 128, 100, "rd")
+        self.assertRegex(metrics, r"tree_trellis_trials=[1-9]")
+        self.assertIn("tree_trellis_blocks=0", metrics)
+        self.assertEqual(hashlib.sha256(stream).hexdigest(),
+                         "6fa778ad3174ebfd3c891cd234b45cdb7fe434d8eb46fc1c53842832cfc261cc")
 
     def test_recursive_search_beats_adst_on_prepared_crop(self) -> None:
         full = (ROOT / "images/prepared/le896/chinnathurai-church/"

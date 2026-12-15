@@ -219,6 +219,18 @@ EncStatus enc_range_writer_literal(EncRangeWriter *writer, uint32_t value,
         writer->status = ENC_INVALID_ARGUMENT;
         return writer->status;
     }
+    if (writer->tell_only && bit_count) {
+        int count = writer->count + (int)bit_count;
+        size_t bytes = count < 0 ? 0U : 1U + ((unsigned int)count >> 3U);
+        if (writer->symbols_out > SIZE_MAX - bytes) {
+            writer->status = ENC_OVERFLOW;
+            return writer->status;
+        }
+        writer->range &= ~1U;
+        writer->symbols_out += bytes;
+        writer->count = count - (int)bytes * 8;
+        return ENC_OK;
+    }
     for (index = 0U; index < bit_count; ++index) {
         EncStatus status = enc_range_writer_bypass(
             writer, (value >> (bit_count - index - 1U)) & 1U);

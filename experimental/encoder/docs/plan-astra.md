@@ -45,7 +45,7 @@ comparable bytes. Do not infer frequency or benefit from an enable flag.
 | 1 | General adaptive partitioning | Bounded recursive search verified for I400, I420 and I444; see below. |
 | 2 | Complete directional prediction, MRLS and chroma modes | Bounded joint search verified in all three formats. UV Smooth and outward 16x16 UV remain excluded by parity; see below. |
 | 3 | Broader transform sizes and types | Bounded I400 search verified: independent 8x8 choices, 8x16/16x8 and wider 16x16 AC, one-axis transforms and full identity. |
-| 4 | Better coefficient optimization and trellis search | Compare a bounded ordinary trellis with existing zero/adjacent-level refinement. Cross-check tiny cases against exhaustive rate and distortion. |
+| 4 | Better coefficient optimization and trellis search | Bounded ordinary I400 DCT8 trellis verified against greedy refinement and exhaustive two-position searches. |
 | 5 | DIP and IBP | Implement data-driven and bi-directional intra predictors separately; verify their references, syntax, edge handling and incremental wins. |
 | 6 | TCQ and parity hiding | Add normative state transitions and parity constraints independently of ordinary trellis optimization. Test valid combinations, sign boundaries and tool-off decisions. |
 | 7 | Quantization matrices | Start with predefined matrices and matched inverse quantization. Consider custom signaling after measuring gains on textures and gradients. |
@@ -363,7 +363,90 @@ The static CLI grew from 393,448 to 409,112 bytes. Peak caller workspace
 stayed at 34,691,392 bytes; the bounded stack journal grew to accommodate
 identity sign updates. Larger transforms, exhaustive combinations and
 extending these luma trials to color are not part of this admission.
-Priority 4 is ordinary coefficient trellis search.
+
+## Priority 4: ordinary coefficient trellis
+
+**Status: bounded I400 scope verified.** This is encoder-side search over
+ordinary AV2 coefficient levels, not trellis-coded quantization. TCQ and
+parity hiding remain off. The [P4 gate](../metrics/astra-p4-gate.json)
+uses the [final P3 stream](../metrics/astra-p3-flex-gate.json) for each
+input as its byte and per-plane SSE ceiling.
+
+For I400 pictures with both axes at least 16 and one above 64, retain the
+admitted prediction modes, partition map, transform indices, signed levels
+and per-leaf rate trace in idle caller storage. If the bounded AC stream
+survived all RD passes, reconstruct its missing trace first. Revisit only
+fully visible 8x8 DCT_DCT transforms. Copy other decisions unchanged,
+reconstructing subsequent predictors from the new pixels. The existing
+deblocking, CDEF and restoration rules still apply to eligible frames.
+
+- Visit up to 12 positions in reverse scan order, including existing
+  nonzeros, missing DC and, when savings permit, the strongest omitted AC.
+  Compare retention, zero, sign-preserving adjacent levels and the new
+  forward estimate, removing duplicates. Limit magnitude to 127.
+- Keep four paths per step, or all five first-step choices for two-position
+  searches. Unvisited levels retain the seed values. Every path has a
+  complete end-of-block (EOB), rate and clipped reconstruction. Restore
+  the live adaptive probability rows after each trial. Replaying the leaf
+  header and preceding transforms gives the actual skip and sign contexts.
+- Price the normalized range interval in sixteenths of a bit. At each
+  leaf, compare its current prefix with the incumbent trace, reserving
+  1/128 of the original prefix. Spend at most half the remaining savings
+  per transform, capped at 24 bits. Do not count provisional savings from
+  that same leaf. Final selection requires a replay match and a strict
+  gain in complete bytes or SSE without increasing either.
+
+The [native oracle](../tests/m1_candidate_oracle_test.c) enumerated 8,444
+legal level pairs across 512 cases, four quantizer contexts and DC/Paeth
+prediction. It measured full inverse reconstruction and rates from a real
+writer advanced through the tested transform. All 512 bounded results
+matched the exhaustive minimum; 154 beat sequential zero/adjacent edits
+and 427 beat every single edit. Longer searches are not exhaustive.
+
+### Quality and cost
+
+All 38 CLI/core encodes matched, and all active pixels agreed with AVM
+and the project decoder. Twelve I400 streams improved in bytes, luma SSE
+and SSIM; 26 streams, including all color inputs, were byte-identical.
+The 14 prepared q100 photos alone went from 219,895 to 218,662 bytes
+(-0.56%) and from 997,108,731 to 964,691,893 Y SSE (-3.25%).
+
+| Input | qindex | Bytes saved | Y SSE saved | SSIM change |
+| --- | ---: | ---: | ---: | ---: |
+| Baya Weaver | 60 | 189 | 467,623 | +0.000545 |
+| Baya Weaver | 80 | 150 | 987,690 | +0.001468 |
+| Baya Weaver | 120 | 71 | 1,840,673 | +0.001777 |
+| Elbrus Milky Way | 100 | 61 | 698,621 | +0.006150 |
+| Emerald Swift | 100 | 148 | 7,519,562 | +0.011845 |
+| Freiburg Minster Columns | 100 | 163 | 2,902,330 | +0.010280 |
+| Hong Kong Harbour | 100 | 152 | 5,525,139 | +0.019888 |
+| Pastel Chalks | 100 | 77 | 316,342 | +0.001495 |
+| Pitti Ceiling | 100 | 366 | 13,707,287 | +0.024561 |
+| Rome Ponte Blue Hour | 100 | 81 | 200,448 | +0.002979 |
+| Succisa Flower Bud | 100 | 82 | 375,100 | +0.002015 |
+| Toco Toucan | 100 | 103 | 1,172,009 | +0.003783 |
+
+Boundary SSE decreased in nine winners. It increased by 14,835 on Elbrus,
+486 on Pastel Chalks and 362,738 on Rome. Across the gate it fell from
+951,810,692 to 945,960,987. Of 44,751 changed transforms, 35,605 changed
+multiple levels and 17,775 moved the EOB. These counts overlap.
+
+Serial CLI wall seconds, two-run means in old/new/new/old order, with
+every OBU checked against the corresponding report:
+
+| Input | qindex | P3 | P4 | Time saved |
+| --- | ---: | ---: | ---: | ---: |
+| Hong Kong Harbour I400 | 100 | 7.93 | 7.47 | 5.8% |
+| Jinan Grand Theater I400 | 100 | 14.09 | 13.29 | 5.7% |
+| Pastel Chalks I400 | 100 | 5.89 | 5.67 | 3.7% |
+| Baya I420 | 80 | 9.86 | 9.45 | 4.1% |
+| Baya I444 | 80 | 10.87 | 10.46 | 3.7% |
+
+The shared hot-path optimizations also benefit color. The static CLI grew
+from 409,112 to 430,256 bytes. Peak caller workspace stayed at 34,691,392
+bytes; bounded path and inverse-transform storage uses additional stack.
+See the [log](../log.md) for timing caveats and rejected alternatives.
+Next: Priority 5, DIP and IBP.
 
 ## Running the gates
 

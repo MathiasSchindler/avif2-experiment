@@ -2024,3 +2024,29 @@ prepared images begin at 896x424, so all remain explicit unsupported cases.
   new pass took 1.53 s, the optimized version 1.49 s and the previous
   encoder 1.44 s. Summed parallel case times rose from 352.89 to 370.58 s.
   The roadmap records paired full-image timings and the targeted wins.
+
+## 2026-12-15 — Astra P4: ordinary coefficient trellis and faster rate trials
+
+- The hosted Jinan 256x256 profile recorded 4,618,026 incremental inverse
+  trials and 58,642,266 range symbols. Reuse trial arrays and nonzero
+  counts, count short bypass runs together and omit last-use CDF adaptations
+  in isolated estimates. The speed-only build reproduced all 38 P3 hashes.
+  A sign-bit lower bound did not measurably improve runtime and was dropped.
+- The first locally non-regressing beam saved 118 bytes on the crop but
+  increased Y SSE from 32,210,677 to 33,220,858 as predictions drifted.
+  Summing local bit savings also overspent after adaptive probabilities
+  changed. Instead compare each actual range prefix with its saved seed
+  and reinvest only committed savings. Include DC and the strongest missing
+  AC when eligible. Verify the selected tile again without the search.
+- [Gate](metrics/astra-p4-gate.json): 38/38 exact against both validators.
+  Across 22 I400 cases the encoder kept 12 refinements, saving 1,643 bytes
+  and 35,712,824 Y SSE. All 12 improved SSIM, nine improved boundary SSE.
+  All remaining streams, including all color points, matched P3 byte for byte.
+- The exhaustive pair oracle matched 512/512 optima from 8,444 combinations.
+  The 164 extra paired probes produced 56 strict wins, 85 rejections and
+  23 cases with no trials, all with exact CLI/core bytes and three-way pixels.
+  Native, sanitizer and 49 focused integration checks passed.
+- [Paired serial measurements](docs/plan-astra.md#priority-4-ordinary-coefficient-trellis)
+  used 3.7-5.8% less wall time. Summed parallel case times rose from 370.58
+  to 389.34 s in separate runs under different concurrent workloads; these
+  totals are neither suite elapsed time nor controlled speed measurements.

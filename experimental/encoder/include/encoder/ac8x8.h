@@ -59,6 +59,7 @@ typedef struct {
     size_t tx_ac16;
     size_t tx_8x16, tx_16x8, tx_wide16;
     size_t tx_mixed, tx_vert, tx_horiz, tx_identity;
+    size_t trellis_trials, trellis_blocks, trellis_joint, trellis_eob;
     int selected;
 } EncTreeStats;
 

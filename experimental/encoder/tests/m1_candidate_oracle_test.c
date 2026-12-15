@@ -963,6 +963,132 @@ static int tree_oracle(void) {
         equal_bytes(splits[0], splits[1], BLOCKS);
 }
 
+typedef struct {
+    unsigned int qindex;
+    size_t cases, combinations, joint_wins, greedy_wins;
+} TrellisOracle;
+
+static int legal_edit(int seed, int value, int ideal) {
+    if (seed * value < 0) return 0;
+    return value == seed || value == 0 || value == seed - 1 ||
+           value == seed + 1 || value == ideal;
+}
+
+static size_t oracle_tell_q4(const EncRangeWriter *writer) {
+    /* ceil(32768 * 2^(k/16)), independent of the production log routine. */
+    static const uint16_t thresholds[15] = {
+        34219, 35734, 37316, 38968, 40694, 42495, 44377, 46341,
+        48393, 50536, 52773, 55109, 57549, 60097, 62758
+    };
+    size_t fraction = 0;
+    while (fraction < 15 && writer->range >= thresholds[fraction]) ++fraction;
+    return enc_range_writer_tell(writer) * 16U - fraction;
+}
+
+static EncStatus check_trellis_leaf(void *opaque, void *transaction,
+    size_t x, size_t y, size_t w, size_t h, uint8_t *mode, int16_t levels[4][64]) {
+    TrellisOracle *test = opaque;
+    uint32_t q = qlookup(test->qindex);
+    if (y || w != 16 || h != 16) return ENC_INVALID_ARGUMENT;
+    *mode = x ? 8U : 0U;
+    /* Price transform 2, then measure it by actually writing through
+     * transform 2 and reading the prefix of transform 3. */
+    levels[0][0] = 4;
+    levels[1][8] = -7;
+    size_t before, after;
+    if (enc_ac8x8_rd_transaction_trial(transaction, *mode, &levels[0][0], 4, &before) != ENC_OK)
+        return ENC_INVALID_ARGUMENT;
+    EncTxRate prefix;
+    EncStatus status = ENC_OK;
+    for (int k = 0; k < 64 && status == ENC_OK; ++k) {
+        uint8_t samples[64], pred[64], decoded[64];
+        int analysis[64];
+        uint8_t positions[2] = {k % 2 ? 8U : 1U, 0U};
+        int16_t seed[64] = {0};
+        seed[0] = (int16_t)((k & 2 ? -1 : 1) * (1 + k % 5));
+        seed[positions[0]] = (int16_t)((k & 4 ? -1 : 1) * (1 + k % 7));
+        for (int i = 0; i < 64; ++i) {
+            pred[i] = (uint8_t)(k * 19 + i * 31);
+            samples[i] = (uint8_t)(k * 47 + i * 11 + i * k);
+        }
+        forward_basis8(samples, pred, analysis, bases8[0], 8);
+        size_t trials = 0, initial_rate, allowance = (k % 3) * 16U;
+        EncTrellisPath result;
+        status = enc_rd_tx_prefix(transaction, *mode, 0, &levels[0][0], 2, &prefix);
+        if (status != ENC_OK) return status;
+        size_t start = oracle_tell_q4(&prefix.writer);
+        status = trellis8(&prefix, samples, pred, q, seed, analysis, positions, 2,
+                          allowance, &result, &initial_rate, &trials);
+        enc_range_writer_undo_cdfs(&prefix.writer);
+        if (status != ENC_OK) break;
+        uint64_t limit = reconstruct8(samples, seed, pred, q, decoded);
+        uint64_t best = UINT64_MAX, single = UINT64_MAX;
+        uint64_t first_edit = rd_cost(limit * 16U, initial_rate, q);
+        uint64_t greedy = first_edit;
+        size_t ac = positions[0];
+        int16_t *trial = levels[2];
+        int matched = 0;
+        for (int a = -127; a <= 127; ++a) {
+            if (!legal_edit(seed[ac], a, clip_int(-127, 127, analysis[ac] * 8 / (int)q))) continue;
+            trial[ac] = (int16_t)a;
+            uint64_t first_cost = UINT64_MAX, second_cost = UINT64_MAX;
+            for (int d = -127; d <= 127; ++d) {
+                if (!legal_edit(seed[0], d, clip_int(-127, 127, analysis[0] * 8 / (int)q))) continue;
+                trial[0] = (int16_t)d;
+                ++test->combinations;
+                status = enc_rd_tx_prefix(transaction, *mode, 0, &levels[0][0], 3, &prefix);
+                if (status != ENC_OK) break;
+                size_t rate = oracle_tell_q4(&prefix.writer) - start;
+                enc_range_writer_undo_cdfs(&prefix.writer);
+                if (a == seed[ac] && d == seed[0] && rate != initial_rate) return ENC_SIZE_MISMATCH;
+                uint64_t error = reconstruct8(samples, trial, pred, q, decoded);
+                if (error > limit || rate > initial_rate + allowance) continue;
+                uint64_t cost = rd_cost(error * 16U, rate, q);
+                if (a == result.levels[ac] && d == result.levels[0] &&
+                    result.sse == error && result.rate_q4 == rate) matched = 1;
+                if (cost < best) best = cost;
+                if ((a == seed[ac] || d == seed[0]) && cost < single) single = cost;
+                if (d == seed[0]) first_cost = cost;
+                if ((!d || (d >= seed[0] - 1 && d <= seed[0] + 1)) && cost < second_cost)
+                    second_cost = cost;
+            }
+            if (status != ENC_OK) break;
+            /* Greedy comparator commits zero/adjacent AC before trying DC. */
+            if ((!a || (a >= seed[ac] - 1 && a <= seed[ac] + 1)) &&
+                (first_cost < first_edit || (a == seed[ac] && first_cost == first_edit))) {
+                first_edit = first_cost;
+                greedy = second_cost;
+            }
+        }
+        trial[0] = trial[ac] = 0;
+        if (status != ENC_OK || !trials || !matched || result.cost != best) {
+            status = ENC_SIZE_MISMATCH;
+            break;
+        }
+        test->joint_wins += best < single;
+        test->greedy_wins += best < greedy;
+        ++test->cases;
+    }
+    if (status != ENC_OK) return status;
+    if (enc_ac8x8_rd_transaction_trial(transaction, *mode, &levels[0][0], 4, &after) != ENC_OK ||
+        after != before) return ENC_SIZE_MISMATCH;
+    return ENC_OK;
+}
+
+static int trellis_oracle(void) {
+    TrellisOracle test = {0};
+    const unsigned int qindices[] = {60, 100, 155, 210};
+    for (size_t i = 0; i < 4; ++i) {
+        size_t tile_size;
+        test.qindex = qindices[i];
+        if (enc_ac8x8_rd_grid_tile_q(oracle_tile, sizeof(oracle_tile), &tile_size,
+            32, 16, test.qindex, check_trellis_leaf, &test) != ENC_OK) return 0;
+    }
+    printf("trellis cases=%zu combinations=%zu joint_wins=%zu greedy_wins=%zu\n",
+           test.cases, test.combinations, test.joint_wins, test.greedy_wins);
+    return test.cases == 512 && test.joint_wins > 0 && test.greedy_wins > 0;
+}
+
 static int cached_search_oracle(void) {
     static EncRateCache cache;
     uint8_t samples[64], prediction[64], pixels[64], expected_pixels[64];
@@ -1025,6 +1151,7 @@ static int inverse_trial_oracle(void) {
 }
 
 int main(void) {
+    if (!trellis_oracle()) return 1;
     if (!cached_search_oracle()) return 1;
     if (!inverse_trial_oracle()) return 1;
     if (!tree_oracle()) return 1;

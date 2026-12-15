@@ -110,6 +110,11 @@ Each 8x8 transform can independently combine DCT, ADST and flip-ADST.
 Paeth can also use a one-axis transform. Full identity uses forward skip
 coding. Eligible full leaves can trial a native 8x16, 16x8 or 16x16 DCT
 with up to 24 diagonal coefficients.
+The [ordinary trellis](docs/plan-astra.md#priority-4-ordinary-coefficient-trellis)
+then refines up to 12 levels on each eligible full I400 8x8 DCT_DCT
+transform. It uses live entropy contexts and reconstructed neighbors,
+keeping the earlier complete stream unless size and SSE do not increase
+and one strictly improves. This does not enable TCQ or parity hiding.
 `--search partition-rd` remains available for the small partition probes.
 Tiny color inputs with an axis of
 8 pixels or less use the bounded syntax path. `--search off` remains DC-only.
@@ -127,7 +132,10 @@ rectangular leaves; `tree_tx_8x16` and `tree_tx_16x8` count native rectangles.
 `tree_tx_wide16` counts 16x16 blocks using more than the initial scan band.
 `tree_tx_mixed` counts leaves with different signaled indices.
 `tree_tx_vert`, `tree_tx_horiz` and `tree_tx_identity` count one-axis
-and full identity transforms. Other `tree_*`
+and full identity transforms. `tree_trellis_trials` counts level trials.
+`tree_trellis_blocks` counts changed transforms in the emitted stream;
+`tree_trellis_joint` and `tree_trellis_eob` count those changing multiple
+levels and the EOB respectively. Other `tree_*`
 fields describe the recursive candidate even when the incumbent won.
 `rd_broad_selected`, `adst_blocks`, `deblock_mask`,
 `cdef_strength`, `restoration_units`, and `cfl_blocks` describe emitted tools
@@ -142,10 +150,10 @@ make -C experimental/encoder blocky-quality-gate \
   PROJECT_DECODER="$PWD/build/host-debug/av2heif-decoder"
 ```
 
-The [quality report](metrics/astra-p3-flex-gate.json) compares default CLI
+The [quality report](metrics/astra-p4-gate.json) compares default CLI
 output with a separate core encode and checks the actual local pixels
 against both decoders. It reuses unchanged streams from the
-[first transform baseline](metrics/astra-p3-gate.json) and earlier gates.
+[P3 baseline](metrics/astra-p3-flex-gate.json) and earlier gates.
 The eight-qindex Baya budget is aggregate, **not**
 a per-image byte cap. The 17 q100 comparisons also enforce individual
 M1 byte and per-plane SSE ceilings.

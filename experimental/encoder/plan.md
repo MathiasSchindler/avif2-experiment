@@ -53,11 +53,13 @@ and reality diverge.
   explicit `directional`/`intra`/`plane-qdelta`/`bounded`/
   `partition-rd` modes, caller-owned workspace, static no-libc Linux x86-64.
 - **Quality milestones (blocky):** M2.5 verified. Limited M3-M7 tools are
-  integrated and covered by the [38-case gate](metrics/astra-p3-flex-gate.json).
+  integrated and covered by the [38-case gate](metrics/astra-p4-gate.json).
   The [Astra roadmap](docs/plan-astra.md) tracks 17 groups. Bounded recursive
   partitioning, blended MRLS and mixed chroma prediction are verified.
   Priority 3 covers independent I400 8x8 types, one-axis and full identity,
-  native rectangular DCTs and wider 16x16 AC. Ordinary trellis search is next.
+  native rectangular DCTs and wider 16x16 AC. Priority 4 admits a bounded
+  ordinary coefficient trellis on full I400 8x8 DCT_DCT blocks. DIP and
+  IBP are next.
   UV Smooth and outward 16x16 UV remain blocked by validator disagreement.
   See [blocky.md](blocky.md) for admission boundaries, measured gains and
   open work. Full AV2 tool coverage and rate control are not claimed.

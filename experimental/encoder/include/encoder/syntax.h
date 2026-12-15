@@ -179,6 +179,19 @@ EncStatus enc_ac8x8_trial_rate(
 /* The caller guarantees all coefficients past scan rank eight are zero. */
 EncStatus enc_ac8x8_sparse_rate(EncSyntaxCdfs *cdfs, const int16_t levels[64],
     size_t q_context, unsigned int tx_token, size_t *tell_bits);
+
+/* A borrowed entropy prefix. Undo its CDF journal before committing the leaf. */
+typedef struct {
+    EncRangeWriter writer;
+    EncSyntaxCdfs *cdfs;
+    uint16_t *secondary;
+    size_t tx, q_context, skip, sign;
+} EncTxRate;
+
+EncStatus enc_rd_tx_prefix(void *transaction, uint8_t mode, uint16_t shape,
+    const int16_t *levels, size_t tx, EncTxRate *prefix);
+uint32_t enc_rd_prefix_q4(const void *transaction);
+EncStatus enc_rd_tx_rate_q4(const EncTxRate *prefix, const int16_t levels[64], size_t *rate);
 uint16_t *enc_syntax_do_split_cdf(
     EncSyntaxCdfs *cdfs, size_t partition_structure, size_t context);
 uint16_t *enc_syntax_rect_type_cdf(

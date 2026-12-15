@@ -8,7 +8,7 @@ describe the encoder at each milestone, not the defaults of the current build.
 `make -C experimental/encoder blocky-quality-gate` runs the default CLI and a
 separate core encode of every input, compares OBU bytes and checks **actual
 reconstructed pixels** against AVM and the project decoder. See the
-[current report](metrics/astra-p3-flex-gate.json) and [Astra results](docs/plan-astra.md#independent-transforms-and-native-rectangles).
+[current report](metrics/astra-p4-gate.json) and [Astra results](docs/plan-astra.md#priority-4-ordinary-coefficient-trellis).
 The following figures are the [pre-Astra baseline](metrics/blocky-quality-gate.json).
 
 - All 38 cases passed: eight Baya qindices in three formats and 14 full
@@ -262,6 +262,10 @@ Baya bytes and 2,133,761,908 Y SSE. All 24 bounded Baya hashes reproduce.
   residual levels.
 
 ### M2.4 - EOB and coefficient refinement
+
+The original local refinement remains a comparator. [Astra P4](docs/plan-astra.md#priority-4-ordinary-coefficient-trellis)
+adds a bounded ordinary trellis with a live range-writer prefix and an
+exhaustive two-position oracle. It does not change the quantizer syntax.
 
 - Search EOB placement using exact emitted rate.
 - Add deterministic coefficient-level RD refinement or a small bounded

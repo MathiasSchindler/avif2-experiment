@@ -19,16 +19,16 @@ qindex 1..255 (default 100). Output is one independently decodable, one-tile
 closed-loop key picture in raw AV2 OBU form. Not every tool is eligible for
 every size, format or other tool combination.
 
-The [current Astra gate](metrics/astra-p3-flex-gate.json) covers 24 Baya points
+The [current Astra gate](metrics/astra-p4-gate.json) covers 24 Baya points
 (eight qindices in three formats) and 14 prepared I400 photographs. It checks
 default CLI versus core OBU bytes, active-plane SSE and actual local pixels
 versus both AVM and the project decoder. Baya has an aggregate byte budget;
 the 17 q100 images also have individual M1 byte and per-plane SSE ceilings.
 The [M2](metrics/blocky-m2-gate.json) and [M3](metrics/blocky-m3-gate.json)
 snapshots separate wider residual search from filtering. Against the
-[first transform baseline](metrics/astra-p3-gate.json), independent
-transforms improved Jinan in bytes, luma SSE, boundary error and SSIM.
-The other 37 streams were byte-identical.
+[P3 baseline](metrics/astra-p3-flex-gate.json), the trellis improved 12
+points in bytes, luma SSE and SSIM. Boundary error improved in nine and
+rose in three. The other 26 streams were byte-identical.
 
 ## Picture structure and I/O
 
@@ -80,7 +80,7 @@ The other 37 streams were byte-identical.
 | IST and CCTX | Not implemented | No nonzero secondary transform or cross-chroma transform search. |
 | Skip, DC and AC coding | Implemented | Adaptive all-zero, EOB, base, BR, remainder and sign syntax; immediate coefficient-context commits and U-to-V skip context coupling. |
 | Residual optimization | Partial | Wide Y search adds eight magnitude-ranked positions to the initial eight, allows 12 nonzeros and magnitude 127, and refines levels by zeroing or stepping by one. UV stays at eight positions and magnitude 63. |
-| Ordinary full trellis | Not implemented | Local refinement is not a trellis. |
+| Ordinary coefficient trellis | Partial | Default I400 RD revisits full 8x8 DCT_DCT blocks with up to 12 positions and four retained paths. Two-position searches retain all first edits. Exact replay and complete-stream guard. See [P4](docs/plan-astra.md#priority-4-ordinary-coefficient-trellis). |
 | Trellis-coded quantization (TCQ) and parity hiding | Disabled | No corresponding state transitions or reconstruction. |
 | Base quantizer | Implemented | Lossy qindex 1..255, tied DC/AC configuration. Lossless qindex zero is not supported. |
 | U/V plane quantizer deltas | Partial | Default color RD freezes Y for nine frame-delta trials. The separate `plane-qdelta` comparator tries shared deltas and at most one independent pair under a two-byte cap. |
@@ -121,5 +121,8 @@ count emitted transform choices; `tree_tx_rect` counts non-DCT 8x8 types
 on rectangular leaves, not native rectangles. `tree_tx_8x16`, `tree_tx_16x8`,
 `tree_tx_wide16`, `tree_tx_vert`, `tree_tx_horiz` and `tree_tx_identity`
 count the corresponding emitted transforms. `tree_tx_mixed` counts leaves
-with different signaled indices. Other `tree_*` and `rd_candidate_*` counters describe trials,
+with different signaled indices. `tree_trellis_blocks`, `tree_trellis_joint`
+and `tree_trellis_eob` report emitted edits, including overlapping subsets
+for multiple levels and EOB changes. `tree_trellis_trials` counts work
+even on rejection. Other `tree_*` and `rd_candidate_*` counters describe trials,
 not necessarily emitted tools. See [spec notes](spec-notes/) for syntax derivations.

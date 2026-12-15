@@ -425,14 +425,19 @@ static void test_bypass_and_literals(void) {
     for (bit_count = 0U; bit_count <= 32U; ++bit_count) {
         unsigned int variant;
         for (variant = 0U; variant < 4U; ++variant) {
-            EncRangeWriter writer;
+            EncRangeWriter writer, counter;
             ModelDecoder decoder;
             uint32_t value = literal_pattern(bit_count, variant);
             unsigned int index;
             size_t previous_tell = 1U;
             enc_range_writer_init(&writer, data, sizeof(data));
+            enc_range_writer_init(&counter, 0, 0);
+            counter.tell_only = 1;
             CHECK(enc_range_writer_literal(&writer, value, bit_count) ==
                   ENC_OK);
+            CHECK(enc_range_writer_literal(&counter, value, bit_count) == ENC_OK);
+            CHECK(enc_range_writer_tell(&writer) == enc_range_writer_tell(&counter));
+            CHECK(writer.range == counter.range && writer.count == counter.count);
             CHECK(enc_range_writer_tell(&writer) ==
                   previous_tell + bit_count);
             CHECK(enc_range_writer_finish(&writer) == ENC_OK);
