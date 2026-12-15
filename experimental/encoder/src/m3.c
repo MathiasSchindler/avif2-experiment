@@ -41,77 +41,45 @@ static void qdelta_config(
     config->uv_ac_delta_q_enabled = 1;
 }
 
-static int dc_residual(int level, uint32_t q) {
+static int dc_residual(int level, uint32_t q, size_t width, size_t height) {
     unsigned int magnitude =
         level < 0 ? (unsigned int)(-level) : (unsigned int)level;
     uint32_t dequant_magnitude =
         ((uint32_t)magnitude * q + 4U) >> 3U;
     int dequant = level < 0
         ? -(int)dequant_magnitude : (int)dequant_magnitude;
-    int row;
+    /* Transform_Shift is (6,13) for 16x16. Moving a bit between
+     * passes changes rounding even though the total shift is identical. */
+    int large = width == 16U && height == 16U;
+    unsigned int row_shift = large ? 6U : 7U;
+    unsigned int col_shift = large ? 13U : width >= 8U && height >= 8U ? 11U : 10U;
     dequant = clip_int(-32768, 32767, dequant);
-    row = clip_int(-32768, 32767, round_shift(64 * dequant, 7U));
-    return clip_int(-256, 255, round_shift(64 * row, 11U));
-}
-
-static uint8_t reconstructed_value(
-    int level, uint8_t prediction, uint32_t q) {
-    int value = (int)prediction + dc_residual(level, q);
-    if (value < 0) return 0U;
-    if (value > 255) return 255U;
-    return (uint8_t)value;
-}
-
-static uint8_t reconstructed_chroma_value(
-    int level, uint8_t prediction, uint32_t q, unsigned int shift) {
-    unsigned int magnitude =
-        level < 0 ? (unsigned int)(-level) : (unsigned int)level;
-    uint32_t dequant_magnitude =
-        ((uint32_t)magnitude * q + 4U) >> 3U;
-    int dequant = level < 0
-        ? -(int)dequant_magnitude : (int)dequant_magnitude;
-    int row;
-    int residual;
-    dequant = clip_int(-32768, 32767, dequant);
-    row = clip_int(-32768, 32767, round_shift(64 * dequant, 7U));
-    residual = clip_int(-256, 255, round_shift(64 * row, shift));
-    return (uint8_t)clip_int(0, 255, (int)prediction + residual);
-}
-
-static uint8_t reconstructed_chroma_rect_value(
-    int level, uint8_t prediction, uint32_t q, unsigned int shift,
-    int rectangular) {
-    unsigned int magnitude =
-        level < 0 ? (unsigned int)(-level) : (unsigned int)level;
-    uint32_t dequant_magnitude =
-        ((uint32_t)magnitude * q + 4U) >> 3U;
-    int dequant = level < 0
-        ? -(int)dequant_magnitude : (int)dequant_magnitude;
-    int row;
-    int residual;
-    dequant = clip_int(-32768, 32767, dequant);
-    if (rectangular) {
+    if (width != height) {
         dequant = round_shift(2896 * dequant, 12U);
     }
-    row = clip_int(-32768, 32767, round_shift(64 * dequant, 7U));
-    residual = clip_int(-256, 255, round_shift(64 * row, shift));
-    return (uint8_t)clip_int(0, 255, (int)prediction + residual);
+    int row = round_shift(64 * dequant, row_shift);
+    return clip_int(-256, 255, round_shift(64 * row, col_shift));
+}
+
+uint8_t enc_m3_dc_value(
+    int level, uint8_t prediction, uint32_t q, size_t width, size_t height) {
+    return (uint8_t)clip_int(0, 255, prediction + dc_residual(level, q, width, height));
 }
 
 /* With constant prediction, minimizing SSE is equivalent to finding the
  * reconstructed sample nearest the padded mean. Walk outwards to retain the
  * smallest magnitude even when several levels round to the same sample. */
 static int nearest_dc_level(
-    int difference_sum, int count, uint8_t prediction, uint32_t q,
-    unsigned int shift, int rectangular, int max_level) {
+    int difference_sum, size_t width, size_t height,
+    uint8_t prediction, uint32_t q, int max_level) {
+    int count = (int)(width * height);
     int sign = difference_sum < 0 ? -1 : 1;
     int target = sign * difference_sum;
     int distance = target;
     int best = 0;
     int level;
     for (level = 1; level <= max_level && distance != 0; ++level) {
-        int sample = reconstructed_chroma_rect_value(
-            sign * level, prediction, q, shift, rectangular);
+        int sample = enc_m3_dc_value(sign * level, prediction, q, width, height);
         int delta = target - sign * (sample - prediction) * count;
         int magnitude = delta < 0 ? -delta : delta;
         if (magnitude < distance) {
@@ -640,7 +608,7 @@ static int plane_span_size(
 
 static void search_chroma_plane(
         const EncM3Plane8 *plane, size_t width, size_t height,
-        uint32_t q, unsigned int shift,
+        uint32_t q,
         int16_t *best_level, uint8_t *best_value, uint64_t *best_error) {
         unsigned int max_level =
             (unsigned int)((UINT32_C(32768) * 8U + q - 1U) / q + 1U);
@@ -660,8 +628,8 @@ static void search_chroma_plane(
             int sign;
             for (sign = 0; sign < 2; ++sign) {
                 int candidate_level = sign == 0 ? level : -level;
-                uint8_t candidate_value = reconstructed_chroma_value(
-                    candidate_level, 128U, q, shift);
+                uint8_t candidate_value = enc_m3_dc_value(
+                    candidate_level, 128U, q, width, height);
                 uint64_t error = 0U;
                 for (y = 0U; y < height; ++y) {
                     for (x = 0U; x < width; ++x) {
@@ -683,7 +651,7 @@ static void search_chroma_plane(
 static void search_i420_transform(
         const EncM3Plane8 *plane, size_t active_width, size_t active_height,
         size_t block_x, size_t block_y, size_t transform_size,
-        uint8_t prediction, uint32_t q, unsigned int shift,
+        uint8_t prediction, uint32_t q,
         int16_t *best_level, uint8_t *best_value,
         uint64_t *active_error) {
         unsigned int max_level =
@@ -711,8 +679,8 @@ static void search_i420_transform(
             int sign;
             for (sign = 0; sign < 2; ++sign) {
                 int candidate_level = sign == 0 ? level : -level;
-                uint8_t candidate_value = reconstructed_chroma_value(
-                    candidate_level, prediction, q, shift);
+                uint8_t candidate_value = enc_m3_dc_value(
+                    candidate_level, prediction, q, transform_size, transform_size);
                 uint64_t error = 0U;
                 for (y = 0U; y < transform_size; ++y) {
                     size_t source_y = block_y + y < active_height
@@ -904,43 +872,22 @@ static EncStatus encode_i420_single_leaf(
                     }
                     prediction = enc_m3_dc_prediction(
                         above_edge, left_edge, transform_size);
-                    if (plane == 0U) {
+                    if (plane == 0U || qdelta_enabled) {
                         search_i420_transform(
                             &input->planes[plane],
                             layout.plane_width[plane],
                             layout.plane_height[plane],
                             block_x, block_y, transform_size, prediction,
-                            plane_q[plane],
-                            11U, &level, &value, &error);
+                            plane_q[plane], &level, &value, &error);
                     } else {
-                        if (qdelta_enabled) {
-                            search_i420_transform(
-                                &input->planes[plane],
-                                layout.plane_width[plane],
-                                layout.plane_height[plane],
-                                block_x, block_y, transform_size, prediction,
-                                plane_q[plane], 10U,
-                                &level, &value, &error);
-                        } else {
-                            size_t active_y;
-                            size_t active_x;
-                            level = 0;
-                            value = prediction;
-                            error = 0U;
-                            for (active_y = 0U;
-                                 active_y < layout.plane_height[plane];
-                                 ++active_y) {
-                                for (active_x = 0U;
-                                     active_x < layout.plane_width[plane];
-                                     ++active_x) {
-                                    int difference =
-                                        (int)input->planes[plane].data[
-                                            active_y *
-                                                input->planes[plane].stride +
-                                            active_x] - (int)value;
-                                    error += (uint64_t)(
-                                        difference * difference);
-                                }
+                        level = 0;
+                        value = prediction;
+                        error = 0U;
+                        for (size_t y = 0; y < layout.plane_height[plane]; ++y) {
+                            for (size_t x = 0; x < layout.plane_width[plane]; ++x) {
+                                int difference = (int)input->planes[plane].data[
+                                    y * input->planes[plane].stride + x] - value;
+                                error += (uint64_t)(difference * difference);
                             }
                         }
                     }
@@ -1105,6 +1052,14 @@ static void search_mark_reconstructed(
     }
 }
 
+uint8_t enc_m3_dc_average(uint32_t sum, size_t count) {
+    /* AV2 7.13.2.10 uses approx_divide for two available edges. */
+    if (count == 12U || count == 24U) {
+        return (uint8_t)round_shift((int)sum * 341, count == 12U ? 12U : 13U);
+    }
+    return count == 0U ? 128U : (uint8_t)((sum + count / 2U) / count);
+}
+
 static uint8_t color_dc_prediction(
     const uint8_t *above, const uint8_t *left,
     size_t width, size_t height) {
@@ -1116,12 +1071,7 @@ static uint8_t color_dc_prediction(
     if (left != 0) {
         for (index = 0U; index < height; ++index) sum += left[index];
     }
-    if (above != 0 && left != 0) {
-        return (uint8_t)((sum + (width + height) / 2U) / (width + height));
-    }
-    if (above != 0) return (uint8_t)((sum + width / 2U) / width);
-    if (left != 0) return (uint8_t)((sum + height / 2U) / height);
-    return 128U;
+    return enc_m3_dc_average(sum, (above ? width : 0U) + (left ? height : 0U));
 }
 
 static uint8_t actual_intra_mode(uint8_t mode) {
@@ -1242,13 +1192,12 @@ void enc_m3_intra_prediction(
 static void search_color_prediction(
     const EncM3Plane8 *plane, size_t active_width, size_t active_height,
     size_t block_x, size_t block_y, size_t width, size_t height,
-    const uint8_t prediction[256U], uint32_t q, unsigned int shift,
+    const uint8_t prediction[256U], uint32_t q,
     int optimize,
     int16_t *best_level, uint8_t reconstruction[256U],
     uint64_t *active_error) {
     unsigned int max_level =
         (unsigned int)((UINT32_C(32768) * 8U + q - 1U) / q + 1U);
-    int rectangular = width != height;
     uint64_t best_error = UINT64_MAX;
     int low;
     int high;
@@ -1272,13 +1221,11 @@ static void search_color_prediction(
     high = (int)max_level;
     if (!optimize) {
         low = high = nearest_dc_level(
-            (int)difference_sum, (int)(width * height), prediction[0U],
-            q, shift, rectangular, (int)max_level);
+            (int)difference_sum, width, height, prediction[0U], q, (int)max_level);
     }
     while (optimize && low + 1 < high) {
         int middle = low + (high - low) / 2;
-        int residual = (int)reconstructed_chroma_rect_value(
-            middle, 128U, q, shift, rectangular) - 128;
+        int residual = (int)enc_m3_dc_value(middle, 128U, q, width, height) - 128;
         if ((int64_t)residual * (int64_t)(width * height) <
             difference_sum) {
             low = middle;
@@ -1299,8 +1246,8 @@ static void search_color_prediction(
             for (x = 0U; x < width; ++x) {
                 size_t source_x = block_x + x < active_width
                     ? block_x + x : active_width - 1U;
-                uint8_t value = reconstructed_chroma_rect_value(
-                    level, prediction[py * width + x], q, shift, rectangular);
+                uint8_t value = enc_m3_dc_value(
+                    level, prediction[py * width + x], q, width, height);
                 int difference =
                     (int)plane->data[source_y * plane->stride + source_x] -
                     (int)value;
@@ -1338,8 +1285,8 @@ static void search_color_prediction(
     *active_error = 0U;
     for (y = 0U; y < height; ++y) {
         for (x = 0U; x < width; ++x) {
-            uint8_t value = reconstructed_chroma_rect_value(
-                best, prediction[y * width + x], q, shift, rectangular);
+            uint8_t value = enc_m3_dc_value(
+                best, prediction[y * width + x], q, width, height);
             reconstruction[y * width + x] = value;
             if (block_y + y < active_height && block_x + x < active_width) {
                 int difference = (int)plane->data[
@@ -1464,9 +1411,7 @@ static void search_color_transform(
         state->layout->plane_width[plane],
         state->layout->plane_height[plane],
         block_x, block_y, transform_width, transform_height,
-        prediction,         state->q[plane],
-        transform_width >= 16U && transform_height >= 16U ? 12U :
-        transform_width >= 8U && transform_height >= 8U ? 11U : 10U,
+        prediction, state->q[plane],
         mode != 0U ||
             (plane == 0U
                 ? state->fast_luma_search : state->fast_search),
@@ -1933,7 +1878,10 @@ static EncStatus encode_yuv_qdelta(
             input->height != reconstruction->height) {
             return ENC_INVALID_ARGUMENT;
         }
+        /* A padded 16x16 leaf with nonzero UV residuals needs the separate
+         * chroma partition writer, just like a fully visible 16x16 leaf. */
         if (input->format == ENC_M3_PIXEL_I420 &&
+            (!qdelta_enabled || input->width <= 8U) &&
             (input->width != 8U || input->height != 8U) &&
             input->width < 16U && input->height < 16U &&
             ((input->width + 7U) & ~(size_t)7U) ==
@@ -2030,9 +1978,7 @@ static EncStatus encode_yuv_qdelta(
             search_chroma_plane(
                 &input->planes[plane],
                 layout.plane_width[plane], layout.plane_height[plane],
-                plane_q[plane],
-                plane == 0U || input->format == ENC_M3_PIXEL_I444 ? 11U : 10U,
-                &level, &value, &error);
+                plane_q[plane], &level, &value, &error);
             candidate.dc_level[plane] = level;
             candidate.reconstructed_sample[plane] = value;
             candidate.squared_error[plane] = error;
@@ -2609,7 +2555,7 @@ static void search_predicted_transform(
         }
         while (low + 1 < high) {
             int middle = low + (high - low) / 2;
-            if ((int64_t)dc_residual(middle, state->q) * 64 <
+            if ((int64_t)dc_residual(middle, state->q, 8U, 8U) * 64 <
                 difference_sum) {
                 low = middle;
             } else {
@@ -2621,7 +2567,7 @@ static void search_predicted_transform(
         high = high + 2 > (int)state->max_level
             ? (int)state->max_level : high + 2;
         for (level = low; level <= high; ++level) {
-            int residual = dc_residual(level, state->q);
+            int residual = dc_residual(level, state->q, 8U, 8U);
             uint64_t error = predictive_block_error(
                 state->input, state->width, state->height, state->stride,
                 block_x, block_y, prediction, residual, 0, 0);
@@ -2639,14 +2585,14 @@ static void search_predicted_transform(
             state->input, state->width, state->height, state->stride,
             block_x, block_y, prediction[0U]);
         best_level = nearest_dc_level(
-            sum, 64, prediction[0U], state->q, 11U, 0, (int)state->max_level);
+            sum, 8U, 8U, prediction[0U], state->q, (int)state->max_level);
         enc_memory_fill(best_reconstruction,
-            reconstructed_value(best_level, prediction[0U], state->q), 64U);
+            enc_m3_dc_value(best_level, prediction[0U], state->q, 8U, 8U), 64U);
     }
     state->levels[state->level_count++] = (int16_t)best_level;
     state->error += predictive_block_error(
         state->input, state->width, state->height, state->stride,
-        block_x, block_y, prediction, dc_residual(best_level, state->q),
+        block_x, block_y, prediction, dc_residual(best_level, state->q, 8U, 8U),
         1, 0);
     for (y = 0U; y < 8U; ++y) {
         for (x = 0U; x < 8U; ++x) {
@@ -3002,8 +2948,8 @@ static EncStatus encode_i400_mode(
         best_level = nearest_dc_level(
             block_difference_sum(input, width, height, stride, block_x, block_y,
                                  prediction),
-            64, prediction, q, 11U, 0, (int)max_level);
-        best_value = reconstructed_value(best_level, prediction, q);
+            8U, 8U, prediction, q, (int)max_level);
+        best_value = enc_m3_dc_value(best_level, prediction, q, 8U, 8U);
         levels[block] = (int16_t)best_level;
         total_error += active_block_error(
             input, width, height, stride, block_x, block_y, best_value);

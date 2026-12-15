@@ -3823,36 +3823,16 @@ static EncStatus enc_ac8x8_i400_partition_rd_workspace(
         return plane[y * width + x];
     }
 
-    static uint8_t chroma_rect_value(
-        int level, uint8_t prediction, uint32_t q, unsigned int shift,
-        int rectangular) {
-        unsigned int magnitude =
-            level < 0 ? (unsigned int)(-level) : (unsigned int)level;
-        int dequant = (int)((magnitude * q + 4U) >> 3U);
-        int row;
-        int residual;
-        if (level < 0) dequant = -dequant;
-        dequant = clip_int(-32768, 32767, dequant);
-        row = clip_int(-32768, 32767, round_shift(64 * dequant, 7U));
-        if (rectangular) row = round_shift(row * 181, 7U);
-        residual = clip_int(-256, 255, round_shift(64 * row, shift));
-        return (uint8_t)clip_int(0, 255, (int)prediction + residual);
-    }
-
     static int16_t chroma_level_from_value(
         uint8_t prediction, uint8_t value, uint32_t q,
         size_t width, size_t height) {
         unsigned int max_level =
             (unsigned int)((UINT32_C(32768) * 8U + q - 1U) / q + 1U);
-        unsigned int shift =
-            width >= 16U && height >= 16U ? 12U :
-            width >= 8U && height >= 8U ? 11U : 10U;
         int low = -(int)max_level;
         int high = (int)max_level;
         while (low < high) {
             int middle = low + (high - low) / 2;
-            if (chroma_rect_value(
-                    middle, prediction, q, shift, width != height) < value) {
+            if (enc_m3_dc_value(middle, prediction, q, width, height) < value) {
                 low = middle + 1;
             } else {
                 high = middle;
@@ -3879,12 +3859,7 @@ static EncStatus enc_ac8x8_i400_partition_rd_workspace(
             }
             count += height;
         }
-        /* AV2 7.13.2.10: 2:1 rectangles use resolve_divisor(12 or 24). */
-        if (count == 12U || count == 24U) {
-            return (uint8_t)round_shift((int)sum * 341, count == 12U ? 12U : 13U);
-        }
-        return count == 0U ? 128U :
-            (uint8_t)((sum + count / 2U) / count);
+        return enc_m3_dc_average(sum, count);
     }
 
     static void chroma_source_block(
@@ -4231,6 +4206,16 @@ static EncStatus enc_ac8x8_i400_partition_rd_workspace(
         if (mode->alpha[0] || mode->alpha[1]) ++state->cfl_count;
     }
 
+    /* Preserve the 16x16 AC search's original DC proposal, not its old
+     * reconstruction. The proposal rounded (d + 65) / 128 down rather
+     * than (d + 64) / 128. Only the level at that boundary can differ.
+     * Every proposed level is scored with the actual inverse transform. */
+    static int16_t chroma_dc16_seed(int16_t level, uint32_t base_q) {
+        if (!level) return 0;
+        int edge = dequant8(level > 0 ? level - 1 : level, base_q);
+        return (int16_t)(level - (round_shift(edge + 1, 7U) != round_shift(edge, 7U)));
+    }
+
     static void derive_chroma_transform(
         EncAc8x8ChromaLevels *state, size_t plane,
         size_t x, size_t y, size_t width, size_t height, const uint8_t *predictor) {
@@ -4266,16 +4251,16 @@ static EncStatus enc_ac8x8_i400_partition_rd_workspace(
             }
             unsigned int tx = state->uv ? uv_transform(state->uv[
                 y / height * (state->input->width / 16U) + x / width].token) : 0U;
+            int16_t dc = state->split_child ? 0 : state->levels[plane][level_index - state->split_count];
+            if (width == 16U && height == 16U) dc = chroma_dc16_seed(dc, state->q[0]);
             uint64_t error = search_rect_block(
                 samples, width, height, predictor, tx, state->q[plane],
-                state->split_child ? 0 : state->levels[plane][level_index - state->split_count],
-                0, coefficients, decoded, &state->trials);
+                dc, 0, coefficients, decoded, &state->trials);
             if (state->extra_uv[plane] && error > state->uv_threshold[plane]) {
                 int16_t wider[256];
                 uint8_t pixels[256];
                 uint64_t refined = search_rect_block(samples, width, height, predictor,
-                    tx, state->q[plane], state->levels[plane][level_index],
-                    16U, wider, pixels, &state->trials);
+                    tx, state->q[plane], dc, 16U, wider, pixels, &state->trials);
                 if (refined < error) {
                     --state->extra_uv[plane];
                     ++state->stats->trellis_uv;

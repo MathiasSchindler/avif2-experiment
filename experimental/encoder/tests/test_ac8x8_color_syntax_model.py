@@ -20,6 +20,18 @@ PROBES = ENCODER / "tests/ac8x8_color_syntax_probes.json"
 
 
 class Ac8x8ColorSyntaxModelTests(unittest.TestCase):
+    def test_chroma_dc_rounding_boundaries(self):
+        self.assertEqual(MODEL.chroma_residual(370, 60, 16, 16), 79)
+        self.assertEqual(MODEL.chroma_residual(371, 60, 16, 16), 80)
+        self.assertEqual(MODEL.chroma_residual(-7, 60, 16, 16), -2)
+        for width, height in ((4, 8), (8, 16), (8, 4), (16, 8)):
+            with self.subTest(width=width, height=height):
+                stride = width + 1
+                top, left = (182, 204) if width < height else (204, 182)
+                plane = bytearray([top] * stride + [left] * stride * height)
+                self.assertEqual(MODEL.color_dc_prediction(
+                    plane, stride, 1, 1, width, height), 196)
+
     def test_frozen_transform_and_transcript_coverage(self):
         frozen = json.loads(VECTORS.read_text())
         self.assertEqual(frozen["case_count"], 10)

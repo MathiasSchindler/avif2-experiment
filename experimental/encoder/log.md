@@ -2070,8 +2070,31 @@ prepared images begin at 896x424, so all remain explicit unsupported cases.
   For I444 q60, flat U=47/V=208 with striped Y gave V=207 externally
   versus 208 locally at 65x17, 96x96, 113x83, 128x128 and 192x128.
   For I420 113x83 q210, ten right-edge V pixels differed by one. These
-  control discrepancies remain open, outside the changed path.
+  control discrepancies were outside the changed path and are resolved below.
 - [Production tests](tests/test_ac8x8_production.py) cover aligned crops
   with wider UV winners, odd-size luma edits with unchanged chroma error
   and a hash-locked rejection. All 33 focused integration tests, the
   unit target and targeted ASan/UBSan runs passed.
+
+## 2026-12-15 — Chroma DC reconstruction parity
+
+- Reproduced all six controls with the DC-only stream. Corrected 16x16
+  inverse shifts and rectangular DC prediction in the [chroma path](spec-notes/m3-chroma-8x8.md).
+  The five q60 I444 controls now decode V=208 at unchanged byte counts.
+  On 113x83 I420 q210, the 127-byte `off` stream is unchanged; local V SSE
+  now matches the decoded 821,458 instead of 821,392. Correct scoring
+  admits a 311-byte bounded AC stream by default, reducing Y SSE from
+  20,894,499 to 12,580,040 at the same decoded U/V SSE.
+- Kept the historical 16x16 AC search proposal separate from the corrected
+  reconstruction. Checked the proposal for 74,895 reachable signed DC
+  residuals across qindices 1..255. All 38 [P4 color gate](metrics/astra-p4-color-gate.json)
+  streams and decoded hashes were reproduced without increasing workspace.
+- All 184 paired color probes now agree in CLI/core bytes, local/AVM/project
+  pixels and per-plane SSE. Seven streams changed: the six controls and
+  one 256x256 I444 crop with identical bytes in length and identical SSE.
+  All 20 frozen M3 chroma vectors retained their hashes.
+- Additional checks exposed incorrect small I420 plane-delta syntax.
+  The regular chroma writer handles those padded 16x16 leaves. All 336
+  DC/plane-delta boundary probes and 147 partial-leaf qdelta probes passed.
+  The [production tests](tests/test_ac8x8_production.py) now compare
+  reported distortion to decoded samples on every plane.

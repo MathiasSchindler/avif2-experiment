@@ -192,8 +192,9 @@ def chroma_residual(level: int, qindex: int, width: int, height: int) -> int:
     dequant = AC.dequantize(level, qindex)
     if width != height:
         dequant = round_shift(2896 * dequant, 12)
-    row = max(-32768, min(32767, round_shift(64 * dequant, 7)))
-    shift = 12 if width >= 16 and height >= 16 else (
+    large = width == height == 16
+    row = max(-32768, min(32767, round_shift(64 * dequant, 6 if large else 7)))
+    shift = 13 if large else (
         11 if width >= 8 and height >= 8 else 10
     )
     return max(-256, min(255, round_shift(64 * row, shift)))
@@ -215,6 +216,8 @@ def color_dc_prediction(
     )
     total = sum(above or ()) + sum(left or ())
     if above is not None and left is not None:
+        if width + height in (12, 24):
+            return round_shift(total * 341, 12 if width + height == 12 else 13)
         return (total + (width + height) // 2) // (width + height)
     if above is not None:
         return (total + width // 2) // width

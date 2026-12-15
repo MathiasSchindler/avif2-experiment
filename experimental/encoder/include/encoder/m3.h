@@ -118,6 +118,9 @@ typedef struct {
     uint8_t chroma_mode;
 } EncM3ChromaResult;
 
+uint8_t enc_m3_dc_average(uint32_t sum, size_t count);
+uint8_t enc_m3_dc_value(
+    int level, uint8_t prediction, uint32_t q, size_t width, size_t height);
 uint8_t enc_m3_dc_prediction(
     const uint8_t *above, const uint8_t *left, size_t block_size);
 void enc_m3_intra_prediction(

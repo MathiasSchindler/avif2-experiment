@@ -48,11 +48,24 @@ The separate chroma tree uses `2*ceil(axis/8)` MI cells, not
 no split symbol. I420 rectangular transforms are 4×8/8×4 with EOB-32;
 I444 rectangular transforms are 8×16/16×8 with EOB-128. Skip contexts use
 the maximum transform axis, while neighbor state and DC prediction use exact
-width and height. Rectangular inverse input is scaled by 2896/4096.
+width and height. With both edges available, AV2 7.13.2.10 uses
+`approx_divide`: round `341 * sum` down after adding half a unit at
+shift 12 for 12 samples or shift 13 for 24. Exact division can be one
+sample higher. With a single edge the divisor is a power of two.
 
-Extended probes support nonzero chroma residuals. The zero-U
-I420 V skip context uses coding offset 3; nonzero U adds the normative offset
-6. Luma and chroma search use reconstructed-neighbor prediction in syntax
+Rectangular inverse input is scaled by 2896/4096 before the row transform.
+The row/column shifts are (7,10) for 4x4 and 4x8/8x4, (7,11) for 8x8
+and 8x16/16x8, and (6,13) for 16x16. The 16x16 DC basis therefore
+leaves the dequantized coefficient unchanged after the row pass. At q60,
+level 370 dequantizes to 10,175 and adds 79 to the predictor, not 80.
+The AC search retains its earlier starting-level proposal at these
+rounding boundaries but evaluates it with the normative inverse.
+
+Extended probes support nonzero chroma residuals. A partial I420 image
+with both axes 9..15 uses a padded 16x16 leaf. Keep the original zero-UV
+DC stream, but use the separate chroma partition writer for plane-delta
+trials with 8x8 UV transforms. Nonzero U adds 6 to the V skip context.
+Luma and chroma search use reconstructed-neighbor prediction in syntax
 traversal order with edge-replicated source padding.
 
 Workspace alignment is 2 for extended geometry (legacy 8×8 remains alignment

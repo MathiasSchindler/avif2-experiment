@@ -2,7 +2,6 @@
 
 import hashlib
 import os
-import re
 import shutil
 import subprocess
 import sys
@@ -85,12 +84,11 @@ class Ac8x8ProductionTests(unittest.TestCase):
         decoded = avm.read_bytes()
         self.assertEqual(len(decoded), len(source))
         self.assertEqual(decoded, project.read_bytes())
-        match = re.search(r"sse_y=(\d+)", completed.stderr)
-        if match is None:
-            self.fail(completed.stderr)
-        pixels = width * height
-        self.assertEqual(int(match.group(1)),
-                         sum((a - b) ** 2 for a, b in zip(source[:pixels], decoded[:pixels])))
+        inputs = split_planes(source, fmt, width, height)
+        outputs = split_planes(decoded, fmt, width, height)
+        for plane, src, rec in zip("yuv"[:len(inputs)], inputs, outputs, strict=True):
+            error = sum((a - b) ** 2 for a, b in zip(src, rec, strict=True))
+            self.assertRegex(completed.stderr, rf"\bsse_{plane}={error}\b")
         if replay:
             repeat = self.work / f"{name}.core.obu"
             local = self.work / f"{name}.local.{fmt}"
@@ -149,6 +147,37 @@ class Ac8x8ProductionTests(unittest.TestCase):
         self.assertIn("tree_trellis_blocks=0", metrics)
         self.assertEqual(hashlib.sha256(stream).hexdigest(),
                          "6fa778ad3174ebfd3c891cd234b45cdb7fe434d8eb46fc1c53842832cfc261cc")
+
+    def test_chroma_dc_fallback_rounding(self) -> None:
+        for width, height in ((192, 128), (128, 128), (113, 83), (96, 96), (65, 17)):
+            with self.subTest(fmt="i444", width=width, height=height):
+                y = bytes(40 + 7 * (((3 * x - 2 * row) // 2 + 6) % 24)
+                          for row in range(height) for x in range(width))
+                source = y + bytes([47]) * len(y) + bytes([208]) * len(y)
+                _, decoded, _ = self.encode(
+                    "dc16", source, width, height, 60, "rd", fmt="i444", replay=True)
+                self.assertEqual(decoded[len(y):], source[len(y):])
+
+        y = bytes(40 + 7 * ((x + 2 * row + 3) % 24)
+                  for row in range(83) for x in range(113))
+        u = bytes(40 + 7 * (x % 24) for x in range(57)) * 42
+        v = bytes(255 - value for value in u)
+        for search in ("off", "rd"):
+            with self.subTest(fmt="i420", search=search):
+                _, decoded, _ = self.encode(
+                    "dc-rect", y + u + v, 113, 83, 210, search, fmt="i420", replay=search == "rd")
+                actual_v = decoded[-len(v):]
+                self.assertEqual(actual_v[32 * 57 + 56::57], bytes([149] * 8 + [180] * 2))
+
+    def test_partial_i420_qdelta_uses_8x8_chroma(self) -> None:
+        for width, height in ((9, 9), (9, 15), (15, 15)):
+            with self.subTest(width=width, height=height):
+                u = bytes((x * 17 + row * 9 + 21) % 256
+                          for row in range((height + 1) // 2) for x in range((width + 1) // 2))
+                source = bytes([128]) * (width * height) + u + bytes(255 - value for value in u)
+                _, _, stats = self.encode(
+                    "partial-delta", source, width, height, 210, "plane-qdelta", fmt="i420")
+                self.assertRegex(stats, r"qdelta_u=-?[1-9]")
 
     def test_color_trellis_rebuilds_cfl_and_improves_each_plane(self) -> None:
         directory = ROOT / "images/prepared/le1440/baya-weaver"
