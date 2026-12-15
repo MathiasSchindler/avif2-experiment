@@ -12,9 +12,23 @@ ENCODER = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ENCODER / "tools"))
 
 from ac8x8_hardbudget_model import build_driver
+from m4_quality_gate import eligible, select
 
 
 class Ac8x8BudgetTests(unittest.TestCase):
+    def test_aggregate_budget_keeps_headroom_for_later_texture(self) -> None:
+        dc = {"bytes": 10, "sse": 100, "planes": [80, 10, 10]}
+        trade = {"bytes": 8, "sse": 90, "planes": [68, 11, 11]}
+        compact = {"bytes": 8, "sse": 100, "planes": [80, 10, 10]}
+        modest = {"bytes": 10, "sse": 80, "planes": [60, 10, 10]}
+        texture = {"bytes": 12, "sse": 30, "planes": [10, 10, 10]}
+        anchor = {"planes": [{"sse": n} for n in dc["planes"]]}
+        first = eligible([dc, trade, compact, modest], anchor)
+        self.assertEqual(select([first, [dc, texture]], 20), [compact, texture])
+        self.assertEqual(select([first, [dc, texture]], 19), [compact, dc])
+        with self.assertRaises(ValueError):
+            select([first, [dc, texture]], 17)
+
     def test_equal_size_qtrial(self) -> None:
         report = json.loads((ENCODER / "metrics/ac8x8-equalsize-qtrial.json").read_text())
         self.assertEqual(report["schema"], "av2-ac8x8-equalsize-qtrial-v1")

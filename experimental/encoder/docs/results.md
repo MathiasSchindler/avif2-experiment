@@ -6,9 +6,10 @@ the [development guide](development.md#quality-gate) for commands and
 the [log](log.md) for detailed decisions. Paths such as `metrics/` are
 relative to the encoder directory.
 
-The latest [38-case report](../metrics/astra-p4-color-gate.json) covers 24
+The latest [38-case report](../metrics/astra-p1-tree32-gate.json) covers 24
 Baya Weaver operating points and 14 prepared grayscale photographs.
-Jump to [partitions](#priority-1-prediction-partitions),
+Jump to [M4](#m4-aggregate-ac-comparison), [32×32 competition](#p1-follow-up-32x32-competition),
+[partitions](#priority-1-prediction-partitions),
 [prediction](#priority-2-directional-prediction-mrls-and-chroma-modes),
 [transforms](#priority-3-transform-refinement) or
 [color trellis](#color-trellis-and-chroma-recovery).
@@ -68,6 +69,40 @@ and PSNR rises 3.56 dB, while output grows from 6,083 to 15,234 bytes and encode
 time grows from 1.73 to 28.58 seconds. Future coefficient selection should
 recover rate efficiency without weakening decoder parity or the selectable
 DC-only compatibility stream.
+
+## M4 aggregate AC comparison
+
+The [fixed-qindex gate](../tools/m4_quality_gate.py) measures `off`, `intra`
+and `rd` on every input of the [original 90-case corpus](../metrics/encoder-quality-baseline.json).
+It removes candidates that increase any individual plane's SSE and uses
+multiple-choice knapsack to minimize summed sample SSE under **278,134
+complete OBU bytes**. Ties prefer fewer bytes, then the earlier candidate.
+This is a corpus comparison, not a change to the single-image default
+or a target-size API. In particular the 29-byte DC texture files are
+not individual caps.
+
+The [report](../metrics/m4-quality-gate.json) records 39 DC, 24 intra and
+27 RD selections. Thirty streams saved 3,594 bytes, 21 spent 3,562 more
+and 39 stayed the same size. All 90 selected CLI streams matched a second
+hosted core encode; local pixels matched both decoders. The 27 checkerboard
+and two-pixel line cases reduced Y SSE from 537,919,488 to 231,779,396.
+Eighteen improved with emitted AC (required: 8% reduction and nine wins).
+
+| Plane | M3 pooled PSNR | M4 pooled PSNR |
+| --- | ---: | ---: |
+| Y | 22.162728 dB | 22.435123 dB |
+| U | 28.565049 dB | 28.596324 dB |
+| V | 28.593321 dB | 28.611406 dB |
+
+Compute each value from the total active samples and total decoded SSE
+for that plane, not an average of per-image decibels. Run from the root:
+
+```sh
+make -C experimental/encoder all build/ac8x8-color-gate-driver
+python3 experimental/encoder/tools/m4_quality_gate.py \
+  --avmdec build/reference/avm-current/avmdec \
+  --project-decoder build/host-debug/av2heif-decoder
+```
 
 ## Blockiness and quality
 
@@ -668,3 +703,52 @@ workspace stayed at 34,691,392 bytes. The static CLI grew from 430,256
 to 434,384 bytes. Serial q80 CLI means in old/new/new/old order, checking
 every OBU hash, rose from 9.51 to 9.68 s for I420 and from 10.47 to
 10.78 s for I444. See the [log](log.md) for additional control cases.
+
+## P1 follow-up: 32x32 competition
+
+After the earlier passes, compare a separate candidate with the complete
+incumbent. At each shortlisted full 32×32 node, try both binary orientations
+and both three-way orientations. Start with the previous seam proposal and
+keep it on ties. Each alternative reuses the nested 16×16 search, down to
+8×8 leaves. Restore the range writer, probability rows, neighboring state
+and reconstructed pixels after each trial. Compare terminated prefix bits
+and SSE against the seam proposal. The final decision uses complete OBU
+bytes and per-plane active-pixel SSE, not summed local gains.
+
+- On 32–128 pixels per axis with at least one axis above 64, all three
+  formats can try every full 32×32 node. The color pass changes the luma
+  tree and retains the existing independent chroma search. Partial nodes
+  still follow the boundary grammar.
+- Larger images use this extra pass only for I400 with angular prediction,
+  a prior large-node proposal and no hybrid or flipped transform winner.
+  Only non-default 32×32 seam proposals trigger four-way competition.
+  Reselect angular predictors on the resulting geometry and reserve 1/48
+  of the replayed prefix for the new traversal before reinvesting trellis
+  savings. The previous trellis still uses 1/128.
+- The [96×96 oracle](../tests/m1_candidate_oracle_test.c) tried 36 choices
+  across nine parents, changing one seam decision. The tile went from
+  664 to 647 bytes and Y SSE from 1,512,799 to 1,502,514. Cached/pruned
+  and uncached/unpruned runs agreed on all split decisions, bytes and
+  pixels. This exhausts the four local choices, not all global trees.
+
+The [gate](../metrics/astra-p1-tree32-gate.json) checked all 38 cases
+against [P4 color](../metrics/astra-p4-color-gate.json). Six pictures
+exercised 284 large-node trials. **Pitti Ceiling q100** selected 22 changed
+decisions among 43 parents, including 20 three-way nodes in the final tree.
+The other 37 streams were byte-identical. Peak caller workspace stayed
+at 34,691,392 bytes. Nested transactions use additional bounded stack space.
+
+| Pitti Ceiling | Previous | New |
+| --- | ---: | ---: |
+| OBU bytes | 46,448 | 46,204 |
+| Y SSE | 221,257,207 | 220,394,001 |
+| 8×8 boundary SSE | 73,842,538 | 73,543,599 |
+| Y SSIM | 0.727949 | 0.725299 |
+| Serial CLI seconds | 22.26 | 27.53 |
+
+Timings are two-run means in old/new/new/old order with repeated OBU
+hashes checked. On the [96×96 mixed bands](../tests/test_ac8x8_production.py)
+at q140, I420 moved from 256 to 255 bytes and 253,474 to 242,202 Y SSE
+(0.149 to 0.438 s); I444 moved from 256 to 252 bytes and 285,272 to
+243,562 Y SSE (0.154 to 0.437 s). Full-size color and larger node
+competition are still open.

@@ -2104,3 +2104,29 @@ prepared images begin at 896x424, so all remain explicit unsupported cases.
   DC/plane-delta boundary probes and 147 partial-leaf qdelta probes passed.
   The [production tests](../tests/test_ac8x8_production.py) now compare
   reported distortion to decoded samples on every plane.
+
+## 2026-12-15 — M4: original 90-case aggregate gate
+
+- [All 90 selections](../metrics/m4-quality-gate.json) met the 278,134-byte
+  total at unchanged qindices and no per-input plane regressions. See
+  [M4 results](results.md#m4-aggregate-ac-comparison) for the rate allocation.
+- On Pastel Chalks 896x598 at q100 and q180, the standalone Smooth comparator
+  used the cropped edge instead of the coded canvas. Corrected the reference
+  extent for grayscale and color. The six CLI/core reconstructions now match
+  AVM and the project decoder. The historical budget probes are unchanged.
+
+## 2026-12-15 — P1: nested 32×32 competition
+
+- Replacing the seam proposal directly caused complete-image regressions
+  despite local wins. Instead run a separate candidate after the prior
+  winner, with four transactional choices per eligible 32×32 node. A
+  larger trellis reserve on the new large-picture pass covered its extra
+  syntax cost. Extending the branch cache across quadrants did not improve
+  the small oracle timing and was dropped.
+- [38/38 exact](../metrics/astra-p1-tree32-gate.json): Pitti saved 244 bytes
+  and 863,206 Y SSE with lower boundary error, but SSIM lost 0.002650 and
+  wall time rose 23.7%. See [paired measurements](results.md#p1-follow-up-32x32-competition).
+  The remaining 37 hashes and all 90 selected M4 outputs reproduced.
+- All 36 small synthetic/crop comparisons and 90 odd, dense and threshold
+  probes matched the hosted core and both decoders. The pruned and full
+  local oracles agreed; ASan/UBSan, 46 focused tests and the unit target passed.

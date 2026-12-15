@@ -2609,26 +2609,33 @@ EncStatus enc_rect_rd_trial(
     void *saved;
     EncStatus status;
     if (!trial || !trial->tile || !trial_state || !tell_bits ||
-        (axis && (!(axis & ENC_PRED_AXIS) || (axis & ENC_PRED_AXIS) > ENC_PRED_VERTICAL ||
-                  axis >= ENC_PRED_THREE))) return ENC_INVALID_ARGUMENT;
+        trial->block_width != trial->block_height ||
+        (trial->block_width != 16U && trial->block_width != 32U) ||
+        (axis && (!(axis & ENC_PRED_AXIS) || (axis & ENC_PRED_AXIS) > ENC_PRED_VERTICAL)))
+        return ENC_INVALID_ARGUMENT;
+    size_t units = trial->block_width / 4U;
+    unsigned int flags = axis & ~ENC_PRED_AXIS;
+    if (units == 4U ? flags >= ENC_PRED_THREE : flags && flags != ENC_PRED_THREE)
+        return ENC_INVALID_ARGUMENT;
     status = m3_rd_begin_trial(trial);
     if (status != ENC_OK) return status;
     saved = trial->tile->opaque;
     trial->tile->opaque = trial_state;
     status = m3_rd_large_partition_axis(
-        trial->tile, trial->block_y / 4U, trial->block_x / 4U, 4U, 4U, axis);
+        trial->tile, trial->block_y / 4U, trial->block_x / 4U, units, units, axis);
     trial->tile->opaque = saved;
     return m3_rd_end_trial(trial, status, tell_bits);
 }
 
 static EncStatus m3_rd_choose_split(
-    EncAc8x8RdTile *tile, size_t row, size_t column, uint8_t *axis) {
+    EncAc8x8RdTile *tile, size_t row, size_t column, size_t size, uint8_t *axis) {
     EncAc8x8RdTransaction trial;
     trial.tile = tile;
     trial.block_x = column * 4U;
     trial.block_y = row * 4U;
+    trial.block_width = trial.block_height = size;
     return tile->choose_split(tile->opaque, &trial, trial.block_x, trial.block_y,
-                              16U, 16U, axis);
+                              size, size, axis);
 }
 
 static EncStatus m3_rd_large_partition(
@@ -2638,8 +2645,8 @@ static EncStatus m3_rd_large_partition(
     if (tile->choose_split && width >= 4U && height >= 4U &&
         (column + width) * 4U <= tile->state.width &&
         (row + height) * 4U <= tile->state.height) {
-        EncStatus status = width == 4U && height == 4U
-            ? m3_rd_choose_split(tile, row, column, &axis)
+        EncStatus status = width == height && width <= 8U
+            ? m3_rd_choose_split(tile, row, column, width * 4U, &axis)
             : tile->choose_split(tile->opaque, 0, column * 4U, row * 4U,
                                  width * 4U, height * 4U, &axis);
         if (status != ENC_OK) return status;

@@ -1322,6 +1322,11 @@ static void search_color_transform(
     size_t block_x, size_t block_y,
     size_t transform_width, size_t transform_height, uint8_t mode) {
     size_t coded_width = state->layout->coded_plane_width[plane];
+    /* Smooth endpoints belong to the coded canvas, not the visible crop. */
+    int smooth = mode >= 5U && mode <= 7U;
+    size_t ref_width = smooth ? coded_width : state->layout->plane_width[plane];
+    size_t ref_height = smooth ? state->layout->coded_plane_height[plane] :
+                                 state->layout->plane_height[plane];
     uint8_t above_storage[35U] = {0U};
     uint8_t left[34U] = {0U};
     uint8_t *above = &above_storage[1U];
@@ -1338,15 +1343,12 @@ static void search_color_transform(
     size_t above_count = 0U;
     size_t left_count = 0U;
     if (block_y != 0U) {
-        size_t limit = mode >= 5U && mode <= 7U
+        size_t limit = smooth
             ? 2U * transform_width
             : transform_width + transform_height + 1U;
         for (index = 0U; index < limit; ++index) {
-            size_t edge_x = block_x + index <
-                    state->layout->plane_width[plane]
-                ? block_x + index
-                : state->layout->plane_width[plane] - 1U;
-            if (mode >= 5U && mode <= 7U &&
+            size_t edge_x = block_x + index < ref_width ? block_x + index : ref_width - 1U;
+            if (smooth &&
                 !search_sample_reconstructed(
                     state->superblock_x >> (plane != 0U &&
                         state->input->format == ENC_M3_PIXEL_I420),
@@ -1368,19 +1370,11 @@ static void search_color_transform(
         above_edge = above_count == 0U ? 0 : above;
     }
     if (block_x != 0U) {
-        size_t limit = mode >= 5U && mode <= 7U &&
-                block_y + transform_height <
-                    state->layout->plane_height[plane]
-            ? transform_height + 1U
-            : mode >= 5U && mode <= 7U
-                ? transform_height
-                : transform_width + transform_height + 1U;
+        size_t limit = smooth ? transform_height + (block_y + transform_height < ref_height)
+                              : transform_width + transform_height + 1U;
         for (index = 0U; index < limit; ++index) {
-            size_t edge_y = block_y + index <
-                    state->layout->plane_height[plane]
-                ? block_y + index
-                : state->layout->plane_height[plane] - 1U;
-            if (mode >= 5U && mode <= 7U &&
+            size_t edge_y = block_y + index < ref_height ? block_y + index : ref_height - 1U;
+            if (smooth &&
                 !search_sample_reconstructed(
                     state->superblock_x >> (plane != 0U &&
                         state->input->format == ENC_M3_PIXEL_I420),
@@ -2609,6 +2603,9 @@ static void search_predicted_transform(
 static void search_transform(
     EncM3SearchState *state, size_t block_x, size_t block_y,
     uint8_t actual_mode, int extended_edges_unavailable) {
+    int smooth = actual_mode >= 5U && actual_mode <= 7U;
+    size_t ref_width = smooth ? state->padded_width : state->width;
+    size_t ref_height = smooth ? (state->height + 7U) & ~(size_t)7U : state->height;
     uint8_t above_storage[17U];
     uint8_t left[16U];
     uint8_t *above = &above_storage[1U];
@@ -2620,13 +2617,11 @@ static void search_transform(
     size_t above_count = 0U;
     size_t left_count = 0U;
     if (block_y != 0U) {
-        size_t limit = actual_mode >= 5U && actual_mode <= 7U &&
-                extended_edges_unavailable
-            ? 8U : 16U;
+        size_t limit = smooth && extended_edges_unavailable ? 8U : 16U;
         for (edge = 0U; edge < limit; ++edge) {
-            size_t edge_x = block_x + edge < state->width
-                ? block_x + edge : state->width - 1U;
-            if (actual_mode >= 5U && actual_mode <= 7U &&
+            size_t edge_x = block_x + edge < ref_width
+                ? block_x + edge : ref_width - 1U;
+            if (smooth &&
                 !search_sample_reconstructed(
                     state->superblock_x, state->superblock_y, 64U,
                     state->reconstructed_cells, edge_x, block_y - 1U)) {
@@ -2645,14 +2640,14 @@ static void search_transform(
     if (block_x != 0U) {
         size_t limit = actual_mode >= 5U && actual_mode <= 6U &&
                 !extended_edges_unavailable &&
-                block_y + 8U < state->height
+                block_y + 8U < ref_height
             ? 9U :
-            actual_mode >= 5U && actual_mode <= 7U ? 8U : 16U;
+            smooth ? 8U : 16U;
         for (edge = 0U; edge < limit; ++edge) {
-            size_t edge_y = block_y + edge < state->height
+            size_t edge_y = block_y + edge < ref_height
                 ? block_y + edge
-                : state->height - 1U;
-            if (actual_mode >= 5U && actual_mode <= 7U &&
+                : ref_height - 1U;
+            if (smooth &&
                 !search_sample_reconstructed(
                     state->superblock_x, state->superblock_y, 64U,
                     state->reconstructed_cells, block_x - 1U, edge_y)) {

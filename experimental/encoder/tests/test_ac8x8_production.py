@@ -169,6 +169,14 @@ class Ac8x8ProductionTests(unittest.TestCase):
                 actual_v = decoded[-len(v):]
                 self.assertEqual(actual_v[32 * 57 + 56::57], bytes([149] * 8 + [180] * 2))
 
+    def test_smooth_uses_coded_edge_on_cropped_last_row(self) -> None:
+        directory = ROOT / "images/prepared/le896/pastel-chalks"
+        for fmt, suffix in (("i400", "gray8"), ("i420", "yuv420p8")):
+            with self.subTest(fmt=fmt):
+                source = (directory / f"source-896x598-{suffix}.{fmt}").read_bytes()
+                _, _, stats = self.encode("smooth-bottom", source, 896, 598, 100, "intra", fmt=fmt)
+                self.assertRegex(stats, r"(?:luma|intra)_mode=5\b")
+
     def test_partial_i420_qdelta_uses_8x8_chroma(self) -> None:
         for width, height in ((9, 9), (9, 15), (15, 15)):
             with self.subTest(width=width, height=height):
@@ -178,6 +186,22 @@ class Ac8x8ProductionTests(unittest.TestCase):
                 _, _, stats = self.encode(
                     "partial-delta", source, width, height, 210, "plane-qdelta", fmt="i420")
                 self.assertRegex(stats, r"qdelta_u=-?[1-9]")
+
+    def test_large_tree_competes_with_the_seam_shortlist(self) -> None:
+        for fmt, side, budget, ceiling in (("i420", 48, 256, 253474),
+                                           ("i444", 96, 256, 285272)):
+            with self.subTest(fmt=fmt):
+                y = bytes(60 + 18 * ((x if (row if x < 48 else x) // 8 % 2 else row) % 8)
+                          for row in range(96) for x in range(96))
+                stream, decoded, stats = self.encode(
+                    "tree32", y + bytes([128]) * (2 * side * side), 96, 96, 140, "rd",
+                    fmt=fmt, replay=True)
+                self.assertIn("tree_parents32=9 ", stats)
+                self.assertIn("tree_trials32=36 ", stats)
+                self.assertRegex(stats, r"tree_changed32=[1-9]")
+                self.assertRegex(stats, r"tree_three32=[1-9]")
+                self.assertLess(len(stream), budget)
+                self.assertLess(sum((a - b) ** 2 for a, b in zip(y, decoded)), ceiling)
 
     def test_color_trellis_rebuilds_cfl_and_improves_each_plane(self) -> None:
         directory = ROOT / "images/prepared/le1440/baya-weaver"

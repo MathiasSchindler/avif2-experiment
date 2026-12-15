@@ -91,13 +91,17 @@ make -C experimental/encoder blocky-quality-gate \
 ```
 
 This command **writes the tracked report and winning streams**.
-The [quality report](../metrics/astra-p4-color-gate.json) compares default CLI
+The [quality report](../metrics/astra-p1-tree32-gate.json) compares default CLI
 output with a separate core encode and checks the actual local pixels
 against both decoders. It reuses unchanged streams from the
-[I400-only trellis baseline](../metrics/astra-p4-gate.json) and earlier gates.
+[P4 color baseline](../metrics/astra-p4-color-gate.json) and earlier gates.
 The eight-qindex Baya budget is aggregate, **not**
 a per-image byte cap. The 17 q100 comparisons also enforce individual
 M1 byte and per-plane SSE ceilings.
+
+For the separate [M4 aggregate comparison](results.md#m4-aggregate-ac-comparison)
+use [m4_quality_gate.py](../tools/m4_quality_gate.py). It selects from the
+existing `off`, `intra` and `rd` paths at unchanged qindex across 90 inputs.
 
 The transaction, oracle and parity checks are part of `test`. Historical
 milestone reports remain in [metrics](../metrics/), not separate Make targets.
@@ -121,7 +125,7 @@ reconstruction, pinned AVM output and project output to agree byte for byte.
 Exercise odd dimensions, superblock boundaries, all applicable formats and
 qindex contexts. Record selected versus merely tried tools, exact bytes,
 time and workspace. Require a strict real-image gain under a declared byte
-budget before default admission. Keep the existing [38-case gate](../metrics/astra-p4-color-gate.json)
+budget before default admission. Keep the existing [38-case gate](../metrics/astra-p1-tree32-gate.json)
 as a regression comparator, not a claim about every legal combination.
 
 Use the [reference recipes](../../../images/recipes/) and
@@ -261,6 +265,11 @@ increase and one strictly improves. This does not enable TCQ or parity hiding.
 `--search partition-rd` remains available for the small partition probes.
 Tiny color inputs with an axis of
 8 pixels or less use the bounded syntax path. `--search off` remains DC-only.
+
+The last RD candidate [compares 32×32 trees](results.md#p1-follow-up-32x32-competition).
+It preserves the previous output on rejection. `tree_parents32` and
+`tree_trials32` measure work; `tree_changed32` and `tree_three32` describe
+the admitted candidate only.
 
 ### Reading the counters
 

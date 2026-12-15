@@ -133,6 +133,14 @@ static void report_tree(const EncTreeStats *tree) {
     report_u64(tree->pruned);
     report_error(" tree_axis_misses=");
     report_u64(tree->shortlist_misses);
+    report_error(" tree_parents32=");
+    report_u64(tree->parents32);
+    report_error(" tree_trials32=");
+    report_u64(tree->trials32);
+    report_error(" tree_changed32=");
+    report_u64(tree->changed32);
+    report_error(" tree_three32=");
+    report_u64(tree->three32);
     report_error(" tree_split8=");
     report_u64(tree->split8);
     report_error(" tree_large=");

@@ -43,6 +43,7 @@ typedef struct {
     size_t trials;
     size_t pruned;
     size_t shortlist_misses;
+    size_t parents32, trials32, changed32, three32;
     size_t split8;
     size_t large;
     size_t uneven;

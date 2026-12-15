@@ -35,7 +35,7 @@ P4 is coefficient optimization. IDs in the same cell refer to the same work.
 | M3 | Grayscale DC baseline | Fully implemented | Qindex 1–255, padded transforms, active crop, odd edges and row-major 64×64 superblocks. [Corpus and qindex sweeps](m3-benchmark.md). |
 | M3, M5 | Scalable caller-owned workspace | Fully implemented | Overflow-checked sizes, alignment, independent plane strides and atomic failure for 1–1440 pixels per axis. |
 | M4 | Scalar transforms and quantization | Fully implemented | [8×8 DCT model](spec-notes/ac8x8-model.md), signed levels, scans, EOB, base, base range, remainder and inverse clipping. Shape and type extensions are under P3. |
-| M4 | Original AC versus DC exit comparison | Partially implemented | Nonzero AC survives decoding. Still demonstrate no aggregate PSNR regression and better textured cases at equal or lower bytes than M3 on the original locked corpus. Fixed-q wins alone do not prove this. |
+| M4 | Original AC versus DC exit comparison | Fully implemented | [90-case aggregate gate](results.md#m4-aggregate-ac-comparison): fixed source, format and qindex, 278,102 vs 278,134 complete bytes. All three pooled PSNRs improved; texture Y SSE fell 56.9% with 18/27 AC wins. This is not a per-image size cap. |
 | M5 | 8-bit I420 and I444 | Fully implemented | [Chroma geometry and rounding](spec-notes/m3-chroma-8x8.md), separate U/V contexts, odd edges and chroma AC. Higher precision is tracked under P17. |
 | M5, B1 | Frame U/V quantizer deltas | Fully implemented | [Explicit comparator](spec-notes/m3-plane-qdelta-model.md) preserves Y with a two-byte allowance. Default RD checks nine pairs with Y fixed during these trials. |
 | B0 | Diagnose blocking | Fully implemented | [Baya sweep](../metrics/blockiness-m0.json) measures bytes, plane error, luma SSIM and source-relative boundary error. More residual capacity was the first priority. |
@@ -43,7 +43,7 @@ P4 is coefficient optimization. IDs in the same cell refer to the same work.
 | B2, M4 | Wider luma DCT residual search | Fully implemented | Eight original positions plus eight ranked positions, up to 12 nonzeros and magnitude 127. Zero and adjacent-level edits; [38-case gate](../metrics/blocky-m2-gate.json). |
 | B3, M7 | Bounded deblocking | Fully implemented | Off and nonzero levels, transform-aware edges, exact filtered pixels and [measured wins](../metrics/blocky-m3-gate.json). Broader coverage is P10. |
 | P1, B4, M6 | Bounded adaptive partitioning | Fully implemented | [Nine 16×16 choices](results.md#priority-1-prediction-partitions), 8×8 children, larger seam proposals, selected three-way/uneven shapes and independent chroma rectangles. Cached search matches the small exhaustive oracle. |
-| P1 | Broader tree competition | Partially implemented | Compare more legal large-node shapes and depths, including color. Quantify missed choices against small exhaustive searches and cap recursion and candidate count. |
+| P1 | Broader tree competition | Partially implemented | [32×32 competition](results.md#p1-follow-up-32x32-competition) compares four trees including three-way splits, with nine-way 16×16 child search. Verified in all formats on small pictures and shortlisted large I400 frames. Extend to large color inputs and exact 64×32, 32×64 and 64×64 comparisons. |
 | P2, B1 | Luma directions and reference lines | Fully implemented | [56 classic tokens on four lines](results.md#outward-angles-and-reference-lines), secondary blending, reconstructed edge availability and Smooth-sensitive filtering. The residual shortlist is not exhaustive. |
 | P2, B5 | Chroma prediction modes | Partially implemented | [Joint search](results.md#joint-prediction-and-secondary-reference-lines) admits DC, explicit CfL, Paeth and selected directions on aligned inputs. Resolve UV Smooth-family and outward 16×16 UV decoder disagreement; extend to partial layouts. |
 | P3, B4, B7 | Independent I400 primary transforms | Fully implemented | [Independent 8×8 types](results.md#independent-transforms-and-native-rectangles), DCT/ADST/flip combinations, Paeth one-axis choices, identity via FSC and native 8×16, 16×8 and 16×16 DCT with up to 24 positions. |
@@ -88,10 +88,9 @@ P4 is coefficient optimization. IDs in the same cell refer to the same work.
 ## Original comparison targets
 
 These are the original 90-case **DC baseline** objectives, not claims about
-the later 38-case RD gate. Use the same source, format and qindex at equal
-or lower complete bytes. The original quality-first AC promotion accepted
-a size tradeoff; [historical results](results.md#bring-up-and-early-comparisons)
-explain why the M4 comparison is still open.
+the later 38-case RD gate. Use the same source, format and qindex under the
+aggregate complete-byte ceiling. M4 closes the AC comparison only; the
+other objectives below belong to the broader M9 comparison.
 
 - AC: no aggregate Y SSE increase; at least 8% less Y SSE and 9/27 wins on
   checkerboard and line cases.

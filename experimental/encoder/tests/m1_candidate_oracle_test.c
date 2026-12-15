@@ -938,6 +938,7 @@ static int tree_oracle(void) {
         state.incumbent_reconstruction = reference;
         state.incumbent_stride = N;
         state.partition_search = RD_TREE;
+        state.compete32 = 1;
         state.trial_limit = UINT64_MAX;
         state.prediction_splits = splits[oracle];
         state.unpruned = oracle;
@@ -948,6 +949,10 @@ static int tree_oracle(void) {
         double seconds = (double)(clock() - start) / CLOCKS_PER_SEC;
         errors[oracle] = state.squared_error;
         misses[oracle] = state.tree.shortlist_misses;
+        printf("32x32 parents=%zu trials=%zu changes=%zu three=%zu\n",
+               state.tree.parents32, state.tree.trials32, state.tree.changed32, state.tree.three32);
+        if (state.tree.parents32 != 9 || state.tree.trials32 != 36 || !state.tree.changed32)
+            return 0;
         printf("tree unpruned=%d parents=%zu trials=%zu pruned=%zu misses=%zu "
                "split8=%zu bytes=%zu sse=%zu cpu_s=%.4f\n",
                oracle, state.tree.parents, state.tree.trials, state.tree.pruned,
