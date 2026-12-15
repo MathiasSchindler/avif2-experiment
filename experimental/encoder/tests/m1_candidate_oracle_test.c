@@ -908,6 +908,84 @@ static int run_qdelta_luma_freeze(void) {
     return 1;
 }
 
+/* Price each fixed upper layout with an independent, finished tile, then
+ * compare the transactional decision before lower-level refinement. */
+static int upper_oracle(size_t w, size_t h, unsigned int qindex) {
+    static uint8_t source[4096], reference[4096], pixels[4096], stream[4096];
+    static uint8_t modes[64], shapes[64], splits[64], expected[4096], expected_pixels[4096];
+    static int16_t levels[4096];
+    for (size_t y = 0; y < h; ++y) {
+        for (size_t x = 0; x < w; ++x) {
+            size_t a = w == 64 && h == 32 ? x : y;
+            size_t b = w == 64 && h == 32 ? y : x;
+            source[y * w + x] = (uint8_t)(60 + 18 * (((a < 48 ? b : a) / 8 % 2 ? a : b) % 8));
+        }
+    }
+    EncAc8x8Result baseline;
+    if (enc_ac8x8_i400_q_workspace(source, w, h, w, qindex, ENC_AC8X8_SEARCH_BOUNDED,
+            oracle_workspace.bytes, sizeof(oracle_workspace.bytes), stream, sizeof(stream),
+            reference, sizeof(reference), &baseline) != ENC_OK) return 0;
+    EncAc8x8RdSearchState seed = {0};
+    seed.input = source;
+    seed.width = seed.stride = seed.padded_width = seed.incumbent_stride = w;
+    seed.height = h;
+    seed.padded_reconstruction = pixels;
+    seed.qindex = qindex;
+    seed.superblock_x = seed.superblock_y = SIZE_MAX;
+    seed.stored_levels = levels;
+    seed.stored_modes = modes;
+    seed.stored_shapes = shapes;
+    seed.stored_block_count = w * h / 64U;
+    seed.incumbent_reconstruction = reference;
+    seed.partition_search = RD_TREE;
+    seed.trial_limit = UINT64_MAX;
+    seed.prediction_splits = splits;
+    seed.compete32 = 1;
+    uint8_t upper;
+    seed.upper = &upper;
+    unsigned int count = w == h ? 18U : 3U;
+    uint8_t first = upper_proposal(&seed, 0, 0, w, h), best = first;
+    size_t limit = 0, saved_size = 0;
+    uint64_t ceiling = 0, best_cost = UINT64_MAX, saved_error = 0;
+    for (unsigned int pass = 0; pass < count + 2; ++pass) {
+        EncAc8x8RdSearchState state = seed;
+        uint8_t plan = (uint8_t)(w == h ? pass : 3 * pass);
+        if (!pass) plan = first;
+        else if (plan == first) plan = 0;
+        if (pass < count) state.trial_plan = &plan;
+        state.unpruned = pass != count;
+        shortlist_upper(&state);
+        enc_memory_fill(pixels, 0, sizeof(pixels));
+        enc_memory_fill(splits, 0, sizeof(splits));
+        size_t size;
+        if (rd_write_mono_tile(&state, stream, sizeof(stream), &size) != ENC_OK) return 0;
+        if (pass < count) {
+            if (!pass) {
+                ceiling = state.squared_error;
+                limit = size;
+            }
+            uint64_t cost = rd_cost(state.squared_error, size * 8U, qlookup(qindex));
+            if (size <= limit && state.squared_error <= ceiling && cost < best_cost) {
+                best_cost = cost;
+                best = plan;
+            }
+        } else {
+            if (upper != best || state.tree.trials64 != count) return 0;
+            if (pass == count) {
+                saved_size = size;
+                saved_error = state.squared_error;
+                if (enc_memory_copy(expected, sizeof(expected), stream, size) != ENC_OK ||
+                    enc_memory_copy(expected_pixels, sizeof(expected_pixels), pixels, w * h) != ENC_OK)
+                    return 0;
+            } else if (size != saved_size || state.squared_error != saved_error ||
+                       !equal_bytes(stream, expected, size) ||
+                       !equal_bytes(pixels, expected_pixels, w * h)) return 0;
+        }
+    }
+    printf("upper %zux%zu q=%u trials=%u seam=%u winner=%u\n", w, h, qindex, count, first, best);
+    return 1;
+}
+
 static int tree_oracle(void) {
     enum { N = 96, BLOCKS = N * N / 64 };
     static uint8_t source[N * N], reference[N * N], pixels[2][N * N];
@@ -1160,6 +1238,8 @@ int main(void) {
     if (!cached_search_oracle()) return 1;
     if (!inverse_trial_oracle()) return 1;
     if (!tree_oracle()) return 1;
+    if (!upper_oracle(64, 32, 40) || !upper_oracle(32, 64, 60) ||
+        !upper_oracle(64, 64, 60) || !upper_oracle(64, 64, 180)) return 1;
     size_t fixture;
     for (fixture = 1U; fixture <= ORACLE_MAX_LEAVES; ++fixture) {
         if (!run_multi_oracle(fixture)) return 1;

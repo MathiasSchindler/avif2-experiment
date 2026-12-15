@@ -91,10 +91,13 @@ make -C experimental/encoder blocky-quality-gate \
 ```
 
 This command **writes the tracked report and winning streams**.
-The [quality report](../metrics/astra-p1-tree32-gate.json) compares default CLI
+The [quality report](../metrics/astra-p1-tree64-gate.json) compares default CLI
 output with a separate core encode and checks the actual local pixels
 against both decoders. It reuses unchanged streams from the
-[P4 color baseline](../metrics/astra-p4-color-gate.json) and earlier gates.
+[32×32 baseline](../metrics/astra-p1-tree32-gate.json) and earlier gates.
+When a better partition replaces the only photographic example of an
+earlier transform, the gate verifies the previous OBU and decoded hashes
+separately. `superseded_transform_witnesses` identifies those older tools.
 The eight-qindex Baya budget is aggregate, **not**
 a per-image byte cap. The 17 q100 comparisons also enforce individual
 M1 byte and per-plane SSE ceilings.
@@ -125,7 +128,7 @@ reconstruction, pinned AVM output and project output to agree byte for byte.
 Exercise odd dimensions, superblock boundaries, all applicable formats and
 qindex contexts. Record selected versus merely tried tools, exact bytes,
 time and workspace. Require a strict real-image gain under a declared byte
-budget before default admission. Keep the existing [38-case gate](../metrics/astra-p1-tree32-gate.json)
+budget before default admission. Keep the existing [38-case gate](../metrics/astra-p1-tree64-gate.json)
 as a regression comparator, not a claim about every legal combination.
 
 Use the [reference recipes](../../../images/recipes/) and
@@ -266,10 +269,15 @@ increase and one strictly improves. This does not enable TCQ or parity hiding.
 Tiny color inputs with an axis of
 8 pixels or less use the bounded syntax path. `--search off` remains DC-only.
 
-The last RD candidate [compares 32×32 trees](results.md#p1-follow-up-32x32-competition).
-It preserves the previous output on rejection. `tree_parents32` and
-`tree_trials32` measure work; `tree_changed32` and `tree_three32` describe
-the admitted candidate only.
+After the [32×32 candidate](results.md#p1-follow-up-32x32-competition),
+the [upper pass](results.md#p1-completion-upper-tree-competition) compares
+full roots and halves and refines their descendants. It also runs on a
+standalone 64×64, 64×32 or 32×64 picture. Rejection preserves the prior
+output. `tree_parents32` and `tree_trials32` include both passes.
+`tree_trials64` equals `18 * tree_roots64 + 3 * tree_halves64`; the
+halves count excludes those already priced within a full root.
+`tree_changed32`, `tree_three32`, `tree_changed64` and `tree_vertical64`
+describe admitted decisions, not the number of trials.
 
 ### Reading the counters
 

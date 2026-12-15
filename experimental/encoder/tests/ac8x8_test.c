@@ -147,8 +147,11 @@ int main(void) {
             proxy_rd_reconstruction,
             sizeof(proxy_rd_reconstruction), &proxy_rd) != ENC_OK ||
         !proxy_rd.admitted ||
-        proxy_rd.baseline_stream_size != proxy_bounded.stream_size ||
-        proxy_rd.baseline_squared_error != proxy_bounded.squared_error ||
+        proxy_rd.tree.trials64 != 18U || proxy_rd.tree.changed64 != 1U ||
+        proxy_rd.baseline_stream_size != 103U ||
+        proxy_rd.baseline_squared_error != 27667U ||
+        proxy_rd.stream_size >= proxy_rd.baseline_stream_size ||
+        proxy_rd.squared_error >= proxy_rd.baseline_squared_error ||
         proxy_rd.stream_size != proxy_rd.candidate_stream_size ||
         proxy_rd.squared_error != proxy_rd.candidate_squared_error ||
         proxy_rd.stream_size >= proxy_bounded.stream_size ||

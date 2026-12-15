@@ -19,15 +19,16 @@ qindex 1..255 (default 100). Output is one independently decodable, one-tile
 closed-loop key picture in raw AV2 OBU form. Not every tool is eligible for
 every size, format or other tool combination.
 
-The [current Astra gate](../metrics/astra-p1-tree32-gate.json) covers 24 Baya points
+The [current Astra gate](../metrics/astra-p1-tree64-gate.json) covers 24 Baya points
 (eight qindices in three formats) and 14 prepared I400 photographs. It checks
 default CLI versus core OBU bytes, active-plane SSE and actual local pixels
 versus both AVM and the project decoder. Baya has an aggregate byte budget;
 the 17 q100 images also have individual M1 byte and per-plane SSE ceilings.
 The [M2](../metrics/blocky-m2-gate.json) and [M3](../metrics/blocky-m3-gate.json)
 snapshots separate wider residual search from filtering. Against the
-[P4 color gate](../metrics/astra-p4-color-gate.json), Pitti Ceiling improved in
-bytes, Y SSE and boundary error but lost some SSIM. The other 37 streams
+[32×32 gate](../metrics/astra-p1-tree32-gate.json), Baya I400 q80 and Jinan
+q100 improved in bytes, Y SSE and boundary error. SSIM rose on Jinan and
+fell slightly on Baya. The other 36 streams
 were byte-identical. The [90-case M4 comparison](results.md#m4-aggregate-ac-comparison)
 has a separate aggregate byte budget; it is not a single-image rate controller.
 
@@ -57,8 +58,8 @@ has a separate aggregate byte budget; it is not a single-image rate controller.
 | Superblocks | Partial | 64x64, row-major; above state persists and left state resets at each superblock row. No 128x128 or 256x256 superblocks. |
 | Boundary-implied partitions | Implemented | Normative MI alignment and inferred out-of-frame branches. Depth-first horizontal/vertical traversal reaches 8x8, 8x16, 16x8 and 16x16 prediction leaves. |
 | Adaptive prediction partition search | Partial | All three formats: nine choices per eligible full 16x16 parent, including both axes and independent child subdivision to 8x8. Larger pictures shortlist parents by source gradients. See [Priority 1](results.md#priority-1-prediction-partitions). |
-| Extended and uneven partitions | Partial | [Four-way 32×32 comparison](results.md#p1-follow-up-32x32-competition) on small grayscale and color inputs and selected large I400 images. 64×64 orientation and uneven A/B splits of 64×32 or 32×64 remain seam-based I400 proposals. |
-| Semi-decoupled partitioning (SDP) | Partial | Y then UV per superblock. Independent chroma rectangles with spatial luma-mode lookup. The joint prediction candidate pairs adaptive Y with fixed UV leaves. |
+| Extended and uneven partitions | Partial | [Bounded P1 search](results.md#p1-completion-upper-tree-competition) in all formats: both 64×64 orientations, binary or uneven A/B halves, and binary or three-way 32×32 layouts. At most four upper regions per picture. Not the entire AV2 partition alphabet. |
+| Semi-decoupled partitioning (SDP) | Partial | Y then UV per superblock. The upper pass follows the selected root orientation with spatially matched DC-predicted chroma coefficients and independent UV rectangles. The joint prediction candidate pairs adaptive Y with fixed UV leaves. |
 | Luma and chroma DC | Implemented | Reconstructed neighbors, neutral fallback, padded reference bounds and rectangular chroma rounding. |
 | Directional/angular prediction | Partial | All three formats rank 56 classic luma tokens on four lines, including outward angles. The best extra predictor per eligible leaf enters exact residual trials. |
 | Intra edge filtering and MRLS | Implemented | Joint 8x8 luma prediction uses IDIF, Smooth-sensitive filtering on line zero, and lines 1, 2 and 3 with optional secondary-line blending. Chroma uses linear interpolation without MRLS. |
@@ -118,6 +119,9 @@ recursive output; `tree_angular` counts blocks using the additional predictor.
 `tree_parents32` and `tree_trials32` include rejected work. `tree_changed32`
 counts emitted choices different from the seam proposal and `tree_three32`
 counts three-way nodes in the admitted comparison pass.
+`tree_roots64`, `tree_halves64` and `tree_trials64` report work even when
+rejected. `tree_changed64` and `tree_vertical64` count changed upper
+layouts and vertical full roots in the emitted upper candidate.
 `tree_outward`, `tree_blended` and `tree_mrl1` through `tree_mrl3` count
 overlapping subsets of those blocks. `tree_uv_directional` and `tree_uv_paeth`
 count emitted UV modes. `tree_tx_hybrid`, `tree_tx_flip` and `tree_tx_ac16`

@@ -142,11 +142,51 @@ class Ac8x8ProductionTests(unittest.TestCase):
 
     def test_rejected_trellis_retains_original_adaptive_stream(self) -> None:
         source = self.center_crop("chinnathurai-church", 896)
-        stream, _, metrics = self.encode("trellis-off", source, 128, 128, 100, "rd")
+        stream, _, metrics = self.encode("trellis-off", source, 128, 128, 80, "rd")
         self.assertRegex(metrics, r"tree_trellis_trials=[1-9]")
         self.assertIn("tree_trellis_blocks=0", metrics)
+        self.assertIn("tree_trials64=72 ", metrics)
+        self.assertIn("tree_changed64=0 ", metrics)
         self.assertEqual(hashlib.sha256(stream).hexdigest(),
-                         "6fa778ad3174ebfd3c891cd234b45cdb7fe434d8eb46fc1c53842832cfc261cc")
+                         "c1ae0feff7fe0744a23792e03ae9285f7a0ec813636b33dde917082ac8945ee6")
+
+    def test_upper_tree_improves_rejected_trellis_crop_at_equal_bytes(self) -> None:
+        source = self.center_crop("chinnathurai-church", 896)
+        stream, decoded, stats = self.encode("upper", source, 128, 128, 100, "rd", replay=True)
+        self.assertIn("tree_trellis_blocks=0 ", stats)
+        self.assertRegex(stats, r"tree_changed64=[1-9]")
+        self.assertLessEqual(len(stream), 887)
+        self.assertLess(sum((a - b) ** 2 for a, b in zip(source, decoded)), 7100067)
+
+    def test_both_half_root_orientations(self) -> None:
+        for w, h, q, budget, ceiling in ((64, 32, 40, 273, 1277001), (32, 64, 60, 257, 600935)):
+            with self.subTest(width=w, height=h):
+                source = bytes(60 + 18 * ((a if (b if a < 48 else a) // 8 % 2 else b) % 8)
+                               for y in range(h) for x in range(w)
+                               for a, b in [(x, y) if w == 64 else (y, x)])
+                stream, decoded, stats = self.encode("half", source, w, h, q, "rd", replay=True)
+                self.assertIn("tree_roots64=0 ", stats)
+                self.assertIn("tree_halves64=1 ", stats)
+                self.assertIn("tree_trials64=3 ", stats)
+                self.assertIn("tree_changed64=1 ", stats)
+                self.assertLess(len(stream), budget)
+                self.assertLess(sum((a - b) ** 2 for a, b in zip(source, decoded)), ceiling)
+
+    def test_large_color_vertical_roots_and_partial_halves(self) -> None:
+        directory = ROOT / "images/prepared/le896/chinnathurai-church"
+        for fmt, budget, ceiling in (("i420", 866, 4093811), ("i444", 939, 4289187)):
+            with self.subTest(fmt=fmt):
+                full = (directory / f"source-896x896-yuv{fmt[1:]}p8.{fmt}").read_bytes()
+                source = crop_planar_source(full, fmt, 896, 896, 368, 400, 160, 96)
+                stream, decoded, stats = self.encode(
+                    "color-upper", source, 160, 96, 100, "rd", fmt=fmt, replay=True)
+                self.assertIn("tree_roots64=2 ", stats)
+                self.assertIn("tree_halves64=2 ", stats)
+                self.assertIn("tree_trials64=42 ", stats)
+                for field in ("vertical64", "changed64", "changed32", "uneven"):
+                    self.assertRegex(stats, rf"tree_{field}=[1-9]")
+                self.assertLess(len(stream), budget)
+                self.assertLess(sum((a - b) ** 2 for a, b in zip(source[:160*96], decoded)), ceiling)
 
     def test_chroma_dc_fallback_rounding(self) -> None:
         for width, height in ((192, 128), (128, 128), (113, 83), (96, 96), (65, 17)):
@@ -196,8 +236,9 @@ class Ac8x8ProductionTests(unittest.TestCase):
                 stream, decoded, stats = self.encode(
                     "tree32", y + bytes([128]) * (2 * side * side), 96, 96, 140, "rd",
                     fmt=fmt, replay=True)
-                self.assertIn("tree_parents32=9 ", stats)
-                self.assertIn("tree_trials32=36 ", stats)
+                # Nine parents in the original pass, seven in the upper-tree alternative.
+                self.assertIn("tree_parents32=16 ", stats)
+                self.assertIn("tree_trials32=64 ", stats)
                 self.assertRegex(stats, r"tree_changed32=[1-9]")
                 self.assertRegex(stats, r"tree_three32=[1-9]")
                 self.assertLess(len(stream), budget)

@@ -2130,3 +2130,19 @@ prepared images begin at 896x424, so all remain explicit unsupported cases.
 - All 36 small synthetic/crop comparisons and 90 odd, dense and threshold
   probes matched the hosted core and both decoders. The pruned and full
   local oracles agreed; ASan/UBSan, 46 focused tests and the unit target passed.
+
+## 2026-12-15 — P1 completion: 64×64 roots and rectangular halves
+
+- [Upper-tree comparison](results.md#p1-completion-upper-tree-competition)
+  tested 18 complete root layouts or three standalone half layouts per
+  shortlisted region. The initial 1/48 trellis reserve left Baya q80
+  smaller but less accurate. At 1/64 the new traversal passed both
+  ceilings. The separate 32×32 pass retains its earlier policy.
+- [38/38 exact](../metrics/astra-p1-tree64-gate.json): Baya I400 q80 and
+  Jinan q100 saved 163 bytes and 8,941,573 Y SSE together. Boundary error
+  improved on both; Baya SSIM fell by 0.000245. The prior Jinan stream
+  was decoded separately to preserve evidence of displaced transform tools.
+- 240 additional paired inputs matched both decoders and the hosted core.
+  Thirty-five improved (11 I400, 14 I420, 10 I444). The 90-case M4 gate,
+  49 focused checks, native oracles, unit target and targeted ASan/UBSan
+  checks passed. Serial time increased 29.7–41.9% on four full pictures.

@@ -2181,6 +2181,7 @@ typedef struct {
     EncPartitionRdLeafSearch partition_search;
     EncRdSplitSearch choose_split;
     void *opaque;
+    int vertical_root;
 } EncAc8x8RdTile;
 
 typedef struct {
@@ -2603,18 +2604,56 @@ static EncStatus m3_rd_large_partition_axis(
     EncAc8x8RdTile *tile, size_t row, size_t column,
     size_t width, size_t height, int axis);
 
+/* A whole superblock can adapt more rows than the leaf rollback journal
+ * holds. Use a private copy of the live tile and write only its suffix. */
+static EncStatus m3_rd_upper_trial(const EncAc8x8RdTransaction *trial,
+    void *opaque, uint8_t axis, size_t *tell_bits) {
+    EncAc8x8RdTile tile;
+    uint8_t bytes[64U * 128U] = {0};
+    EncStatus status = enc_memory_copy(&tile, sizeof(tile), trial->tile, sizeof(tile));
+    if (status != ENC_OK) return status;
+    tile.opaque = opaque;
+    tile.state.writer = &tile.writer;
+    tile.state.cdfs = &tile.cdfs;
+    tile.state.secondary_tx_cdf = tile.secondary_tx_cdf;
+    size_t start = tile.writer.position;
+    if (tile.writer.symbols_out < start) return ENC_INVALID_ARGUMENT;
+    tile.writer.data = bytes;
+    tile.writer.capacity = sizeof(bytes);
+    tile.writer.position = 0;
+    tile.writer.symbols_out -= start;
+    tile.writer.changes = 0;
+    tile.writer.change_count = tile.writer.change_capacity = 0;
+    status = m3_rd_large_partition_axis(&tile, trial->block_y / 4U, trial->block_x / 4U,
+        trial->block_width / 4U, trial->block_height / 4U, axis);
+    if (status != ENC_OK) return status;
+    status = enc_range_writer_finish(&tile.writer);
+    if (status != ENC_OK) return status;
+    *tell_bits = (start + enc_range_writer_bytes_used(&tile.writer)) * 8U;
+    return ENC_OK;
+}
+
 EncStatus enc_rect_rd_trial(
     void *transaction, void *trial_state, uint8_t axis, size_t *tell_bits) {
     EncAc8x8RdTransaction *trial = transaction;
     void *saved;
     EncStatus status;
     if (!trial || !trial->tile || !trial_state || !tell_bits ||
-        trial->block_width != trial->block_height ||
-        (trial->block_width != 16U && trial->block_width != 32U) ||
         (axis && (!(axis & ENC_PRED_AXIS) || (axis & ENC_PRED_AXIS) > ENC_PRED_VERTICAL)))
         return ENC_INVALID_ARGUMENT;
-    size_t units = trial->block_width / 4U;
     unsigned int flags = axis & ~ENC_PRED_AXIS;
+    size_t w = trial->block_width, h = trial->block_height;
+    if (w == 64U && h == 64U && !flags)
+        return m3_rd_upper_trial(trial, trial_state, axis, tell_bits);
+    if ((w == 64U && h == 32U) || (w == 32U && h == 64U)) {
+        unsigned int direction = w > h ? ENC_PRED_VERTICAL : ENC_PRED_HORIZONTAL;
+        if (axis && ((axis & ENC_PRED_AXIS) != direction ||
+                     (flags != ENC_PRED_FOUR_A && flags != ENC_PRED_FOUR_B)))
+            return ENC_INVALID_ARGUMENT;
+        return m3_rd_upper_trial(trial, trial_state, axis, tell_bits);
+    }
+    if (w != h || (w != 16U && w != 32U)) return ENC_INVALID_ARGUMENT;
+    size_t units = w / 4U;
     if (units == 4U ? flags >= ENC_PRED_THREE : flags && flags != ENC_PRED_THREE)
         return ENC_INVALID_ARGUMENT;
     status = m3_rd_begin_trial(trial);
@@ -2628,14 +2667,16 @@ EncStatus enc_rect_rd_trial(
 }
 
 static EncStatus m3_rd_choose_split(
-    EncAc8x8RdTile *tile, size_t row, size_t column, size_t size, uint8_t *axis) {
+    EncAc8x8RdTile *tile, size_t row, size_t column,
+    size_t width, size_t height, uint8_t *axis) {
     EncAc8x8RdTransaction trial;
     trial.tile = tile;
     trial.block_x = column * 4U;
     trial.block_y = row * 4U;
-    trial.block_width = trial.block_height = size;
+    trial.block_width = width;
+    trial.block_height = height;
     return tile->choose_split(tile->opaque, &trial, trial.block_x, trial.block_y,
-                              size, size, axis);
+                              width, height, axis);
 }
 
 static EncStatus m3_rd_large_partition(
@@ -2645,8 +2686,8 @@ static EncStatus m3_rd_large_partition(
     if (tile->choose_split && width >= 4U && height >= 4U &&
         (column + width) * 4U <= tile->state.width &&
         (row + height) * 4U <= tile->state.height) {
-        EncStatus status = width == height && width <= 8U
-            ? m3_rd_choose_split(tile, row, column, width * 4U, &axis)
+        EncStatus status = width == height || (width >= 8U && height >= 8U)
+            ? m3_rd_choose_split(tile, row, column, width * 4U, height * 4U, &axis)
             : tile->choose_split(tile->opaque, 0, column * 4U, row * 4U,
                                  width * 4U, height * 4U, &axis);
         if (status != ENC_OK) return status;
@@ -2654,6 +2695,7 @@ static EncStatus m3_rd_large_partition(
             return ENC_INVALID_ARGUMENT;
         }
     }
+    if (width == 16U && height == 16U) tile->vertical_root = axis == ENC_PRED_VERTICAL;
     return m3_rd_large_partition_axis(tile, row, column, width, height, axis);
 }
 
@@ -3327,6 +3369,7 @@ typedef struct {
     const uint8_t *luma_modes;
     const uint8_t *luma_grid;
     const uint8_t *uv_splits;
+    int vertical_root;
     size_t luma_mode_count;
     size_t luma_mode_index;
     uint8_t luma_mode;
@@ -3489,11 +3532,20 @@ static EncStatus write_m3_color_leaf(
         chroma_tx_width * chroma_tx_height == 128U ? 3U : 4U;
     size_t chroma_index = state->chroma_level_index++;
     size_t coefficient_count = chroma_tx_width * chroma_tx_height;
+    size_t offset = state->chroma_coefficient_offset[0U];
+    if (state->vertical_root) {
+        if (!state->chroma_ac || state->uv) return ENC_INVALID_ARGUMENT;
+        /* DC chroma coefficients were derived in horizontal-root order.
+         * The two middle 32x32 quadrants exchange places under SDP. */
+        size_t quadrant = 1024U >> (2U * subsampling);
+        if ((block_x & 32U) && !(block_y & 32U)) offset -= quadrant;
+        if ((block_y & 32U) && !(block_x & 32U)) offset += quadrant;
+    }
     const int16_t *u_levels = state->chroma_ac
-        ? state->plane_levels[1U] + state->chroma_coefficient_offset[0U]
+        ? state->plane_levels[1U] + offset
         : state->plane_levels[1U] + chroma_index;
     const int16_t *v_levels = state->chroma_ac
-        ? state->plane_levels[2U] + state->chroma_coefficient_offset[1U]
+        ? state->plane_levels[2U] + offset
         : state->plane_levels[2U] + chroma_index;
     size_t u_skip;
     size_t u_sign;
@@ -3838,6 +3890,7 @@ static EncStatus enc_m3_yuv_grid_tile_q(
     state.luma_modes = luma_modes;
     state.luma_grid = 0;
     state.uv_splits = 0;
+    state.vertical_root = 0;
     state.luma_mode_count = luma_mode_count;
     state.luma_mode_index = 0U;
     state.luma_mode = luma_modes == 0 ? 0U : luma_modes[0U];
@@ -4138,7 +4191,12 @@ static EncStatus m3_rd_yuv_chroma_grid_tile_q(
             size_t chroma_rows = ((height + 7U) / 8U) * 2U;
             status = m3_rd_large_partition(&tile, row, column, 16U, 16U);
             if (status != ENC_OK) return status;
-            if (chroma_columns - column > 8U &&
+            color.vertical_root = tile.vertical_root;
+            if (color.vertical_root) {
+                status = write_m3_color_partition(&color, row, column, 8U, 16U);
+                if (status == ENC_OK)
+                    status = write_m3_color_partition(&color, row, column + 8U, 8U, 16U);
+            } else if (chroma_columns - column > 8U &&
                 chroma_rows - row > 8U) {
                 status = write_m3_color_partition(
                     &color, row, column, 16U, 8U);

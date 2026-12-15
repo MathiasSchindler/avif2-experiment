@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check 32x32 partition competition against the locked P4 color search."""
+"""Check upper partition competition against the locked 32x32 search."""
 
 import argparse
 import json
@@ -10,7 +10,7 @@ from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 from blockiness_m0 import (
-    ENCODER, QINDICES, boundary_diagnostic, sha256_file, split_planes, ssim_q1e9,
+    ENCODER, QINDICES, boundary_diagnostic, sha256_bytes, sha256_file, split_planes, ssim_q1e9,
 )
 from blocky_m1_gate import baya_weaver_cases, prepared_corpus_cases
 from blocky_m4_partition_gate import decode_exact, tokens
@@ -108,7 +108,7 @@ def main():
           json.loads((METRICS / "blocky-m2-gate.json").read_text())["cases"]}
     m3 = {r["id"]: r for r in
           json.loads((METRICS / "blocky-m3-gate.json").read_text())["cases"]}
-    previous_path = METRICS / "astra-p4-color-gate.json"
+    previous_path = METRICS / "astra-p1-tree32-gate.json"
     previous = {r["id"]: r for r in json.loads(previous_path.read_text())["cases"]}
     baya, _ = baya_weaver_cases()
     prepared, _ = prepared_corpus_cases("smallest", None)
@@ -126,7 +126,7 @@ def main():
         recursive = []
         angular = []
         joint = []
-        split32 = []
+        split64 = []
         cfl = []
         for r in cases:
             name = r["id"]
@@ -157,20 +157,26 @@ def main():
             if (tree["trials32"] != tree["parents32"] * 4 or
                     max(tree["changed32"], tree["three32"]) > tree["parents32"]):
                 raise ValueError(f"{name}: inconsistent 32x32 search counts")
+            roots, halves = tree["roots64"], tree["halves64"]
+            if (roots + halves > 4 or tree["trials64"] != 18 * roots + 3 * halves or
+                    tree["changed64"] > roots + halves or tree["vertical64"] > roots):
+                raise ValueError(f"{name}: inconsistent upper-tree counts")
             if r["obu_sha256"] != incumbent["obu_sha256"]:
-                if not tree["selected"] or not tree["changed32"]:
-                    raise ValueError(f"{name}: changed without an emitted 32x32 decision")
+                if not tree["selected"] or not (tree["changed64"] or tree["changed32"]):
+                    raise ValueError(f"{name}: changed without an emitted partition decision")
                 if (r["bytes"] > incumbent["bytes"] or
                         any(a > b for a, b in zip(r["sse"], incumbent["sse"], strict=True)) or
                         (r["bytes"] == incumbent["bytes"] and r["sse"] == incumbent["sse"])):
                     raise ValueError(f"{name}: no strict gain against the previous search")
-                split32.append(name)
-                r["stream"] = f"astra-p1-tree32-gate/{name}.obu"
+                split64.append(name)
+                r["stream"] = f"astra-p1-tree64-gate/{name}.obu"
             else:
-                if (tree["changed32"] or tree["three32"] or
+                if (tree["changed64"] or tree["vertical64"] or
+                        tree["changed32"] != incumbent["tree"]["changed32"] or
+                        tree["three32"] != incumbent["tree"]["three32"] or
                         edits != incumbent["tree"]["trellis_blocks"] or
                         r["decoded_sha256"] != incumbent["decoded_sha256"]):
-                    raise ValueError(f"{name}: inconsistent retained P4 incumbent")
+                    raise ValueError(f"{name}: inconsistent retained 32x32 incumbent")
                 r["stream"] = incumbent["stream"]
                 if sha256_file(METRICS / r["stream"]) != r["obu_sha256"]:
                     raise ValueError(f"{name}: retained stream hash mismatch")
@@ -231,13 +237,32 @@ def main():
         if not cfl or not all(any(r["tree"][tool] for r in cases)
                               for tool in ("outward", "mrl1", "mrl2", "mrl3", "blended")):
             raise ValueError("Expected CfL, outward angles, all three extra lines and blending")
-        if not all(any(r["tree"][tool] for r in cases)
-                   for tool in ("tx_hybrid", "tx_flip", "tx_rect", "tx_mixed", "tx_wide16")):
-            raise ValueError("Expected retained mixed and wider-band transform coverage")
-        if not split32 or not any(r["tree"]["trials32"] and not r["tree"]["changed32"]
-                                  for r in cases):
-            raise ValueError("Expected both an admitted and a retained 32x32 comparison")
+        # A strictly better tree can replace a tool's only photographic witness.
+        # Revalidate the displaced OBU rather than attributing its tools to the new tree.
+        superseded = {}
+        for tool in ("tx_hybrid", "tx_flip", "tx_rect", "tx_mixed", "tx_wide16"):
+            if any(r["tree"][tool] for r in cases):
+                continue
+            name = next((n for n in split64 if previous[n]["tree"][tool]), None)
+            if not name:
+                raise ValueError(f"Missing transform evidence for {tool}")
+            if name not in superseded:
+                prior = previous[name]
+                path = METRICS / prior["stream"]
+                pixels = decode_exact(path, prior["format"], args.avmdec, args.project_decoder,
+                                      Path(tmp) / name)
+                if (sha256_file(path) != prior["obu_sha256"] or
+                        sha256_bytes(pixels) != prior["decoded_sha256"]):
+                    raise ValueError(f"{name}: displaced transform witness mismatch")
+                superseded[name] = []
+            superseded[name].append(tool)
+        if not any(r["tree"]["changed64"] for r in cases) or not any(
+                r["tree"]["trials64"] and r["id"] not in split64 for r in cases):
+            raise ValueError("Expected both an admitted and a retained upper-tree comparison")
         for fmt in ("i420", "i444"):
+            if not any(r["format"] == fmt and r["tree"]["roots64"] and
+                       r["tree"]["parents32"] for r in cases):
+                raise ValueError(f"{fmt}: missing large color tree trials")
             if not any(r["format"] == fmt and
                        r["tree"]["trellis_joint"] and r["tree"]["trellis_eob"] and
                        r["tree"]["trellis_uv"] for r in cases):
@@ -272,7 +297,8 @@ def main():
             "recursive_wins": recursive,
             "angular_wins": angular,
             "joint_wins": joint,
-            "split32_wins": split32,
+            "split64_wins": split64,
+            "superseded_transform_witnesses": superseded,
             "previous_report_sha256": sha256_file(previous_path),
             "before": totals([(r["bytes"], r["sse"]) for r in previous.values()]),
             "after": totals([(r["bytes"], r["sse"]) for r in cases]),
@@ -284,14 +310,14 @@ def main():
                       (CLI, DRIVER, args.avmdec, args.project_decoder)},
             "cases": cases,
         }
-        streams = METRICS / "astra-p1-tree32-gate"
+        streams = METRICS / "astra-p1-tree64-gate"
         streams.mkdir(exist_ok=True)
-        for name in split32:
+        for name in split64:
             (streams / (name + ".obu")).write_bytes((Path(tmp) / name / "rd.obu").read_bytes())
-        (METRICS / "astra-p1-tree32-gate.json").write_text(
+        (METRICS / "astra-p1-tree64-gate.json").write_text(
             json.dumps(report, indent=2, sort_keys=True) + "\n")
         print("Quality gate PASS", report["before"], report["after"],
-              "32x32:", split32)
+              "upper trees:", split64)
 
 
 if __name__ == "__main__":

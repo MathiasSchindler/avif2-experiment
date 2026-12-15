@@ -6,9 +6,9 @@ the [development guide](development.md#quality-gate) for commands and
 the [log](log.md) for detailed decisions. Paths such as `metrics/` are
 relative to the encoder directory.
 
-The latest [38-case report](../metrics/astra-p1-tree32-gate.json) covers 24
+The latest [38-case report](../metrics/astra-p1-tree64-gate.json) covers 24
 Baya Weaver operating points and 14 prepared grayscale photographs.
-Jump to [M4](#m4-aggregate-ac-comparison), [32×32 competition](#p1-follow-up-32x32-competition),
+Jump to [M4](#m4-aggregate-ac-comparison), [upper trees](#p1-completion-upper-tree-competition),
 [partitions](#priority-1-prediction-partitions),
 [prediction](#priority-2-directional-prediction-mrls-and-chroma-modes),
 [transforms](#priority-3-transform-refinement) or
@@ -750,5 +750,72 @@ Timings are two-run means in old/new/new/old order with repeated OBU
 hashes checked. On the [96×96 mixed bands](../tests/test_ac8x8_production.py)
 at q140, I420 moved from 256 to 255 bytes and 253,474 to 242,202 Y SSE
 (0.149 to 0.438 s); I444 moved from 256 to 252 bytes and 285,272 to
-243,562 Y SSE (0.154 to 0.437 s). Full-size color and larger node
-competition are still open.
+243,562 Y SSE (0.154 to 0.437 s). The next pass extends this work to
+full-size color and larger nodes.
+
+## P1 completion: upper-tree competition
+
+The final RD candidate covers I400, I420 and I444. Keep the earlier
+complete stream on ties or any increase in bytes or active-plane SSE.
+The [new report](../metrics/astra-p1-tree64-gate.json) compares against
+the [32×32 report](../metrics/astra-p1-tree32-gate.json).
+
+1. **Shortlist.** Search all eligible regions on pictures up to 128×128.
+   On larger pictures keep up to four 64-pixel-grid regions by squared
+   edge energy at offsets 8, 24, 32, 40 and 56. Ties retain raster order.
+   Preserve forced partitions; a clipped root can expose one complete
+   64×32 or 32×64 half.
+2. **Price the upper tree.** Try both binary root orientations. Each
+   half independently chooses a long-axis binary split or uneven A/B
+   bands (8/16/32/8 or 8/32/16/8). This gives 2×3×3 = 18 layouts per
+   complete root, or three for a standalone half. Price the seam proposal
+   first. Copy the live entropy state and finish each trial's actual
+   writer suffix. Restore pixels between trials. Reject candidates above
+   the proposal's terminated prefix size or SSE; minimize RD cost among
+   the rest.
+3. **Refine and replay.** Upper trials hold lower partition policy fixed.
+   Refine the chosen tree with the bounded 32×32 and 16×16 searches, down
+   to 8×8 prediction leaves. This is not a Cartesian search over all
+   descendants. On larger angular I400 winners, reselect angular predictors
+   and reserve 1/64 of the new prefix before trellis reinvestment.
+4. **Color.** The chroma tree inherits the binary root orientation.
+   Vertical traversal exchanges the middle two 32×32 quadrants of the
+   stored chroma coefficients, not their sample locations. This candidate
+   uses DC chroma prediction with independently selected UV splits. The
+   earlier mixed UV and CfL candidate remains available unchanged.
+
+The [native oracle](../tests/m1_candidate_oracle_test.c) independently
+finished 42 layouts for two full roots and both half orientations. The
+transactional winners matched all four exhaustive minima. The seam choice
+missed three of the four. Pruned and unpruned runs agreed on the refined
+bytes, pixels and SSE. The [color regressions](../tests/test_ac8x8_production.py)
+include two vertical roots and two standalone halves on a 160×96
+Chinnathurai crop at q100. I420 went from 866 to 855 bytes and I444
+from 939 to 932; Y SSE fell by 141,045 and 211,722 respectively, with
+unchanged chroma error.
+
+All 38 full-image cases reproduced CLI/core bytes and matched both
+decoders. The encoder tested 2,736 layouts at 152 roots. Two grayscale
+cases improved and 36 streams were byte-identical, including all full
+color inputs. Aggregate size fell from 549,487 to 549,324 bytes and
+Y SSE from 3,061,736,318 to 3,052,794,745. Peak caller workspace stayed
+at 34,691,392 bytes; the private tile copy uses bounded stack scratch.
+
+| Input | Bytes before / after | Y SSE before / after | Boundary SSE saved | Y SSIM before / after |
+| --- | ---: | ---: | ---: | ---: |
+| Baya Weaver I400 q80 | 19,137 / 19,120 | 45,113,624 / 45,021,500 | 82,937 | 0.946985 / 0.946739 |
+| Jinan Grand Theater I400 q100 | 24,196 / 24,050 | 165,522,570 / 156,673,121 | 185,336 | 0.727768 / 0.737256 |
+
+The extra search costs time even on rejection. Serial wall seconds are
+two-run means in old/new/new/old order, with all OBU hashes checked:
+
+| Input | Previous | Upper pass | Increase |
+| --- | ---: | ---: | ---: |
+| Baya I400 q80 | 16.83 | 21.83 | 29.7% |
+| Baya I420 q80 | 9.71 | 13.51 | 39.2% |
+| Baya I444 q80 | 10.82 | 14.74 | 36.2% |
+| Jinan I400 q100 | 13.28 | 18.83 | 41.9% |
+
+The M4 rerun selected 278,099 bytes against the 278,134-byte DC ceiling.
+Only the two color vertical-edge q180 selections changed, saving three
+bytes together with unchanged SSE. The original M4 report remains frozen.
