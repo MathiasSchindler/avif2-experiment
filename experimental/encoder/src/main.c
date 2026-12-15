@@ -187,6 +187,8 @@ static void report_tree(const EncTreeStats *tree) {
     report_u64(tree->trellis_joint);
     report_error(" tree_trellis_eob=");
     report_u64(tree->trellis_eob);
+    report_error(" tree_trellis_uv=");
+    report_u64(tree->trellis_uv);
 }
 
 static void report_partition_winners(

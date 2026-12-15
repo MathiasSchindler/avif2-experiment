@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check ordinary coefficient trellis refinement against the locked P3 search."""
+"""Check color trellis refinement against the locked I400-only P4 search."""
 
 import argparse
 import json
@@ -108,7 +108,7 @@ def main():
           json.loads((METRICS / "blocky-m2-gate.json").read_text())["cases"]}
     m3 = {r["id"]: r for r in
           json.loads((METRICS / "blocky-m3-gate.json").read_text())["cases"]}
-    previous_path = METRICS / "astra-p3-flex-gate.json"
+    previous_path = METRICS / "astra-p4-gate.json"
     previous = {r["id"]: r for r in json.loads(previous_path.read_text())["cases"]}
     baya, _ = baya_weaver_cases()
     prepared, _ = prepared_corpus_cases("smallest", None)
@@ -151,19 +151,21 @@ def main():
                 raise ValueError(f"{name}: inconsistent emitted directional counts")
             edits = tree["trellis_blocks"]
             if (max(tree["trellis_joint"], tree["trellis_eob"]) > edits or
-                    edits > tree["trellis_trials"]):
+                    edits > tree["trellis_trials"] or
+                    (tree["trellis_uv"] and (not edits or r["format"] == "i400"))):
                 raise ValueError(f"{name}: inconsistent trellis counts")
             if r["obu_sha256"] != incumbent["obu_sha256"]:
-                if r["format"] != "i400" or not edits:
-                    raise ValueError(f"{name}: changed without an emitted coefficient edit")
+                if r["format"] == "i400" or not edits:
+                    raise ValueError(f"{name}: changed without an emitted color refinement")
                 if (r["bytes"] > incumbent["bytes"] or
                         any(a > b for a, b in zip(r["sse"], incumbent["sse"], strict=True)) or
                         (r["bytes"] == incumbent["bytes"] and r["sse"] == incumbent["sse"])):
                     raise ValueError(f"{name}: no strict gain against the previous search")
                 trellis.append(name)
-                r["stream"] = f"astra-p4-gate/{name}.obu"
+                r["stream"] = f"astra-p4-color-gate/{name}.obu"
             else:
-                if edits or r["decoded_sha256"] != incumbent["decoded_sha256"]:
+                if (edits != incumbent["tree"]["trellis_blocks"] or
+                        r["decoded_sha256"] != incumbent["decoded_sha256"]):
                     raise ValueError(f"{name}: inconsistent retained trellis incumbent")
                 r["stream"] = incumbent["stream"]
                 if sha256_file(METRICS / r["stream"]) != r["obu_sha256"]:
@@ -196,7 +198,7 @@ def main():
                 if r["sse"][0] < prev["sse"][0]:
                     filtered.append(name)
             elif (name not in rectangles and name not in recursive and name not in angular
-                  and name not in trellis and not r["cfl_blocks"]
+                  and not edits and not r["cfl_blocks"]
                   and r["obu_sha256"] != prev["obu_sha256"]):
                 raise ValueError(f"{name}: filter-off stream changed")
             if r["qindex"] == 100:
@@ -228,9 +230,11 @@ def main():
         if not all(any(r["tree"][tool] for r in cases)
                    for tool in ("tx_hybrid", "tx_flip", "tx_rect", "tx_mixed", "tx_wide16")):
             raise ValueError("Expected retained mixed and wider-band transform coverage")
-        if not any(r["id"] in trellis and r["tree"]["trellis_joint"] and
-                   r["tree"]["trellis_eob"] for r in cases):
-            raise ValueError("Expected an admitted multiple-level and EOB refinement")
+        for fmt in ("i420", "i444"):
+            if not any(r["format"] == fmt and r["id"] in trellis and
+                       r["tree"]["trellis_joint"] and r["tree"]["trellis_eob"] and
+                       r["tree"]["trellis_uv"] for r in cases):
+                raise ValueError(f"{fmt}: expected joint edits, EOB changes and UV refinement")
         if not any(r["tree"]["trellis_trials"] and not r["tree"]["trellis_blocks"]
                    for r in cases):
             raise ValueError("Expected a rejected trellis trial with exact fallback")
@@ -273,11 +277,11 @@ def main():
                       (CLI, DRIVER, args.avmdec, args.project_decoder)},
             "cases": cases,
         }
-        streams = METRICS / "astra-p4-gate"
+        streams = METRICS / "astra-p4-color-gate"
         streams.mkdir(exist_ok=True)
         for name in trellis:
             (streams / (name + ".obu")).write_bytes((Path(tmp) / name / "rd.obu").read_bytes())
-        (METRICS / "astra-p4-gate.json").write_text(
+        (METRICS / "astra-p4-color-gate.json").write_text(
             json.dumps(report, indent=2, sort_keys=True) + "\n")
         print("Quality gate PASS", report["before"], report["after"],
               "trellis:", trellis)

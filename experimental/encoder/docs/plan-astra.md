@@ -45,7 +45,7 @@ comparable bytes. Do not infer frequency or benefit from an enable flag.
 | 1 | General adaptive partitioning | Bounded recursive search verified for I400, I420 and I444; see below. |
 | 2 | Complete directional prediction, MRLS and chroma modes | Bounded joint search verified in all three formats. UV Smooth and outward 16x16 UV remain excluded by parity; see below. |
 | 3 | Broader transform sizes and types | Bounded I400 search verified: independent 8x8 choices, 8x16/16x8 and wider 16x16 AC, one-axis transforms and full identity. |
-| 4 | Better coefficient optimization and trellis search | Bounded ordinary I400 DCT8 trellis verified against greedy refinement and exhaustive two-position searches. |
+| 4 | Better coefficient optimization and trellis search | Ordinary 8x8 luma DCT trellis verified for I400 and admitted joint I420/I444 trees, with selective wider UV search. |
 | 5 | DIP and IBP | Implement data-driven and bi-directional intra predictors separately; verify their references, syntax, edge handling and incremental wins. |
 | 6 | TCQ and parity hiding | Add normative state transitions and parity constraints independently of ordinary trellis optimization. Test valid combinations, sign boundaries and tool-off decisions. |
 | 7 | Quantization matrices | Start with predefined matrices and matched inverse quantization. Consider custom signaling after measuring gains on textures and gradients. |
@@ -366,7 +366,7 @@ extending these luma trials to color are not part of this admission.
 
 ## Priority 4: ordinary coefficient trellis
 
-**Status: bounded I400 scope verified.** This is encoder-side search over
+**Status: bounded luma scope verified in all three formats.** This is encoder-side search over
 ordinary AV2 coefficient levels, not trellis-coded quantization. TCQ and
 parity hiding remain off. The [P4 gate](../metrics/astra-p4-gate.json)
 uses the [final P3 stream](../metrics/astra-p3-flex-gate.json) for each
@@ -446,7 +446,51 @@ The shared hot-path optimizations also benefit color. The static CLI grew
 from 409,112 to 430,256 bytes. Peak caller workspace stayed at 34,691,392
 bytes; bounded path and inverse-transform storage uses additional stack.
 See the [log](../log.md) for timing caveats and rejected alternatives.
-Next: Priority 5, DIP and IBP.
+
+### Color trellis and chroma recovery
+
+The [color gate](../metrics/astra-p4-color-gate.json) compares against the
+[I400-only P4 gate](../metrics/astra-p4-gate.json). On I420/I444 the default
+RD path refines only an admitted joint prediction tree. It keeps the winning
+partitions, prediction modes and plane deltas. As in I400, the beam edits
+only fully visible 8x8 DCT_DCT luma transforms. The saved rate trace now
+includes intervening chroma syntax. Replay must reproduce the edited tile
+bytes and luma SSE with the original UV coefficients.
+
+On 16-aligned pictures, CfL depends on the new unfiltered Y. Recompute
+chroma prediction and residuals before the final encode. For every 12
+bytes saved on the replayed tile, allow one wider result per chroma plane.
+Shortlist blocks above eight times that plane's original mean block SSE;
+compare 16 diagonal positions against the usual eight. Only a strict local
+SSE improvement spends a slot. This is a shortlist, **not** a UV trellis
+or a guarantee about final size. On partial layouts the joint path keeps
+DC chroma prediction. Recheck complete OBU bytes and all three plane errors
+after filtering. A tie or any regression retains the earlier stream.
+
+All 38 CLI/core streams and local/AVM/project pixel comparisons passed.
+Six Baya Weaver points improved in bytes, all three plane errors and
+luma SSIM; 32 streams were byte-identical, including every I400 winner.
+
+| Format | qindex | Bytes before / after | Y SSE saved | U SSE saved | V SSE saved | Wider UV blocks |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| I420 | 60 | 32,528 / 32,366 | 483,570 | 38,358 | 6,153 | 40 |
+| I420 | 80 | 25,698 / 25,582 | 751,613 | 13,824 | 3,950 | 32 |
+| I420 | 120 | 11,933 / 11,885 | 1,303,251 | 17,976 | 6,820 | 14 |
+| I444 | 60 | 35,538 / 35,462 | 496,792 | 211,934 | 25,153 | 46 |
+| I444 | 80 | 28,631 / 28,553 | 548,168 | 163,071 | 20,429 | 36 |
+| I444 | 120 | 14,136 / 14,075 | 320,824 | 32,998 | 6,261 | 18 |
+
+On those six points, boundary SSE fell from 103,279,597 to 102,527,801;
+only I444 q120 increased (+116,814). Of 15,272 edited Y transforms,
+12,593 changed multiple levels and 4,703 moved the EOB. Peak caller
+workspace stayed at 34,691,392 bytes. The static CLI grew from 430,256
+to 434,384 bytes. Serial q80 CLI means in old/new/new/old order, checking
+every OBU hash, rose from 9.51 to 9.68 s for I420 and from 10.47 to
+10.78 s for I444. See the [log](../log.md) for additional control cases.
+
+Non-DCT and larger luma transforms, other color seeds and an actual UV
+coefficient trellis remain extensions. Next roadmap group: Priority 5,
+DIP and IBP.
 
 ## Running the gates
 

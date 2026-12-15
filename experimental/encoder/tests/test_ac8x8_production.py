@@ -5,12 +5,17 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import unittest
 from pathlib import Path
 
 
 ENCODER = Path(__file__).resolve().parents[1]
 ROOT = ENCODER.parents[1]
+sys.path.insert(0, str(ENCODER / "tools"))
+
+from blocky_m1_diagnostic import crop_planar_source
+from blockiness_m0 import split_planes
 
 
 class Ac8x8ProductionTests(unittest.TestCase):
@@ -145,6 +150,47 @@ class Ac8x8ProductionTests(unittest.TestCase):
         self.assertEqual(hashlib.sha256(stream).hexdigest(),
                          "6fa778ad3174ebfd3c891cd234b45cdb7fe434d8eb46fc1c53842832cfc261cc")
 
+    def test_color_trellis_rebuilds_cfl_and_improves_each_plane(self) -> None:
+        directory = ROOT / "images/prepared/le1440/baya-weaver"
+        for fmt, budget, ceilings in (
+            ("i420", 1921, (5119596, 93991, 23130)),
+            ("i444", 2089, (5149330, 756335, 102269)),
+        ):
+            with self.subTest(fmt=fmt):
+                image = (directory / f"source-1440x960-yuv{fmt[1:]}p8.{fmt}").read_bytes()
+                source = crop_planar_source(image, fmt, 1440, 960, 620, 400, 192, 128)
+                stream, decoded, stats = self.encode(
+                    "trellis-color", source, 192, 128, 100, "rd", fmt=fmt, replay=True)
+                for field in ("cfl_blocks", "tree_trellis_joint", "tree_trellis_eob", "tree_trellis_uv"):
+                    self.assertRegex(stats, rf"{field}=[1-9]")
+                self.assertLess(len(stream), budget)
+                for src, rec, ceiling in zip(split_planes(source, fmt, 192, 128),
+                                             split_planes(decoded, fmt, 192, 128),
+                                             ceilings, strict=True):
+                    self.assertLess(sum((a - b) ** 2 for a, b in zip(src, rec)), ceiling)
+
+    def test_color_trellis_odd_edges_keep_chroma(self) -> None:
+        y = bytes(40 + 7 * (((3 * i - 2 * j) // 2) % 24)
+                  for j in range(83) for i in range(113))
+        for fmt, w, h, budget, u_error, v_error in (
+            ("i420", 57, 42, 1833, 5296284, 5296716),
+            ("i444", 113, 83, 1597, 21863161, 21860071),
+        ):
+            with self.subTest(fmt=fmt):
+                u = bytes(40 + 7 * ((7 * i + 3 * j + i * j // 50) % 24)
+                          for j in range(h) for i in range(w))
+                source = y + u + bytes(255 - value for value in u)
+                stream, decoded, stats = self.encode(
+                    "trellis-odd", source, 113, 83, 60, "rd", fmt=fmt, replay=True)
+                self.assertRegex(stats, r"tree_trellis_joint=[1-9]")
+                self.assertIn("tree_trellis_uv=0", stats)
+                self.assertLess(len(stream), budget)
+                errors = [sum((a - b) ** 2 for a, b in zip(src, rec))
+                          for src, rec in zip(split_planes(source, fmt, 113, 83),
+                                              split_planes(decoded, fmt, 113, 83), strict=True)]
+                self.assertLess(errors[0], 5496672)
+                self.assertEqual(errors[1:], [u_error, v_error])
+
     def test_recursive_search_beats_adst_on_prepared_crop(self) -> None:
         source = self.center_crop("chinnathurai-church", 896)
         stream, decoded, metrics = self.encode("tree", source, 128, 128, 80, "rd")
@@ -257,6 +303,12 @@ class Ac8x8ProductionTests(unittest.TestCase):
                 planes = (y, u, bytes(255 - sample for sample in u))
                 stream, decoded, metrics = self.encode(
                     "joint", b"".join(planes), w, 128, 60, None, fmt=fmt, replay=True)
+                if fmt == "i420":
+                    self.assertRegex(metrics, r"tree_trellis_trials=[1-9]")
+                    self.assertIn("tree_trellis_blocks=0", metrics)
+                    self.assertIn("tree_trellis_uv=0", metrics)
+                    self.assertEqual(hashlib.sha256(stream).hexdigest(),
+                                     "f5e3612ae0f22386b35f40d2cfaa225f133cc5c77ec24e89098170168e082cf9")
                 for tool in ("blended", "uv_directional", "uv_paeth"):
                     self.assertRegex(metrics, rf"tree_{tool}=[1-9]")
                 self.assertLess(len(stream), budget)

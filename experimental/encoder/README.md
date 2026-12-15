@@ -76,7 +76,7 @@ selects the previous baseline. It applies scalar DCT_DCT AC
 search to luma and chroma transforms in I400, I420, and I444 through 1440
 pixels per axis. The production transform set is 4x4, 4x8, 8x4, 8x8, 8x16,
 16x8, and 16x16; each chroma transform searches eight low-frequency
-positions. `--search off` retains the frozen legacy DC-only bitstream.
+positions in the bounded comparator. `--search off` retains the frozen legacy DC-only bitstream.
 `--search directional` enables the production predictor-SSE shortlist followed
 by deterministic exact DC/vertical/horizontal complete-stream trials for I400,
 I420, and I444. `--search directional-exact` bypasses only the prefilter and is
@@ -139,10 +139,11 @@ Paeth can also use a one-axis transform. Full identity uses forward skip
 coding. Eligible full leaves can trial a native 8x16, 16x8 or 16x16 DCT
 with up to 24 diagonal coefficients.
 The [ordinary trellis](docs/plan-astra.md#priority-4-ordinary-coefficient-trellis)
-then refines up to 12 levels on each eligible full I400 8x8 DCT_DCT
-transform. It uses live entropy contexts and reconstructed neighbors,
-keeping the earlier complete stream unless size and SSE do not increase
-and one strictly improves. This does not enable TCQ or parity hiding.
+then refines up to 12 levels on eligible full 8x8 DCT_DCT luma transforms
+in I400 and on admitted joint I420/I444 trees. On aligned color pictures
+it rebuilds CfL and can spend tile savings on a wider UV search. It keeps
+the earlier complete stream unless size and every plane's SSE do not
+increase and one strictly improves. This does not enable TCQ or parity hiding.
 `--search partition-rd` remains available for the small partition probes.
 Tiny color inputs with an axis of
 8 pixels or less use the bounded syntax path. `--search off` remains DC-only.
@@ -163,7 +164,8 @@ rectangular leaves; `tree_tx_8x16` and `tree_tx_16x8` count native rectangles.
 and full identity transforms. `tree_trellis_trials` counts level trials.
 `tree_trellis_blocks` counts changed transforms in the emitted stream;
 `tree_trellis_joint` and `tree_trellis_eob` count those changing multiple
-levels and the EOB respectively. Other `tree_*`
+levels and the EOB respectively. `tree_trellis_uv` counts emitted wider
+chroma search winners, separately from the Y edits. Other `tree_*`
 fields describe the recursive candidate even when the incumbent won.
 `rd_broad_selected`, `adst_blocks`, `deblock_mask`,
 `cdef_strength`, `restoration_units`, and `cfl_blocks` describe emitted tools
@@ -178,10 +180,10 @@ make -C experimental/encoder blocky-quality-gate \
   PROJECT_DECODER="$PWD/build/host-debug/av2heif-decoder"
 ```
 
-The [quality report](metrics/astra-p4-gate.json) compares default CLI
+The [quality report](metrics/astra-p4-color-gate.json) compares default CLI
 output with a separate core encode and checks the actual local pixels
 against both decoders. It reuses unchanged streams from the
-[P3 baseline](metrics/astra-p3-flex-gate.json) and earlier gates.
+[I400-only trellis baseline](metrics/astra-p4-gate.json) and earlier gates.
 The eight-qindex Baya budget is aggregate, **not**
 a per-image byte cap. The 17 q100 comparisons also enforce individual
 M1 byte and per-plane SSE ceilings.

@@ -2050,3 +2050,28 @@ prepared images begin at 896x424, so all remain explicit unsupported cases.
   used 3.7-5.8% less wall time. Summed parallel case times rose from 370.58
   to 389.34 s in separate runs under different concurrent workloads; these
   totals are neither suite elapsed time nor controlled speed measurements.
+
+## 2026-12-15 — Astra P4: color luma trellis
+
+- Extending the Y beam alone saved bytes and Y SSE on all six admitted
+  Baya joint color seeds but lost on U or V every time. Reconstructing
+  CfL from edited Y and reinvesting tile savings in high-error chroma
+  blocks recovered all six without relaxing the per-plane guard.
+- [38-case gate](metrics/astra-p4-color-gate.json): six strict wins,
+  32 identical streams. Saved 541 bytes and 3,904,218 / 478,161 / 68,766
+  Y/U/V SSE. All six improved luma SSIM; five improved boundary SSE.
+  [Paired q80 timings](docs/plan-astra.md#color-trellis-and-chroma-recovery)
+  cost 1.8% more on I420 and 2.9% more on I444. Workspace unchanged.
+- In 184 paired synthetic and crop probes, 28 admitted refinements and
+  26 rejected trials all matched the hosted core and both decoders.
+  Of 130 cases with no trellis trial, six had pre-existing V mismatches.
+  The old hosted binary (SHA-256 matching the first P4 report) reproduced
+  the same bytes and local pixels. Both external decoders agreed.
+  For I444 q60, flat U=47/V=208 with striped Y gave V=207 externally
+  versus 208 locally at 65x17, 96x96, 113x83, 128x128 and 192x128.
+  For I420 113x83 q210, ten right-edge V pixels differed by one. These
+  control discrepancies remain open, outside the changed path.
+- [Production tests](tests/test_ac8x8_production.py) cover aligned crops
+  with wider UV winners, odd-size luma edits with unchanged chroma error
+  and a hash-locked rejection. All 33 focused integration tests, the
+  unit target and targeted ASan/UBSan runs passed.
