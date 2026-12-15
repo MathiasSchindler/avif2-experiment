@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import struct
 import subprocess
 import sys
@@ -27,7 +28,7 @@ NORMATIVE = ROOT / "experimental/encoder/src/normative_cdfs.inc"
 ENCODER = ROOT / "experimental/encoder"
 DRIVER = ENCODER / "build/m3-boundary-partition-driver"
 AVMDEC = ROOT / "build/reference/avm-current/avmdec"
-PROJECT_DECODER = ROOT / "build/host-cmake/av2heif-decoder"
+PROJECT_DECODER = Path(os.environ.get("PROJECT_DECODER", ROOT / "build/host-cmake/av2heif-decoder"))
 PINNED_AVMDEC_SHA256 = (
     "01af4ccc4af98850449e67af6a97c92e34e036671afb36d63931c1fd133741d7"
 )

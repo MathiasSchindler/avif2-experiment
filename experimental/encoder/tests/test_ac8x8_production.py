@@ -114,14 +114,32 @@ class Ac8x8ProductionTests(unittest.TestCase):
         self.assertNotEqual(rd, bounded)
         self.assertNotEqual(off, obu.read_bytes())
 
-    def test_adst_beats_dct_on_prepared_crop(self) -> None:
+    def test_recursive_search_beats_adst_on_prepared_crop(self) -> None:
         full = (ROOT / "images/prepared/le896/chinnathurai-church/"
                 "source-896x896-gray8.i400").read_bytes()
         source = b"".join(full[y * 896 + 384:y * 896 + 512] for y in range(384, 512))
+        stream, decoded, metrics = self.encode("tree", source, 128, 128, 80, "rd")
+        self.assertIn("tree_selected=1", metrics)
+        self.assertLess(len(stream), 1159)
+        self.assertLess(sum((a - b) ** 2 for a, b in zip(source, decoded)), 7317983)
+
+    def test_adst_beats_dct_on_prepared_crop(self) -> None:
+        full = (ROOT / "images/prepared/le896/finland-warbirds/"
+                "source-896x504-gray8.i400").read_bytes()
+        source = b"".join(full[y * 896 + 384:y * 896 + 512] for y in range(188, 316))
         stream, decoded, metrics = self.encode("adst", source, 128, 128, 80, "rd")
         self.assertRegex(metrics, r"adst_blocks=[1-9]")
-        self.assertLess(len(stream), 1168)
-        self.assertLess(sum((a - b) ** 2 for a, b in zip(source, decoded)), 7576976)
+        self.assertLess(len(stream), 853)
+        self.assertLess(sum((a - b) ** 2 for a, b in zip(source, decoded)), 1533011)
+
+    def test_angular_after_smooth_uses_neighbor_edge_filter(self) -> None:
+        source = bytes(40 + 7 * (((4 * x - 2 * y) // 4) % 24)
+                       for y in range(96) for x in range(96))
+        stream, decoded, metrics = self.encode("angular", source, 96, 96, 100, "rd")
+        self.assertRegex(metrics, r"tree_angular=[1-9]")
+        self.assertRegex(metrics, r"rd_mode_smooth(?:_v|_h)?=[1-9]")
+        self.assertLess(len(stream), 606)
+        self.assertLess(sum((a - b) ** 2 for a, b in zip(source, decoded)), 3914952)
 
     def test_cfl_opposite_signs_match_both_decoders(self) -> None:
         y = bytes(64 + (2 * x + 2 * row) % 128

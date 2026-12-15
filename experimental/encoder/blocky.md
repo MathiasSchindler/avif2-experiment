@@ -8,7 +8,7 @@ describe the encoder at each milestone, not the defaults of the current build.
 `make -C experimental/encoder blocky-quality-gate` runs the default CLI and a
 separate core encode of every input, compares OBU bytes and checks **actual
 reconstructed pixels** against AVM and the project decoder. See the
-[current report](metrics/astra-p1-gate.json) and [Astra P1 results](docs/plan-astra.md#priority-1-prediction-partitions).
+[current report](metrics/astra-angular-gate.json) and [Astra results](docs/plan-astra.md#priority-1-prediction-partitions).
 The following figures are the [pre-Astra baseline](metrics/blocky-quality-gate.json).
 
 - All 38 cases passed: eight Baya qindices in three formats and 14 full
@@ -331,11 +331,13 @@ regression.
 
 Status: **bounded I400 subset admitted**. Full 16x16 leaves now trial skip
 and DC against four 8x8 transforms. Full-transform skip uses context zero;
-coefficient signs still use neighboring state. The current gate includes
-mixed-tree wins on Hong Kong Harbour, Pastel Chalks and Toco Toucan. Color
-and partial leaves retain the fixed tree. [Astra P1](docs/plan-astra.md)
-adds one level of adaptive horizontal/vertical I400 prediction splits;
-deeper and more general rectangular search remains open.
+coefficient signs still use neighboring state. The pre-Astra gate included
+mixed-tree wins on Hong Kong Harbour, Pastel Chalks and Toco Toucan.
+[Astra P1](docs/plan-astra.md) adds recursive prediction splits down to
+8x8, selected extended and uneven shapes, independent chroma rectangles
+and geometry-aware deblocking. In the recursive candidate only I400 images
+up to 128x128 also trial unsplit 16x16 transforms. The original I400
+transform pass remains available on larger images.
 
 Do not begin with the entire AV2 partition universe. Add a small set of legal
 choices around the existing fixed tree and production transform shapes.

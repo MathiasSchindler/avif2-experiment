@@ -53,6 +53,7 @@ typedef struct {
     uint16_t do_split[ENC_DO_SPLIT_ROWS][6U];
     uint16_t rect_type[ENC_RECT_TYPE_ROWS][6U];
     uint16_t do_ext_partition[ENC_DO_EXT_PARTITION_ROWS][6U];
+    uint16_t do_uneven_4way_partition[ENC_DO_EXT_PARTITION_ROWS][6U];
     uint16_t delta_q[ENC_DELTA_Q_ROWS][12U];
     uint16_t y_mode_set[ENC_Y_MODE_SET_ROWS][8U];
     uint16_t y_mode_index[ENC_Y_MODE_INDEX_ROWS][12U];
@@ -298,6 +299,7 @@ EncStatus enc_ac8x8_rd_yuv_chroma_grid_tile_q(
     size_t chroma_level_count, unsigned int chroma_format_idc,
     unsigned int qindex, const uint8_t *luma_modes,
     size_t luma_mode_count, EncAc8x8RdLeafSearch search, void *opaque);
+int enc_ac8x8_rd_smooth_edge(const void *transaction);
 EncStatus enc_ac8x8_rd_transaction_trial(
     void *transaction, uint8_t mode,
     const int16_t *levels, size_t transform_count,
@@ -309,18 +311,20 @@ EncStatus enc_partition_rd_grid_tile_q(
     void *data, size_t capacity, size_t *size,
     size_t width, size_t height, unsigned int qindex,
     EncPartitionRdLeafSearch search, void *opaque);
-enum {
-    ENC_PRED_KEEP = 0,
-    ENC_PRED_HORIZONTAL,
-    ENC_PRED_VERTICAL
-};
 typedef EncStatus (*EncRdSplitSearch)(
-    void *opaque, void *transaction, size_t x, size_t y, uint8_t *axis);
+    void *opaque, void *transaction, size_t x, size_t y,
+    size_t width, size_t height, uint8_t *split);
 EncStatus enc_rect_rd_trial(
     void *transaction, void *trial_state, uint8_t axis, size_t *tell_bits);
 EncStatus enc_rect_rd_grid_tile_q(
     void *data, size_t capacity, size_t *size,
     size_t width, size_t height, unsigned int qindex,
+    EncPartitionRdLeafSearch search, void *opaque, EncRdSplitSearch choose_split);
+EncStatus enc_rect_rd_color_tile(
+    void *data, size_t capacity, size_t *size, size_t width, size_t height,
+    const int16_t *u, const int16_t *v, size_t chroma_count,
+    unsigned int format, unsigned int qindex, const uint8_t *luma_grid,
+    const uint8_t *uv_splits, size_t uv_split_count,
     EncPartitionRdLeafSearch search, void *opaque, EncRdSplitSearch choose_split);
 EncStatus enc_partition_rd_yuv_chroma_grid_tile_q(
     void *data, size_t capacity, size_t *size,

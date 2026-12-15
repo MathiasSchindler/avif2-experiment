@@ -39,6 +39,19 @@ typedef struct {
 } EncAc8x8WorkspaceLayout;
 
 typedef struct {
+    size_t parents;
+    size_t trials;
+    size_t pruned;
+    size_t shortlist_misses;
+    size_t split8;
+    size_t large;
+    size_t uneven;
+    size_t uv_splits;
+    size_t angular;
+    int selected;
+} EncTreeStats;
+
+typedef struct {
     size_t stream_size;
     size_t baseline_stream_size;
     size_t candidate_stream_size;
@@ -60,6 +73,7 @@ typedef struct {
     int rd_partition_selected;
     size_t rd_horizontal_splits;
     size_t rd_vertical_splits;
+    EncTreeStats tree;
     uint8_t cdef_strength;
     size_t restoration_units;
     size_t adst_blocks;
@@ -110,6 +124,7 @@ typedef struct {
     size_t rd_qdelta_trials;
     size_t rd_horizontal_splits;
     size_t rd_vertical_splits;
+    EncTreeStats tree;
     size_t cfl_blocks;
     unsigned int qindex;
     EncM3PixelFormat format;

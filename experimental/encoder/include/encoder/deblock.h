@@ -10,11 +10,17 @@ typedef struct {
     int restoration;
 } EncFilterParams;
 
+enum {
+    ENC_TX_LARGE = 1,
+    ENC_TX_INSIDE_X = 2,
+    ENC_TX_INSIDE_Y = 4
+};
+
 EncStatus enc_deblock_search(
     const uint8_t *source, size_t source_stride, uint8_t *plane,
     size_t width, size_t height, size_t stride, unsigned int qindex,
     size_t tx_size, unsigned int chroma, uint8_t *scratch, size_t capacity,
-    uint64_t *sse, EncFilterParams *params);
+    uint64_t *sse, EncFilterParams *params, const uint8_t *tx_map);
 
 /*
  * M3 bounded deblocking scaffold.

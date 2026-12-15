@@ -91,15 +91,24 @@ fixed-tree candidates can use deblocking, explicit chroma-from-luma (CfL),
 and, for grayscale, primary CDEF and merged Wiener restoration. I400 also
 trials 16x16 skip/DC against four 8x8 transforms, with an additional
 ADST_ADST pass when the prior broad and mixed-tree passes did not win.
-If those passes do not win, I400 can also split a full 16x16 prediction
-block into two independently predicted 16x8 or 8x16 children. This is
-distinct from splitting the transform of a single prediction block.
+The earlier one-axis I400 pass remains an incumbent. A recursive pass
+for all three formats compares both prediction split axes at eligible
+16x16 parents and can subdivide either child into independent 8x8 leaves.
+It also considers larger seam-based splits and independent UV rectangles.
+Prediction splits differ from transform subdivisions: each child can
+choose its own mode. Deblocking follows the actual transform boundaries.
+A separate I400 refinement can add a non-cardinal angle between 90 and
+180 degrees to the ordinary RD trials. See [Astra](docs/plan-astra.md)
+for eligibility, exclusions and the measured runtime cost.
 `--search partition-rd` remains available for the small partition probes.
-Color keeps its fixed transform tree; tiny color inputs with an axis of
+Tiny color inputs with an axis of
 8 pixels or less use the bounded syntax path. `--search off` remains DC-only.
 
 `rd_horizontal_splits` and `rd_vertical_splits` count emitted prediction
 splits. `rd_partition_selected` still reports the unsplit 16x16 transform.
+`tree_selected` signals an emitted recursive tree, while `tree_angular`
+counts emitted angular blocks from the separate refinement. Other `tree_*`
+fields describe the recursive candidate even when the incumbent won.
 `rd_broad_selected`, `adst_blocks`, `deblock_mask`,
 `cdef_strength`, `restoration_units`, and `cfl_blocks` describe emitted tools
 where applicable. `rd_candidate_*` counts are trial diagnostics, not proof
@@ -113,10 +122,11 @@ make -C experimental/encoder blocky-quality-gate \
   PROJECT_DECODER="$PWD/build/host-debug/av2heif-decoder"
 ```
 
-The [quality report](metrics/astra-p1-gate.json) compares default CLI
+The [quality report](metrics/astra-angular-gate.json) compares default CLI
 output with a separate core encode and checks the actual local pixels
-against both decoders. It references [pre-Astra streams](metrics/blocky-quality-gate/)
-when unchanged. The eight-qindex Baya budget is aggregate, **not**
+against both decoders. It reuses unchanged streams from the
+[recursive baseline](metrics/astra-tree-gate.json) and earlier gates.
+The eight-qindex Baya budget is aggregate, **not**
 a per-image byte cap. The 17 q100 comparisons also enforce individual
 M1 byte and per-plane SSE ceilings.
 

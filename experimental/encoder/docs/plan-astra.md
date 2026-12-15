@@ -42,8 +42,8 @@ comparable bytes. Do not infer frequency or benefit from an enable flag.
 
 | Priority | Feature group | First work and evidence needed |
 | ---: | --- | --- |
-| 1 | General adaptive partitioning | Start with I400 prediction rectangles, then bounded recursive split/no-split search. Prove independent child modes and exact traversal; see below. |
-| 2 | Complete directional prediction, MRLS and chroma modes | Model actual reconstructed reference availability for outward angles and extra reference lines. Resolve mixed UV prediction mismatches before combining them with CfL. |
+| 1 | General adaptive partitioning | Bounded recursive search verified for I400, I420 and I444; see below. |
+| 2 | Complete directional prediction, MRLS and chroma modes | Interior I400 angles admitted. Next: outward angles, extra reference lines and mixed UV prediction parity before combining with CfL. |
 | 3 | Broader transform sizes and types | Expand DCT/ADST choices to rectangular leaves, larger AC blocks, flip-ADST and identity. Verify basis orientation, scans and EOB-dependent signaling. |
 | 4 | Better coefficient optimization and trellis search | Compare a bounded ordinary trellis with existing zero/adjacent-level refinement. Cross-check tiny cases against exhaustive rate and distortion. |
 | 5 | DIP and IBP | Implement data-driven and bi-directional intra predictors separately; verify their references, syntax, edge handling and incremental wins. |
@@ -62,7 +62,7 @@ comparable bytes. Do not infer frequency or benefit from an enable flag.
 
 ## Priority 1: prediction partitions
 
-**Status: first I400 increment admitted.** The [P1 report](../metrics/astra-p1-gate.json)
+**Status: bounded scope complete.** The first [one-level I400 report](../metrics/astra-p1-gate.json)
 records 38 exact cases. Only [four new streams](../metrics/astra-p1-gate/)
 needed storage. Other cases refer to their byte-identical predecessors.
 
@@ -91,24 +91,67 @@ child syntax, transform order and neighbor context rules.
    the minima for each half. Exclude gradients crossing 8x8 boundaries.
    Keep the parent without an estimated gain; prefer horizontal on an axis
    tie. Never change boundary-implied partitions.
-2. **Exact subtree competition (first increment implemented).** Trial the
-   parent and its two proposed children from the same entropy, neighbor
-   and pixel state. Include split syntax in the terminated-prefix rate.
-   Accept a local change only if bits and SSE do not increase and one
-   decreases. Replay stored decisions and check tile bytes and SSE before
-   comparing complete OBUs. Next, evaluate both legal axes against the
-   parent on a small exhaustive oracle; measure how often the shortlist
-   misses the best branch and whether the extra trials justify their cost.
-3. **Expand depth and shapes.** Add 8x8 prediction leaves, then larger
-   parents and legal uneven splits. Cap depth, candidate count and scratch.
-   Use a distortion lower bound for pruning; retain an unpruned small oracle.
-4. **Color and filters.** Derive legal chroma leaves and reference
-   availability for I420 and I444, including semi-decoupled trees. Derive
-   filter edges from actual transforms instead of assuming a fixed grid.
-5. **Admission.** Check deterministic pixels and bytes, not just split
-   counters. Report strict gains and regressions against the pre-Astra
-   search on prepared images and on opposing edge orientations. Update the
-   matrix, [experiment log](../log.md) and evidence with each admitted step.
+2. **Exact subtree competition.** A separate recursive pass considers nine
+   configurations per eligible 16x16 parent: keep, or either binary axis
+   with neither, either or both children divided into 8x8 leaves. Visit
+   all full parents reached on pictures up to 128x128. On larger inputs
+   the gradient test selects parents, **not** the axis. Start each trial
+   from identical entropy, neighbor and pixel state. Include split syntax
+   in the terminated-prefix rate. Minimize RD cost subject to the parent's
+   byte and SSE ceilings, then replay the selected tile and check bytes and SSE.
+3. **Depth and shapes.** Source seam energy proposes one alternative per
+   larger node: 32x32 orientation or three-way splits, plus I400 64x64
+   orientation and uneven A/B bands on 64x32 or 32x64 (8/16/32/8 or
+   8/32/16/8). These proposals compete as a complete stream, not via
+   exhaustive enumeration of larger trees. Stop a branch once committed
+   child SSE exceeds the unsplit ceiling. Reuse transform work only at
+   the same location with identical predictor samples within one parent.
+4. **Color and filters.** I420 and I444 can split UV independently of Y.
+   Write Y then UV per superblock and look up luma modes by location.
+   Deblocking uses actual transform boundaries and sizes on both sides.
+   CfL, CDEF and restoration remain separate incumbent alternatives, not
+   combined with the recursive pass. Color splits won on constructed bands;
+   the full-image color streams stayed unchanged.
+5. **Admission.** The [recursive gate](../metrics/astra-tree-gate.json)
+   improved three of 38 streams over the one-level pass: Baya q120,
+   Hong Kong Harbour q100 and Succisa q100. Total savings: 207 bytes and
+   2,236,775 Y SSE. The other 35 streams were identical. On the 96x96 q60
+   [oracle](../tests/m1_candidate_oracle_test.c), the original shortlist
+   missed seven binary choices in 36 parents. Pruning stopped 80 of 324
+   trials. Cached/pruned and uncached/unpruned searches gave identical
+   decisions, pixels, 664 tile bytes and 1,512,799 SSE (0.243 vs 0.444 CPU s).
+
+## Priority 2: directional prediction, MRLS and chroma modes
+
+**Status: first I400 increment admitted.** When the recursive, wide,
+16x16 transform and ADST alternatives have not won, rank 29 angles
+(90 through 180 degrees) on the first 8x8 transform of leaves with both
+reference edges. Trial the best non-cardinal winner alongside the seven
+ordinary predictors with actual residuals and syntax. A Smooth-family
+neighbor changes the directional edge filter. Its mode comes from the
+start of the neighboring edge, unlike the far-end mode for joint syntax.
+Outward angles, nonzero reference lines and mixed directional/Paeth UV
+prediction remain open.
+
+The [current gate](../metrics/astra-angular-gate.json) retained all recursive
+winners and added two angular wins. Each of these five changes improved both
+luma SSIM and boundary error; the other 33 streams match the one-level report.
+
+| Image | qindex | Winning pass | Bytes before / after | Y SSE before / after |
+| --- | ---: | --- | ---: | ---: |
+| Baya Weaver | 120 | Recursive | 10,225 / 10,175 | 61,877,250 / 60,641,486 |
+| Hong Kong Harbour | 100 | Recursive | 19,522 / 19,420 | 104,796,958 / 104,143,769 |
+| Succisa Flower Bud | 100 | Recursive | 10,713 / 10,658 | 33,358,461 / 33,010,639 |
+| Jinan Grand Theater | 100 | Angular | 28,092 / 26,835 | 217,155,673 / 202,244,647 |
+| Pitti Ceiling | 100 | Angular | 49,001 / 47,886 | 245,569,037 / 240,702,062 |
+
+Across all 38 cases: 566,561 to 563,982 bytes and 3,193,219,125 to
+3,171,204,349 Y SSE. U/V SSE and peak caller workspace (34,691,392 bytes)
+were unchanged. Summed CLI times in separate parallel runs were 622 s
+(one level), 1,117 s (recursive before caching) and 936 s (cached plus
+angular). These are not elapsed suite times. Serial q100 CLI comparisons
+in old/new/new/old order averaged 12.12 vs 18.40 s on Hong Kong Harbour
+and 30.26 vs 41.87 s on Jinan, with all output hashes checked.
 
 Run the encoder-local checks with explicit validator paths, for example:
 

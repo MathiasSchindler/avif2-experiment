@@ -70,9 +70,14 @@ static int wide_angle(size_t width, size_t height, int angle) {
 }
 
 static unsigned int edge_strength(
-    size_t width, size_t height, int delta) {
+    size_t width, size_t height, int delta, int smooth_edge) {
     size_t sum = width + height;
     int distance = directional_abs(delta);
+    if (smooth_edge) {
+        if (sum <= 8U) return distance >= 64 ? 2U : distance >= 40 ? 1U : 0U;
+        if (sum <= 16U) return distance >= 48 ? 2U : distance >= 20 ? 1U : 0U;
+        return sum > 24U || distance >= 4 ? 3U : 0U;
+    }
     if (sum <= 8U) return distance >= 56 ? 1U : 0U;
     if (sum <= 16U) return distance >= 40 ? 1U : 0U;
     if (sum <= 24U) {
@@ -121,6 +126,15 @@ int enc_directional_predict(
     const uint8_t *above, size_t above_count,
     const uint8_t *left, size_t left_count, uint8_t corner,
     size_t width, size_t height, uint8_t *output) {
+    return enc_directional_predict_context(token, plane, above, above_count, left,
+        left_count, corner, width, height, 0, output);
+}
+
+int enc_directional_predict_context(
+    uint8_t token, unsigned int plane,
+    const uint8_t *above, size_t above_count,
+    const uint8_t *left, size_t left_count, uint8_t corner,
+    size_t width, size_t height, int smooth_edge, uint8_t *output) {
     uint8_t joint;
     uint8_t mode;
     int8_t delta;
@@ -181,12 +195,12 @@ int enc_directional_predict(
         if (above != 0) {
             filter_edge(
                 above_edge - 1U, above_size,
-                edge_strength(width, height, angle - 90));
+                edge_strength(width, height, angle - 90, smooth_edge));
         }
         if (left != 0) {
             filter_edge(
                 left_edge - 1U, left_size,
-                edge_strength(width, height, angle - 180));
+                edge_strength(width, height, angle - 180, smooth_edge));
         }
     }
     if (angle > 90 && angle < 180) {

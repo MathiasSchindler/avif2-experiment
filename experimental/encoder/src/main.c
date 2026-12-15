@@ -122,6 +122,29 @@ static void report_rd_winners(
     }
 }
 
+static void report_tree(const EncTreeStats *tree) {
+    report_error(" tree_selected=");
+    report_u64(tree->selected != 0);
+    report_error(" tree_parents=");
+    report_u64(tree->parents);
+    report_error(" tree_trials=");
+    report_u64(tree->trials);
+    report_error(" tree_pruned=");
+    report_u64(tree->pruned);
+    report_error(" tree_axis_misses=");
+    report_u64(tree->shortlist_misses);
+    report_error(" tree_split8=");
+    report_u64(tree->split8);
+    report_error(" tree_large=");
+    report_u64(tree->large);
+    report_error(" tree_uneven=");
+    report_u64(tree->uneven);
+    report_error(" tree_uv_splits=");
+    report_u64(tree->uv_splits);
+    report_error(" tree_angular=");
+    report_u64(tree->angular);
+}
+
 static void report_partition_winners(
     const size_t partition_counts[2U],
     const size_t transform_counts[2U]) {
@@ -598,6 +621,7 @@ static int run_i400_image_encode(const char *input_path,
         report_u64(ac_result.restoration_units);
         report_error(" adst_blocks=");
         report_u64(ac_result.adst_blocks);
+        report_tree(&ac_result.tree);
         if (quality_search == ENC_AC8X8_SEARCH_PARTITION_RD || ac_result.rd_partition_selected) {
             report_partition_winners(
                 ac_result.rd_partition_counts,
@@ -745,6 +769,11 @@ static int run_chroma_encode(const char *input_path,
             ac_result.deblock_mask);
         report_error(" cfl_blocks=");
         report_u64(ac_result.cfl_blocks);
+        report_tree(&ac_result.tree);
+        report_error(" rd_horizontal_splits=");
+        report_u64(ac_result.rd_horizontal_splits);
+        report_error(" rd_vertical_splits=");
+        report_u64(ac_result.rd_vertical_splits);
         if (quality_search == ENC_AC8X8_SEARCH_PARTITION_RD) {
             report_partition_winners(
                 ac_result.rd_partition_counts,

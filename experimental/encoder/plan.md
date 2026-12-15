@@ -53,9 +53,9 @@ and reality diverge.
   explicit `directional`/`intra`/`plane-qdelta`/`bounded`/
   `partition-rd` modes, caller-owned workspace, static no-libc Linux x86-64.
 - **Quality milestones (blocky):** M2.5 verified. Limited M3-M7 tools are
-  integrated and covered by the [38-case gate](metrics/astra-p1-gate.json).
-  The [Astra roadmap](docs/plan-astra.md) tracks the next 17 groups, starting
-  with independent prediction partitions.
+  integrated and covered by the [38-case gate](metrics/astra-angular-gate.json).
+  The [Astra roadmap](docs/plan-astra.md) tracks 17 groups. Bounded recursive
+  partitioning is verified and directional prediction is in progress.
   See [blocky.md](blocky.md) for admission boundaries, measured gains and
   open work. Full AV2 tool coverage and rate control are not claimed.
 
@@ -63,7 +63,8 @@ and reality diverge.
 
 Default is `--search rd`. `--search bounded` retains the M0 comparator;
 `--search off` preserves the DC-only path. The production search includes
-the admitted I400 partition trials without requiring a separate preset.
+adaptive prediction trees in all formats and an I400 angular refinement
+without requiring a separate preset.
 
 `--search directional` / `directional-exact` / `directional-full` /
 `directional-full-exact` and `--search intra` remain explicit prediction-search

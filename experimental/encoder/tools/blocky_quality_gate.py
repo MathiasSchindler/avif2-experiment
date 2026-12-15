@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare the Astra prediction-tree pass with the locked quality gates."""
+"""Check recursive partitions and angular search against both locked Astra stages."""
 
 import argparse
 import json
@@ -73,6 +73,7 @@ def measure(job):
         "partition_selected": bool(stats.get("rd_partition_selected", 0)),
         "horizontal_splits": stats.get("rd_horizontal_splits", 0),
         "vertical_splits": stats.get("rd_vertical_splits", 0),
+        "tree": {k.removeprefix("tree_"): v for k, v in stats.items() if k.startswith("tree_")},
         "transforms_16x16": stats.get("rd_candidate_transform_16x16", 0),
         "cfl_blocks": stats.get("cfl_blocks", 0),
         "cdef_strength": stats.get("cdef_strength", 0),
@@ -106,8 +107,10 @@ def main():
           json.loads((METRICS / "blocky-m2-gate.json").read_text())["cases"]}
     m3 = {r["id"]: r for r in
           json.loads((METRICS / "blocky-m3-gate.json").read_text())["cases"]}
-    previous = {r["id"]: r for r in
-                json.loads((METRICS / "blocky-quality-gate.json").read_text())["cases"]}
+    previous_path = METRICS / "astra-p1-gate.json"
+    previous = {r["id"]: r for r in json.loads(previous_path.read_text())["cases"]}
+    tree_path = METRICS / "astra-tree-gate.json"
+    tree_baseline = {r["id"]: r for r in json.loads(tree_path.read_text())["cases"]}
     baya, _ = baya_weaver_cases()
     prepared, _ = prepared_corpus_cases("smallest", None)
     with tempfile.TemporaryDirectory(dir=BUILD) as tmp:
@@ -121,6 +124,8 @@ def main():
         filtered = []
         partitions = []
         rectangles = []
+        recursive = []
+        angular = []
         cfl = []
         for r in cases:
             name = r["id"]
@@ -128,18 +133,30 @@ def main():
             if (r["source_sha256"] != incumbent["source_sha256"] or
                     r["workspace_bytes"] > incumbent["workspace_bytes"]):
                 raise ValueError(f"{name}: source or workspace changed")
-            if r["horizontal_splits"] or r["vertical_splits"]:
-                if (r["format"] != "i400" or r["bytes"] > incumbent["bytes"] or
-                        r["sse"][0] > incumbent["sse"][0] or
-                        (r["bytes"] == incumbent["bytes"] and r["sse"] == incumbent["sse"])):
-                    raise ValueError(f"{name}: no strict prediction-tree gain")
-                rectangles.append(name)
-                r["stream"] = f"astra-p1-gate/{name}.obu"
+            tree = r["tree"]
+            prior_tree = tree_baseline[name]
+            if tree["angular"]:
+                if tree["selected"] or r["format"] != "i400":
+                    raise ValueError(f"{name}: unexpected angular combination")
+                angular.append(name)
+                r["stream"] = f"astra-angular-gate/{name}.obu"
             else:
-                r["stream"] = f"blocky-quality-gate/{name}.obu"
-                if (r["obu_sha256"] != incumbent["obu_sha256"] or
+                r["stream"] = prior_tree["stream"]
+                if (r["obu_sha256"] != prior_tree["obu_sha256"] or
                         sha256_file(METRICS / r["stream"]) != r["obu_sha256"]):
-                    raise ValueError(f"{name}: previously admitted stream changed")
+                    raise ValueError(f"{name}: partition output changed without angular selection")
+            if tree["selected"]:
+                recursive.append(name)
+            if tree["selected"] or tree["angular"]:
+                baseline = prior_tree if tree["angular"] else incumbent
+                if (r["bytes"] > baseline["bytes"] or
+                        any(a > b for a, b in zip(r["sse"], baseline["sse"], strict=True)) or
+                        (r["bytes"] == baseline["bytes"] and r["sse"] == baseline["sse"])):
+                    raise ValueError(f"{name}: no strict gain against the previous search")
+            elif r["obu_sha256"] != incumbent["obu_sha256"]:
+                raise ValueError(f"{name}: unaccounted stream change")
+            if r["horizontal_splits"] or r["vertical_splits"]:
+                rectangles.append(name)
             prev = m2[name]
             if prev["source_sha256"] != r["source_sha256"]:
                 raise ValueError(f"{name}: M2 source mismatch")
@@ -163,7 +180,8 @@ def main():
                     raise ValueError(f"{name}: filter regression")
                 if r["sse"][0] < prev["sse"][0]:
                     filtered.append(name)
-            elif name not in rectangles and not r["cfl_blocks"] and r["obu_sha256"] != prev["obu_sha256"]:
+            elif (name not in rectangles and name not in recursive and name not in angular and not r["cfl_blocks"]
+                  and r["obu_sha256"] != prev["obu_sha256"]):
                 raise ValueError(f"{name}: filter-off stream changed")
             if r["qindex"] == 100:
                 ref = m1[name]
@@ -185,8 +203,11 @@ def main():
         sweep = [r for r in cases if r["id"].startswith("baya-")]
         baseline = totals([(r["obu_bytes"], r["encoder_reported_sse"]) for r in m0.values()])
         actual = totals([(r["bytes"], r["sse"]) for r in sweep])
-        if set(previous) != {r["id"] for r in cases} or not rectangles:
-            raise ValueError("Expected the complete pre-Astra corpus and an emitted prediction split")
+        if set(previous) != {r["id"] for r in cases} or not rectangles or not any(
+                r["tree"]["selected"] and r["tree"]["split8"] for r in cases):
+            raise ValueError("Expected complete Astra corpus and an emitted depth-two gain")
+        if set(tree_baseline) != set(previous) or not angular:
+            raise ValueError("Expected a matched tree baseline and an emitted angular gain")
         if not partitions or not cfl:
             raise ValueError("Expected real-image gains from both mixed transforms and CfL")
         if not any(r["cdef_strength"] and not r["restoration_units"] for r in cases) or \
@@ -207,20 +228,29 @@ def main():
             "m2_filter_wins": filtered,
             "m3_partition_wins": partitions,
             "prediction_split_wins": rectangles,
-            "previous_report_sha256": sha256_file(METRICS / "blocky-quality-gate.json"),
+            "recursive_wins": recursive,
+            "angular_wins": angular,
+            "tree_report_sha256": sha256_file(tree_path),
+            "tree_baseline": totals([(r["bytes"], r["sse"]) for r in tree_baseline.values()]),
+            "previous_report_sha256": sha256_file(previous_path),
+            "before": totals([(r["bytes"], r["sse"]) for r in previous.values()]),
+            "after": totals([(r["bytes"], r["sse"]) for r in cases]),
+            "before_encode_ns": sum(r["encode_ns"] for r in previous.values()),
+            "after_encode_ns": sum(r["encode_ns"] for r in cases),
             "cfl_wins": cfl,
             "m0_sweep": baseline, "rd_sweep": actual,
             "tools": {p.name: sha256_file(p) for p in
                       (CLI, DRIVER, args.avmdec, args.project_decoder)},
             "cases": cases,
         }
-        streams = METRICS / "astra-p1-gate"
+        streams = METRICS / "astra-angular-gate"
         streams.mkdir(exist_ok=True)
-        for name in rectangles:
+        for name in angular:
             (streams / (name + ".obu")).write_bytes((Path(tmp) / name / "rd.obu").read_bytes())
-        (METRICS / "astra-p1-gate.json").write_text(
+        (METRICS / "astra-angular-gate.json").write_text(
             json.dumps(report, indent=2, sort_keys=True) + "\n")
-        print("Quality gate PASS", baseline, actual, "prediction split wins:", rectangles)
+        print("Quality gate PASS", report["before"], report["after"],
+              "tree:", recursive, "angular:", angular)
 
 
 if __name__ == "__main__":

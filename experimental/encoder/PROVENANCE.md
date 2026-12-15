@@ -83,7 +83,7 @@ pin each normative attachment by SHA-256 and emit the corresponding digest
 with the generated rows. `generate_dct16.py` also checks `adst_kernel8.h`
 against SHA-256 `3844dbe5dd96926dbdf905eaae7ee33b84214283e9b9712616a6a12072046e58`.
 
-The fixed-grid filters implement AV2 sections 7.17, 7.18 and 7.20. The
+The filters implement subsets of AV2 sections 7.17, 7.18 and 7.20. The
 8-bit threshold breakpoints are derived by applying the section 7.17.5
 rounding rule to `side_thresholds.h` (SHA-256
 `9880d3ac26c5f31372ebeeaeb9302ac07bae51c514c89e58e37e0e8ba763bed0`).
@@ -98,18 +98,21 @@ expected row/value count, ascending Q15 thresholds, parameter index, and
 adaptation count before emitting tracked `src/normative_cdfs.inc`. The
 generated file records every input hash next to its table.
 
-The 2,256-row subset contains do-split, delta-Q, luma mode set/index, FSC,
-transform partition, palette presence, luma txb-skip/all-zero, 8x8 EOB point,
-normal and low-frequency base-at-EOB, low-frequency non-EOB base,
-low-frequency BR, DC sign, and the three intra transform-selection tables.
+The 3,491-row subset covers partition, prediction, filter, transform,
+quantizer and coefficient syntax for the supported paths. This includes
+128 rows from `default_do_uneven_4way_partition_cdf.h` (SHA-256
+`a7644325eb682179358f27dc1d788d1c996efec6e23f00e9f512de312ff2d3b3`).
+Partition traversal and split contexts follow AV2 sections 5.20.3 and
+5.20.5. Directional reference filtering follows the intra prediction
+process in section 7.13.2, including `get_filter_type_above` and
+`get_filter_type_left` for Smooth-family neighbors.
 It also hash-checks all 125 normative
 parameter-adjustment rows.
 `make check-generated` rejects changed attachments or stale generated data.
 
 This is deliberately not an AVM table extraction: no AVM source is read, and
-no implementation table is copied. EOB tables for transform sizes other than
-8x8, high-frequency coefficient contexts, chroma, and transforms other than
-the bounded 8x8 DCT_DCT path remain outside the subset.
+no implementation table is copied. The subset is not a complete inventory
+of AV2 syntax.
 
 The M4 scalar inverse uses `dct_kernel8.h`, SHA-256
 `e89f5aac7056f3a8e55ee93a855520e3efb6392666a611563c17be3d9b86d560`,

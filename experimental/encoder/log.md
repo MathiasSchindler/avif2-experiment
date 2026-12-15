@@ -1890,3 +1890,29 @@ prepared images begin at 896x424, so all remain explicit unsupported cases.
 - Removed the superseded reduced M1 run after confirming all ten streams
   are identical to their full-gate counterparts. Its summary and original
   report digest remain in the [frontier index](metrics/blocky-m1-corpus-frontier.json).
+
+## 2026-12-15 — Astra P1 recursive trees and first P2 angular pass
+
+- The [recursive gate](metrics/astra-tree-gate.json) improved three of 38
+  one-level streams. Both axes and optional 8x8 children compete locally;
+  larger seam proposals compete at complete-stream cost. The 8x32 and
+  32x8 split contexts use different adjustments from rectangle orientation.
+  Interleaved color coding resets both left contexts at superblock rows and
+  indexes luma modes spatially, not by the UV traversal ordinal.
+- Reuse exact predictor samples within each parent and prune on committed
+  child SSE. The 96x96 oracle matched the unpruned tile, pixels, split map
+  and SSE, taking 0.243 vs 0.444 CPU s. All three full-image wins survived.
+- Smooth neighbors require the edge-start mode for directional filtering,
+  not the far-end mode used for joint prediction syntax. After correction,
+  60 angular fixtures and 15 odd variants matched both decoders. The q100
+  diagonal regression dropped from 606 to 438 bytes and 3,914,952 to
+  2,513,124 Y SSE. Outward angles and extra reference lines remain open.
+- The [combined gate](metrics/astra-angular-gate.json) added Jinan and Pitti
+  angular wins. Against one level: 2,579 fewer bytes, 22,014,776 less Y SSE,
+  unchanged chroma and peak caller workspace. All five changed streams
+  improved SSIM and boundary SSE; the other 33 were byte-identical.
+  [Serial comparisons](docs/plan-astra.md#priority-2-directional-prediction-mrls-and-chroma-modes)
+  took 38% longer on Jinan and 52% longer on Hong Kong Harbour.
+- Verified CLI/core bytes and three-way pixels on the gate. Another 72
+  mixed-texture probes matched both decoders. ASan/UBSan passed the tree
+  oracle, diagonal ramp and split I444 fixture.

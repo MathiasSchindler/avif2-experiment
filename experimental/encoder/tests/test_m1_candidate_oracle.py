@@ -211,7 +211,7 @@ class M1CandidateOracleValidationTests(unittest.TestCase):
         finally:
             shutil.rmtree(root, ignore_errors=True)
 
-    def test_partial_boundary_adst_win_is_validator_exact(self) -> None:
+    def test_partial_boundary_tree_beats_adst_and_is_validator_exact(self) -> None:
         self.require_tools()
         source = crop_i400(
             SCARLET.read_bytes(), 896, 448, 320, 128, 70)
@@ -224,7 +224,10 @@ class M1CandidateOracleValidationTests(unittest.TestCase):
             rd_path, rd = self.encode(work, source, 128, 70, 60, "rd")
             self.assertLess(rd_path.stat().st_size, bounded_path.stat().st_size)
             self.assertLess(int(rd["sse_y"]), int(bounded["sse_y"]))
-            self.assertGreater(int(rd["adst_blocks"]), 0)
+            self.assertEqual(int(rd["tree_selected"]), 1)
+            self.assertGreater(int(rd["tree_split8"]), 0)
+            self.assertLess(rd_path.stat().st_size, 1028)
+            self.assertLess(int(rd["sse_y"]), 2199455)
             self.validate_decode(work, source, rd_path, int(rd["sse_y"]))
         finally:
             shutil.rmtree(work, ignore_errors=True)

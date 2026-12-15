@@ -22,7 +22,7 @@ ENCODER = ROOT / "experimental/encoder"
 NORMATIVE = ENCODER / "src/normative_cdfs.inc"
 DRIVER = ENCODER / "build/m3-boundary-partition-driver"
 AVMDEC = ROOT / "build/reference/avm-current/avmdec"
-PROJECT_DECODER = ROOT / "build/host-cmake/av2heif-decoder"
+PROJECT_DECODER = Path(os.environ.get("PROJECT_DECODER", ROOT / "build/host-cmake/av2heif-decoder"))
 CLASSES = (24, 32, 40, 48, 56, 64)
 if str(TOOLS) not in sys.path:
     sys.path.insert(0, str(TOOLS))

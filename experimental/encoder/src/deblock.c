@@ -56,11 +56,14 @@ static int edge_width(const uint8_t *q, int step, int along, int threshold,
     outer = d[0] > d[3] ? d[0] : d[3];
     transition = d[1] + d[2];
     if (outer > side) return 0;
+    if (positive == 1) return 1;
     if (outer > side / 4 || transition > threshold * 4) return 1;
     if (outer > side / 8 || transition > threshold * 3) return 2;
     for (dist = 3; dist <= positive; ++dist) {
         int sign;
+        if (dist == 5) continue;
         if (dist == 4 && transition * 16 > threshold * 45) return 3;
+        if (dist == 6 && transition * 16 > threshold * 40) return 4;
         for (sign = -1; sign <= 1; sign += 2) {
             int base = sign < 0 ? -step : 0;
             int offset = sign * step;
@@ -70,7 +73,9 @@ static int edge_width(const uint8_t *q, int step, int along, int threshold,
                 dist * (q[base] - q[base + offset]);
             b = end[base] - end[base + dist * offset] -
                 dist * (end[base] - end[base + offset]);
-            if ((abs_i(a) + abs_i(b) + 1) / 2 > side * dist / 16) return dist - 1;
+            if ((abs_i(a) + abs_i(b) + 1) / 2 > side * dist / 16) {
+                return dist == 6 ? 4 : dist - 1;
+            }
         }
     }
     return positive;
@@ -83,9 +88,9 @@ static int rounded_delta(int delta) {
 
 static void filter_group(uint8_t *edge, int step, int along, int threshold,
                          int side, int positive, int negative) {
-    static const int scale[] = {0, 85, 51, 37, 28};
+    static const int scale[] = {0, 85, 51, 37, 28, 0, 20};
     int width = edge_width(edge, step, along, threshold, side, positive, negative);
-    int limit = threshold * (width == 1 ? 32 : width == 2 ? 25 : 19);
+    int limit = threshold * (width == 1 ? 32 : width == 2 ? 25 : width == 6 ? 18 : 19);
     int i;
     if (!width) return;
     if (negative > width) negative = width;
@@ -108,17 +113,37 @@ static void filter_group(uint8_t *edge, int step, int along, int threshold,
 }
 
 static void filter_plane(uint8_t *plane, size_t stride, size_t width, size_t height,
-                         size_t tx, int chroma, int mask, int threshold, int side) {
+                         size_t tx, int chroma, int mask, int threshold, int side,
+                         const uint8_t *tx_map) {
     int pass;
     int positive = tx == 8U ? 3 : 4;
     for (pass = 0; pass < 2; ++pass) {
         size_t x, y;
         if (!(mask & (1 << pass))) continue;
-        for (y = pass ? tx : 0U; y < height; y += pass ? tx : 4U) {
-            int negative = chroma && pass && y % (tx * 4U) == 0U ? 2 : positive;
-            for (x = pass ? 0U : tx; x < width; x += pass ? 4U : tx) {
+        size_t spacing = chroma && tx_map ? tx / 2U : tx;
+        for (y = pass ? spacing : 0U; y < height; y += pass ? spacing : 4U) {
+            for (x = pass ? 0U : spacing; x < width; x += pass ? 4U : spacing) {
+                int span = positive;
+                if (tx_map && chroma) {
+                    size_t cell = y / tx * (width / tx) + x / tx;
+                    size_t location = pass ? y : x;
+                    uint8_t axis = pass ? ENC_PRED_HORIZONTAL : ENC_PRED_VERTICAL;
+                    int half = tx_map[cell] == axis;
+                    if (location % tx) {
+                        if (!half) continue;
+                    } else {
+                        half |= tx_map[cell - (pass ? width / tx : 1U)] == axis;
+                    }
+                    if (half) span = tx == 8U ? 1 : 3;
+                } else if (tx_map) {
+                    size_t cell = y / 8U * (width / 8U) + x / 8U;
+                    size_t prev = cell - (pass ? width / 8U : 1U);
+                    if (tx_map[cell] & (pass ? ENC_TX_INSIDE_Y : ENC_TX_INSIDE_X)) continue;
+                    span = (tx_map[cell] & tx_map[prev] & ENC_TX_LARGE) ? 6 : 3;
+                }
+                int negative = chroma && pass && y % (tx * 4U) == 0U && span > 2 ? 2 : span;
                 filter_group(plane + y * stride + x, pass ? (int)stride : 1,
-                             pass ? 1 : (int)stride, threshold, side, positive, negative);
+                             pass ? 1 : (int)stride, threshold, side, span, negative);
             }
         }
     }
@@ -269,7 +294,7 @@ EncStatus enc_deblock_search(
     const uint8_t *source, size_t source_stride, uint8_t *plane,
     size_t width, size_t height, size_t stride, unsigned int qindex,
     size_t tx_size, unsigned int chroma, uint8_t *scratch, size_t capacity,
-    uint64_t *sse, EncFilterParams *params) {
+    uint64_t *sse, EncFilterParams *params, const uint8_t *tx_map) {
     static const int deltas[] = {0, -2, 2, 3};
     uint64_t best_boundary;
     int best_mask = 0;
@@ -280,7 +305,8 @@ EncStatus enc_deblock_search(
         width > 1440U || height > 1440U || stride > 1440U ||
         stride < width || source_stride < width || qindex < 1U || qindex > 255U ||
         chroma > 2U || (tx_size != 8U && !(chroma && tx_size == 16U)) ||
-        width % tx_size || height % tx_size) return ENC_INVALID_ARGUMENT;
+        width % tx_size || height % tx_size ||
+        (tx_map && !chroma && tx_size != 8U)) return ENC_INVALID_ARGUMENT;
     if (capacity < width * height) return ENC_OUT_OF_SPACE;
     best_boundary = enc_deblock_boundary_sse(
         plane, stride, source, source_stride, width, height, tx_size);
@@ -302,7 +328,7 @@ EncStatus enc_deblock_search(
                 if (status != ENC_OK) return status;
             }
             filter_plane(scratch, width, width, height, tx_size, chroma,
-                         mask, threshold, side);
+                         mask, threshold, side, tx_map);
             error = plane_sse(scratch, width, source, source_stride, width, height);
             if (error >= *sse) continue;
             boundary = enc_deblock_boundary_sse(
@@ -318,7 +344,7 @@ EncStatus enc_deblock_search(
     }
     if (best_mask) {
         filter_plane(plane, stride, width, height, tx_size, chroma, best_mask,
-                     best_threshold, best_side);
+                     best_threshold, best_side, tx_map);
         params->mask |= (uint8_t)(chroma ? 1U << (chroma + 1U) : (unsigned int)best_mask);
     }
     return ENC_OK;

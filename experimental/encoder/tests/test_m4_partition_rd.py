@@ -97,8 +97,16 @@ class M4PartitionRdTests(unittest.TestCase):
                                "--height", str(height), "--qindex", str(q), "-o", str(obu)])
                 self.assertEqual(run_cli.returncode, 0, run_cli.stderr)
                 stats = metrics(run_cli.stderr)
-                self.assertEqual(stats["rd_horizontal_splits"] > 0, name in ("horizontal", "mixed"))
-                self.assertEqual(stats["rd_vertical_splits"] > 0, name in ("vertical", "mixed"))
+                if name in ("horizontal", "mixed"):
+                    self.assertGreater(stats["rd_horizontal_splits"], 0)
+                if name in ("vertical", "mixed"):
+                    self.assertGreater(stats["rd_vertical_splits"], 0)
+                if name == "flat":
+                    self.assertEqual(stats["rd_horizontal_splits"] + stats["rd_vertical_splits"], 0)
+                if name == "horizontal":
+                    self.assertEqual(stats["tree_selected"], 1)
+                    self.assertGreater(stats["tree_split8"], 0)
+                    self.assertLess(stats["sse_y"], 186897)
                 core = run([str(BUILD / "ac8x8-color-gate-driver"), str(source), str(width),
                             str(height), str(q), str(repeat), str(local), "i400"])
                 self.assertEqual(core.returncode, 0, core.stderr)
@@ -112,6 +120,50 @@ class M4PartitionRdTests(unittest.TestCase):
                     self.assertEqual(stats["sse_y"], 0)
                 else:
                     self.assertLess(stats["sse_y"], error)
+
+    def test_uneven_bands_and_separate_chroma_trees(self) -> None:
+        self.require_tools()
+        for fmt, q in (("i400", 140), ("i420", 60), ("i444", 60)):
+            with self.subTest(fmt=fmt), tempfile.TemporaryDirectory(dir=BUILD) as temp:
+                work = Path(temp)
+                source = work / f"bands.{fmt}"
+                pixels = bytearray()
+                for y in range(96):
+                    for x in range(96):
+                        if fmt != "i400":
+                            value = 60 + 18 * ((x if y // 8 % 2 else y) % 8)
+                        elif x < 64 and y < 32:
+                            value = (35 if x < 8 else 150 if x < 24 else
+                                     80 if x < 40 else 90 if x < 56 else 215)
+                        else:
+                            value = 24 + (x * 11 + y * 7 + x * y // 17) % 180
+                        pixels.append(value)
+                if fmt != "i400":
+                    size = 48 if fmt == "i420" else 96
+                    u = bytes(64 + (x // (size // 12) % 2) * 112
+                              for _ in range(size) for x in range(size))
+                    pixels.extend(u)
+                    pixels.extend(255 - sample for sample in u)
+                source.write_bytes(pixels)
+                obu, repeat = work / "default.obu", work / "repeat.obu"
+                cli = run([str(ENCODER_BIN), str(source), "--width", "96",
+                           "--height", "96", "--qindex", str(q), "-o", str(obu)])
+                self.assertEqual(cli.returncode, 0, cli.stderr)
+                stats = metrics(cli.stderr)
+                self.assertEqual(stats["tree_selected"], 1)
+                if fmt == "i400":
+                    self.assertGreater(stats["tree_uneven"], 0)
+                    self.assertGreater(stats["deblock_mask"], 0)
+                else:
+                    self.assertGreater(stats["tree_uv_splits"], 0)
+                local = work / "local.raw"
+                core = run([str(BUILD / "ac8x8-color-gate-driver"), str(source), "96", "96",
+                            str(q), str(repeat), str(local), fmt])
+                self.assertEqual(core.returncode, 0, core.stderr)
+                self.assertEqual(obu.read_bytes(), repeat.read_bytes())
+                decoded = self.decode(obu, work / "avm.raw", work / f"project.{fmt}")
+                self.assertEqual(len(decoded), len(pixels))
+                self.assertEqual(decoded, local.read_bytes())
 
     def test_i400_shapes_boundaries_and_parity(self) -> None:
         self.require_tools()
@@ -180,7 +232,7 @@ class M4PartitionRdTests(unittest.TestCase):
         finally:
             shutil.rmtree(work, ignore_errors=True)
 
-    def test_color_keeps_exact_fixed_tree(self) -> None:
+    def test_small_color_keeps_exact_fixed_tree(self) -> None:
         self.require_tools()
         work = BUILD / "m4-partition-rd-color"
         shutil.rmtree(work, ignore_errors=True)

@@ -11,8 +11,21 @@ typedef enum {
     ENC_OUT_OF_SPACE,
     ENC_IO_ERROR,
     ENC_SIZE_MISMATCH,
-    ENC_UNSUPPORTED
+    ENC_UNSUPPORTED,
+    ENC_TRIAL_PRUNED
 } EncStatus;
+
+enum {
+    ENC_PRED_KEEP = 0,
+    ENC_PRED_HORIZONTAL,
+    ENC_PRED_VERTICAL,
+    ENC_PRED_AXIS = 3,
+    ENC_PRED_FIRST = 4,
+    ENC_PRED_SECOND = 8,
+    ENC_PRED_THREE = 16,
+    ENC_PRED_FOUR_A = 32,
+    ENC_PRED_FOUR_B = 64
+};
 
 int enc_size_add(size_t left, size_t right, size_t *result);
 int enc_size_multiply(size_t left, size_t right, size_t *result);

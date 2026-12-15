@@ -1,4 +1,5 @@
 #include <stdio.h>
+#include <time.h>
 
 #include "../src/ac8x8.c"
 
@@ -122,7 +123,7 @@ static int oracle_build_candidate(
         rd_intra_prediction(
             mode, padded_reconstruction, candidate->width,
             candidate->width, candidate->height, tx_x, tx_y, 0U, 0U,
-            reconstructed_cells, 8U, 8U, 1, prediction8);
+            reconstructed_cells, 8U, 8U, 0, prediction8);
         if (residual_kind != 0U) {
             search_block(
                 samples, prediction8, candidate->qindex, 1, 0,
@@ -295,7 +296,7 @@ static void multi_candidate_levels(
             rd_intra_prediction(
                 modes[candidate_index / 3U], state->reconstruction, state->stride,
                 state->width, state->height, block_x + tx_x, block_y + tx_y,
-                0U, 0U, state->reconstructed_cells, 8U, 8U, 1, prediction);
+                0U, 0U, state->reconstructed_cells, 8U, 8U, 0, prediction);
             (void)reconstruct8(samples, levels[tx], prediction, q, decoded);
             *squared_error += active_error(
                 state->input, state->width, state->height, state->stride,
@@ -765,7 +766,7 @@ static int run_fixture(size_t fixture, unsigned int qindex, int verbose) {
 }
 
 static int run_no_nonregressing_fallback(void) {
-    EncAc8x8RdSearchState search;
+    EncAc8x8RdSearchState search = {0};
     int16_t levels[4U][64U] = {{0}};
     uint8_t modes[4U] = {0U};
     uint8_t reconstruction[ORACLE_MAX_PIXELS] = {0U};
@@ -907,7 +908,63 @@ static int run_qdelta_luma_freeze(void) {
     return 1;
 }
 
+static int tree_oracle(void) {
+    enum { N = 96, BLOCKS = N * N / 64 };
+    static uint8_t source[N * N], reference[N * N], pixels[2][N * N];
+    static uint8_t streams[2][N * N], modes[BLOCKS], shapes[BLOCKS], splits[2][BLOCKS];
+    static int16_t levels[BLOCKS * 64];
+    size_t sizes[2], errors[2], misses[2];
+    for (size_t y = 0; y < N; ++y) {
+        for (size_t x = 0; x < N; ++x) {
+            size_t band = x < 48U ? y : x;
+            source[y * N + x] = (uint8_t)(60 + 18 * (((band / 8U) % 2 ? x : y) % 8U));
+        }
+    }
+    EncAc8x8Result baseline;
+    if (enc_ac8x8_i400_q_workspace(source, N, N, N, 60U, ENC_AC8X8_SEARCH_BOUNDED,
+            oracle_workspace.bytes, sizeof(oracle_workspace.bytes), streams[0],
+            sizeof(streams[0]), reference, sizeof(reference), &baseline) != ENC_OK) return 0;
+    for (int oracle = 0; oracle <= 1; ++oracle) {
+        EncAc8x8RdSearchState state = {0};
+        state.input = source;
+        state.width = state.height = state.stride = state.padded_width = N;
+        state.padded_reconstruction = pixels[oracle];
+        state.qindex = 60U;
+        state.superblock_x = state.superblock_y = SIZE_MAX;
+        state.stored_levels = levels;
+        state.stored_modes = modes;
+        state.stored_shapes = shapes;
+        state.stored_block_count = BLOCKS;
+        state.incumbent_reconstruction = reference;
+        state.incumbent_stride = N;
+        state.partition_search = RD_TREE;
+        state.trial_limit = UINT64_MAX;
+        state.prediction_splits = splits[oracle];
+        state.unpruned = oracle;
+        enc_memory_fill(pixels[oracle], 0U, sizeof(pixels[oracle]));
+        clock_t start = clock();
+        if (rd_write_mono_tile(&state, streams[oracle], sizeof(streams[oracle]),
+                               &sizes[oracle]) != ENC_OK) return 0;
+        double seconds = (double)(clock() - start) / CLOCKS_PER_SEC;
+        errors[oracle] = state.squared_error;
+        misses[oracle] = state.tree.shortlist_misses;
+        printf("tree unpruned=%d parents=%zu trials=%zu pruned=%zu misses=%zu "
+               "split8=%zu bytes=%zu sse=%zu cpu_s=%.4f\n",
+               oracle, state.tree.parents, state.tree.trials, state.tree.pruned,
+               state.tree.shortlist_misses, state.tree.split8, sizes[oracle],
+               errors[oracle], seconds);
+        if (state.tree.trials != 9U * state.tree.parents || !state.tree.parents ||
+            !state.tree.split8 || (oracle ? state.tree.pruned != 0U : !state.tree.pruned))
+            return 0;
+    }
+    return sizes[0] == sizes[1] && errors[0] == errors[1] && misses[0] == misses[1] &&
+        equal_bytes(streams[0], streams[1], sizes[0]) &&
+        equal_bytes(pixels[0], pixels[1], N * N) &&
+        equal_bytes(splits[0], splits[1], BLOCKS);
+}
+
 int main(void) {
+    if (!tree_oracle()) return 1;
     size_t fixture;
     for (fixture = 1U; fixture <= ORACLE_MAX_LEAVES; ++fixture) {
         if (!run_multi_oracle(fixture)) return 1;

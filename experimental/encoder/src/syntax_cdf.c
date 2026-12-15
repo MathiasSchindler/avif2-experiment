@@ -61,6 +61,8 @@ EncStatus enc_syntax_cdfs_init(EncSyntaxCdfs *cdfs) {
     MATERIALIZE_TABLE(cfl_sign, enc_norm_cfl_sign, 1U, 8U);
     MATERIALIZE_TABLE(cfl_alpha, enc_norm_cfl_alpha, 6U, 8U);
     MATERIALIZE_TABLE(use_wiener_ns, enc_norm_use_wiener_ns, 1U, 2U);
+    MATERIALIZE_TABLE(do_uneven_4way_partition, enc_norm_do_uneven_4way_partition,
+                      ENC_DO_EXT_PARTITION_ROWS, 2U);
     MATERIALIZE_TABLE(uv_mode, enc_norm_uv_mode, ENC_UV_MODE_ROWS, 8U);
     MATERIALIZE_TABLE(fsc_mode, enc_norm_fsc_mode, ENC_FSC_MODE_ROWS, 2U);
     MATERIALIZE_TABLE(

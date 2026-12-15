@@ -20,6 +20,9 @@ class Table:
 
 
 TABLES = (
+    Table("do_uneven_4way_partition", "default_do_uneven_4way_partition_cdf.h",
+          "a7644325eb682179358f27dc1d788d1c996efec6e23f00e9f512de312ff2d3b3",
+          2, 128),
     Table("use_wiener_ns", "default_use_wiener_ns_cdf.h",
           "bdd0f4b3551b5c971433d64f464e78e9b563e99fa192320177a02dbbd81f3eab",
           2, 1),
