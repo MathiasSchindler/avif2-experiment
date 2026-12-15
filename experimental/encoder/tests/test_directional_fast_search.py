@@ -43,24 +43,6 @@ class DirectionalFastSearchTests(unittest.TestCase):
         self.assertTrue(MODULE.prefilter(
             large_checker, 128, 128)["early_pruned"])
 
-    def test_frozen_report_passes_quality_and_runtime_gate(self) -> None:
-        report = json.loads(REPORT.read_text(encoding="utf-8"))
-        MODULE.check_report(report)
-        summary = report["summary"]
-        self.assertEqual(summary["decision_agreement_total"], 90)
-        self.assertEqual(summary["safe_decisions"], 90)
-        self.assertTrue(summary["search_off_locked"])
-        self.assertGreaterEqual(
-            summary["directional_subset_byte_gain_percent"], 10
-        )
-        self.assertGreaterEqual(summary["directional_subset_wins"], 3)
-        self.assertEqual(
-            summary["model_140_case_agreement"]["agreement"], 140
-        )
-        self.assertTrue(summary["all_bytes_nonregressing"])
-        self.assertTrue(summary["all_plane_sse_nonregressing"])
-        self.assertTrue(report["determinism"]["all_shortlisted_deterministic"])
-
     def test_policy_only_commits_admissible_exact_results(self) -> None:
         report = json.loads(REPORT.read_text(encoding="utf-8"))
         for case in report["cases"]:

@@ -8,6 +8,7 @@ from pathlib import Path
 ENCODER = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ENCODER / "tools"))
 
+from generate_cdf_subset import TABLES
 from m1_entropy import (
     M1EntropyModel,
     RECONSTRUCTED_ENCODER_TRANSCRIPT,
@@ -20,6 +21,7 @@ from m1_syntax import SymbolDecoder, parse_annexb
 class M1EntropyTests(unittest.TestCase):
     def test_normative_attachment_hashes(self) -> None:
         verify_attachments()
+        self.assertEqual(sum(table.rows for table in TABLES), 3806)
 
     def test_exact_normative_prefix_matches_reconstructed_stream(self) -> None:
         model = M1EntropyModel(bytes.fromhex("8d80"))

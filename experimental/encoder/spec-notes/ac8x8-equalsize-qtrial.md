@@ -45,5 +45,5 @@ Run:
 ```sh
 python3 experimental/encoder/tools/ac8x8_equalsize_qtrial.py
 python3 -m unittest \
-  experimental/encoder/tests/test_ac8x8_equalsize_qtrial.py
+  experimental/encoder/tests/test_ac8x8_budgets.py
 ```

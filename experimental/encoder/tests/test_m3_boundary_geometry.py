@@ -9,6 +9,28 @@ from m3_chroma_boundary_model import (  # noqa: E402
     partition_leaves,
     transform_geometry,
 )
+from m3_multisuperblock_model import model as multisuperblock_model
+
+
+class M3MultiSuperblockModelTests(TestCase):
+    def test_row_major_roots_context_epochs_and_exact_cover(self) -> None:
+        for width, height in (
+            (65, 1), (1, 65), (65, 65), (127, 64), (64, 127),
+            (127, 127), (128, 128), (129, 129), (896, 424),
+            (598, 896), (896, 896),
+        ):
+            with self.subTest(width=width, height=height):
+                result = multisuperblock_model(width, height)
+                roots = result["superblock_order"]
+                self.assertEqual(len(roots), ((width + 63) // 64) * ((height + 63) // 64))
+                self.assertEqual(roots, sorted(roots, key=lambda root: (root["row"], root["column"])))
+                self.assertTrue(result["transform_exact_cover"])
+                self.assertEqual(result["transform_count"],
+                                 ((width + 7) // 8) * ((height + 7) // 8))
+                self.assertEqual(result["left_context_span"], 16)
+                self.assertEqual(result["cdf_epoch_count"], 1)
+                for root in roots:
+                    self.assertEqual(root["left_context_epoch"], root["row"] // 16)
 
 
 class M3ChromaBoundaryModelTests(TestCase):

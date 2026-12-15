@@ -100,7 +100,7 @@ point.
 
 ### M0 result
 
-`make -C experimental/encoder blockiness-m0` freezes 33 Baya Weaver
+The [M0 tool](tools/blockiness_m0.py) froze 33 Baya Weaver
 1440x960 cases in `metrics/blockiness-m0.json`: bounded qindices 60, 80, 100,
 120, 150, 165, 180, and 220 plus q100 `off`, `intra`, and `directional`
 anchors for I400, I420, and I444. Every stream is deterministic, encoder-local
@@ -189,7 +189,7 @@ without aggregate per-plane regression at equal-or-lower bytes.
 
 ### M1 result — complete
 
-`make -C experimental/encoder blocky-m1-full-gate` passes all 27 production
+The [M1 gate](tools/blocky_m1_gate.py) passed all 27 production
 cases: nine targeted cases, the 1440x1440 Smooth ceiling, Baya Weaver
 I400/I420/I444, and all 14 selected full prepared images. Every selected
 stream is deterministic, encoder-local SSE matches decoded source SSE, and

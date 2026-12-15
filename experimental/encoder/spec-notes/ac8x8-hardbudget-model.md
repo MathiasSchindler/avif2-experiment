@@ -38,5 +38,5 @@ Run:
 ```sh
 python3 experimental/encoder/tools/ac8x8_hardbudget_model.py
 python3 -m unittest \
-  experimental/encoder/tests/test_ac8x8_hardbudget_model.py
+  experimental/encoder/tests/test_ac8x8_budgets.py
 ```

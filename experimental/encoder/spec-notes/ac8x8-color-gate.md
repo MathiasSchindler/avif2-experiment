@@ -37,7 +37,7 @@ make -C experimental/encoder \
   build/av2-encoder-experiment build/ac8x8-test \
   build/ac8x8-color-gate-driver
 python3 experimental/encoder/tools/ac8x8_color_gate.py
-python3 -m unittest experimental/encoder/tests/test_ac8x8_color_gate.py
+python3 -m unittest experimental/encoder/tests/test_quality_reports.py
 ```
 
 Frozen evidence is `metrics/ac8x8-color-gate.json`; the runner always removes

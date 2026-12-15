@@ -1,7 +1,8 @@
 # Independent scalar 8x8 DCT_DCT AC model
 
-Status: independent model complete; explicit I400 production candidate wired,
-but the locked production admission gate is blocked.
+Status: independent model complete. The admission results below describe
+the original I400 experiment. See the [feature matrix](../featurematrix.md)
+for the current default RD encoder.
 
 `tools/ac8x8_model.py` models the complete non-TCQ, non-parity-hidden luma
 coefficient surface for an intra 8x8 `DCT_DCT` transform:
@@ -36,26 +37,30 @@ vertical edges, checkerboard, synthetic detail, deterministic noise, and a
 photographic 8x8 block at qindex 50, 100, 150, and 210. Baselines are
 strictly DC-only and the current M4 `{DC,(1,0)}` surface.
 
-Run:
+Run the generated-evidence check and the independent behavior tests:
 
 ```sh
 python3 experimental/encoder/tools/ac8x8_model.py --check
 python3 -m unittest experimental/encoder/tests/test_ac8x8_model.py
 ```
 
-`tests/ac8x8_vectors.json` contains 20 coefficient/range/reconstruction
-vectors. `metrics/ac8x8-rd.json` contains 24 bounded searches.
+`--check` regenerates and compares the 20 coefficient/range/reconstruction
+vectors in `tests/ac8x8_vectors.json` and 24 bounded searches in
+`metrics/ac8x8-rd.json`. Both Make test targets run it via `check-generated`.
+The unit tests check coverage, clipping, coefficient syntax and deterministic
+search without rebuilding the same reports.
+
+## Original production experiment
 
 The production implementation is in `src/ac8x8.c` and the generalized
-coefficient writer is in `src/syntax.c`. `--search off` is the default and is
-legacy compatible. `--search bounded` is admitted only for I400 and uses
+coefficient writer is in `src/syntax.c`. `--search off` was the default.
+`--search bounded` was admitted only for I400 and used
 caller-owned workspace, exact range-writer `tell()`, complete-stream staging,
 and atomic output commit. Full-stream local/pinned-AVM/project parity covers
 all four q contexts, crops, multileaf images, and multiple superblocks.
 
-Default admission is blocked by the equal-rate gate.
+The equal-rate gate blocked default admission at that stage.
 `metrics/ac8x8-production.json` records 66.06% targeted AC-subset Y-SSE gain,
 but only 7/9 required wins and 4,459 candidate bytes versus 786 baseline bytes
-over the 18 targeted I400 points. A deterministic cross-case q/rate-budget
-selector or materially sparser exact-rate trellis is required before
-default-on or chroma admission.
+over the 18 targeted I400 points. The [budget tests](../tests/test_ac8x8_budgets.py)
+preserve the subsequent equal-size and hard-budget results.

@@ -1,4 +1,7 @@
 #include "encoder/m3.h"
+#include "encoder/syntax.h"
+
+#include <string.h>
 
 static void fill(uint8_t *data, size_t size, uint8_t value) {
     size_t index;
@@ -322,6 +325,52 @@ static int test_extended_i420(void) {
     return 0;
 }
 
+static int test_qdelta_headers(void) {
+    static const uint8_t shared_sequence[] = {
+        0x92U, 0x06U, 0x88U, 0xbfU, 0x1cU, 0x39U,
+        0x4dU, 0xf0U, 0x6fU, 0x02U, 0x20U
+    };
+    static const uint8_t shared_frame[] = {0xe3U, 0x1bU, 0xf0U, 0x08U};
+    static const uint8_t independent_sequence[] = {
+        0x92U, 0x06U, 0x88U, 0xbfU, 0x1cU, 0x39U,
+        0x4dU, 0xf0U, 0xaeU, 0xafU, 0x50U, 0x22U
+    };
+    static const uint8_t independent_frame[] = {
+        0xe3U, 0x1bU, 0xf8U, 0x88U, 0x90U, 0xf0U, 0x04U
+    };
+    EncQuantizerDeltaConfig config = {0, 1, 0, 0, 0, 0, 0, 1};
+    EncFrameQuantizerDeltas deltas = {0, -8, -8, -8, -8};
+    uint8_t output[32U];
+    size_t size;
+
+    if (enc_m3_sequence_header_for_qdelta(
+            output, sizeof(output), &size, 8U, 8U, 2U, &config) != ENC_OK ||
+        size != sizeof(shared_sequence) ||
+        memcmp(output, shared_sequence, size) != 0) return 1;
+    if (enc_m3_frame_header_qdelta_for_size(
+            output, sizeof(output), &size, 8U, 8U, 141U,
+            &config, &deltas) != ENC_OK ||
+        size != sizeof(shared_frame) ||
+        memcmp(output, shared_frame, size) != 0) return 2;
+
+    config = (EncQuantizerDeltaConfig){1, 0, 0, 0, -2, 1, 3, 1};
+    deltas = (EncFrameQuantizerDeltas){0, -8, 8, 16, -16};
+    if (enc_m3_sequence_header_for_qdelta(
+            output, sizeof(output), &size, 8U, 8U, 2U, &config) != ENC_OK ||
+        size != sizeof(independent_sequence) ||
+        memcmp(output, independent_sequence, size) != 0) return 3;
+    if (enc_m3_frame_header_qdelta_for_size(
+            output, sizeof(output), &size, 8U, 8U, 141U,
+            &config, &deltas) != ENC_OK ||
+        size != sizeof(independent_frame) ||
+        memcmp(output, independent_frame, size) != 0) return 4;
+
+    deltas.u_ac = -65;
+    return enc_m3_frame_header_qdelta_for_size(
+               output, sizeof(output), &size, 8U, 8U, 141U,
+               &config, &deltas) == ENC_INVALID_ARGUMENT ? 0 : 5;
+}
+
 int main(void) {
     int status = run_case(
         ENC_M3_PIXEL_I420, 128U, 131U, 125U, 0, 1, -1);
@@ -334,5 +383,7 @@ int main(void) {
     status = test_i420_geometry();
     if (status != 0) return 40 + status;
     status = test_extended_i420();
-    return status == 0 ? 0 : 50 + status;
+    if (status != 0) return 50 + status;
+    status = test_qdelta_headers();
+    return status == 0 ? 0 : 60 + status;
 }

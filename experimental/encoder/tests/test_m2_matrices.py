@@ -14,14 +14,40 @@ sys.path.insert(0, str(ENCODER / "tools"))
 sys.path.insert(0, str(ENCODER / "tests"))
 
 from m2_full_stream_matrix import (
-    FIXTURES,
     MANIFEST,
     PINNED_AVMDEC_SHA256,
     check_generated,
     validate,
 )
+from m2_transcript_matrix import CASES, build_matrix
 from m3_dc_model import choose_dc_level
 from validator_support import configured_path, require_executable, require_validator
+
+
+class M2TranscriptMatrixTests(unittest.TestCase):
+    def test_required_paths_are_distinct(self) -> None:
+        operations = {kind for case in CASES.values() for kind, _, _ in case}
+        self.assertTrue({"symbol", "base", "br", "sign", "bypass",
+                         "literal", "remainder"} <= operations)
+        self.assertEqual(
+            {argument for case in CASES.values()
+             for kind, _, argument in case if kind in {"symbol", "base", "br"}},
+            {2, 3, 5, 8},
+        )
+
+    def test_frozen_transcripts_cover_every_alphabet_and_boundary(self) -> None:
+        actual = build_matrix()
+        expected = json.loads((ENCODER / "fixtures/m2-transcript-matrix.json").read_text())
+        self.assertEqual(actual, expected)
+        matrix = actual["exhaustive_cases"]
+        self.assertEqual(
+            {(case["alphabet"], case["initial_count"]) for case in matrix},
+            {(alphabet, count) for alphabet in range(2, 17) for count in (0, 15, 16, 31, 32)},
+        )
+        for case in matrix:
+            alphabet = case["alphabet"]
+            self.assertEqual(case["decoded"],
+                             list(range(alphabet)) + list(reversed(range(alphabet))))
 
 
 class M2FullStreamMatrixTests(unittest.TestCase):

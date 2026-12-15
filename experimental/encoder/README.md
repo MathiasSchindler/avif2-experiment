@@ -1,10 +1,24 @@
 # Experimental freestanding AV2 encoder
 
-This directory is an isolated Linux x86-64 C11/nolibc encoder experiment. Run
-`make -C experimental/encoder` to build it and
-`make -C experimental/encoder test` to run field, range-writer, exhaustion,
-decoder, static-ELF, and dependency-isolation checks. It is intentionally
-absent from the repository's top-level build.
+This directory is an isolated Linux x86-64 C11/nolibc encoder experiment.
+It is intentionally absent from the repository's top-level build.
+
+## Build and checks
+
+Run `make -C experimental/encoder` from the repository root. The default
+target is `all`. Append a target for other tasks:
+
+| Target | Purpose |
+| --- | --- |
+| `all` | Build the freestanding encoder. |
+| `test-unit` | Run native, shell and Python checks without requiring validators. |
+| `test` | Run the suite with both external validators. |
+| `blocky-quality-gate` | Measure the current 38 real-image cases. |
+| `audit` | Check dependency isolation and the static executable. |
+| `audit-dependencies` | Check dependency isolation alone. |
+| `check-generated` | Verify generated tables, fixtures and model evidence. |
+| `check-validators` | Verify that both validator paths are executable. |
+| `clean` | Remove local build products, not frozen metrics. |
 
 See the [feature matrix](featurematrix.md) for implemented tools and the
 [Astra roadmap](docs/plan-astra.md) for the next 17 priorities.
@@ -23,6 +37,20 @@ never silently skipped. `make -C experimental/encoder test-unit` runs the
 local, dependency-independent checks and explicitly skips tests needing those
 external validators. It is not a substitute for the full decode-validation
 gate.
+
+Both test targets run `check-generated` once for table and vector freshness.
+The Python suites check model behavior and coverage separately. In particular:
+
+- [Quality reports](tests/test_quality_reports.py) check historical evidence;
+  [production gates](tests/test_production_gates.py) rerun the Smooth/Paeth
+  and plane-qdelta tools with both validators in temporary directories.
+- [AC budgets](tests/test_ac8x8_budgets.py) cover both historical budget
+  experiments. [AC production](tests/test_ac8x8_production.py) checks the
+  current CLI, decoder parity and selected hosted-core replays.
+- [M2 matrices](tests/test_m2_matrices.py) cover transcripts and complete
+  streams. [Boundary geometry](tests/test_m3_boundary_geometry.py) covers
+  superblock traversal and chroma grids. The native chroma test also checks
+  shared and independent quantizer-delta headers.
 
 ## Input CLI contract
 
@@ -158,27 +186,12 @@ The eight-qindex Baya budget is aggregate, **not**
 a per-image byte cap. The 17 q100 comparisons also enforce individual
 M1 byte and per-plane SSE ceilings.
 
-M1 validation is split into
-`make blocky-m1-transaction-test`, `blocky-m1-oracle-test`,
-`blocky-m1-parity-test`, `blocky-m1-diagnostic`,
-`blocky-m1-corpus-frontier`, and the admission target
-`blocky-m1-full-gate` (`blocky-m1-gate` is its compatibility alias).
-`make blocky-m4-partition-gate` is the historical Baya-only comparison.
-
-`make chroma-ac-gate` reproduces the frozen production report in
-`metrics/chroma-ac-gate.json`. It requires deterministic output, no per-plane
-SSE regression, strict chroma wins on comparable I420/I444 fixtures, and
-exact local/pinned-AVM/project reconstruction parity.
-
-`make full-directional-gate` reproduces
-`metrics/full-directional-gate.json`: 28 I400/I420/I444 generated and prepared
-cases, 21 strict wins, 12 prepared-image wins, 17,403,864 total SSE reduction,
-one fewer byte, deterministic output, and exact local/AVM/project parity.
-
-`make plane-qdelta-gate` reproduces `metrics/plane-qdelta-gate.json`.
-The gate covers I420/I444 shared and independent delta selection, exact
-local/pinned-AVM/project reconstruction, deterministic output, Y invariance,
-the two-byte per-stream cap, and a hash-locked prepared image.
+The transaction, oracle and parity checks are part of `test`. Historical
+milestone reports remain in [metrics](metrics/), not separate Make targets.
+For a focused rerun, build the encoder and invoke the corresponding
+[tool](tools/) directly, for example
+`python3 experimental/encoder/tools/chroma_ac_gate.py --help`.
+Check output paths first: some tools default to writing frozen report paths.
 
 Raw planar bytes do not identify their dimensions. With no explicit
 `--width W --height H`, geometry is accepted only from:

@@ -47,35 +47,54 @@ class Ac8x8ProductionTests(unittest.TestCase):
                 values.append(value)
         return bytes(values)
 
+    @staticmethod
+    def center_crop(image: str, height: int) -> bytes:
+        full = (ROOT / "images/prepared/le896" / image /
+                f"source-896x{height}-gray8.i400").read_bytes()
+        top = (height - 128) // 2
+        return b"".join(full[y * 896 + 384:y * 896 + 512] for y in range(top, top + 128))
+
     def encode(self, name: str, source: bytes, width: int, height: int,
-               qindex: int, search: str) -> tuple[bytes, bytes, str]:
-        raw = self.work / f"{name}.i400"
+               qindex: int | None, search: str | None, *, fmt: str = "i400",
+               replay: bool = False) -> tuple[bytes, bytes, str]:
+        raw = self.work / f"{name}.{fmt}"
         obu = self.work / f"{name}.obu"
-        avm = self.work / f"{name}.avm.i400"
-        project = self.work / f"{name}.project.i400"
+        avm = self.work / f"{name}.avm.{fmt}"
+        project = self.work / f"{name}.project.{fmt}"
         raw.write_bytes(source)
-        command = [
-            str(self.encoder), str(raw), "--width", str(width),
-            "--height", str(height), "--qindex", str(qindex),
-            "--search", search, "--output", str(obu),
-        ]
+        command = [str(self.encoder), str(raw), "--width", str(width),
+                   "--height", str(height), "--output", str(obu)]
+        if qindex is not None:
+            command.extend(["--qindex", str(qindex)])
+        if search is not None:
+            command.extend(["--search", search])
         completed = subprocess.run(
-            command, check=True, text=True, capture_output=True)
+            command, check=True, text=True, capture_output=True, timeout=30)
         subprocess.run([
-            str(self.avmdec), "--codec=av2", "--rawvideo", "--limit=1",
-            "--output-bit-depth=8", "-o", str(avm), str(obu),
-        ], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        subprocess.run(
-            [str(self.project), str(obu), "-o", str(project)],
-            check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            self.avmdec, "--codec=av2", "--rawvideo", "--limit=1",
+            "--output-bit-depth=8", "-o", avm, obu,
+        ], check=True, capture_output=True, timeout=30)
+        subprocess.run([self.project, obu, "-o", project],
+                       check=True, capture_output=True, timeout=30)
+        stream = obu.read_bytes()
         decoded = avm.read_bytes()
+        self.assertEqual(len(decoded), len(source))
         self.assertEqual(decoded, project.read_bytes())
         match = re.search(r"sse_y=(\d+)", completed.stderr)
-        self.assertIsNotNone(match)
-        self.assertEqual(
-            int(match.group(1)),
-            sum((a - b) ** 2 for a, b in zip(source, decoded)))
-        return obu.read_bytes(), decoded, completed.stderr
+        if match is None:
+            self.fail(completed.stderr)
+        pixels = width * height
+        self.assertEqual(int(match.group(1)),
+                         sum((a - b) ** 2 for a, b in zip(source[:pixels], decoded[:pixels])))
+        if replay:
+            repeat = self.work / f"{name}.core.obu"
+            local = self.work / f"{name}.local.{fmt}"
+            subprocess.run([ENCODER / "build/ac8x8-color-gate-driver", raw,
+                            str(width), str(height), str(100 if qindex is None else qindex),
+                            repeat, local, fmt], check=True, capture_output=True, timeout=30)
+            self.assertEqual(repeat.read_bytes(), stream)
+            self.assertEqual(local.read_bytes(), decoded)
+        return stream, decoded, completed.stderr
 
     def test_complete_stream_parity_and_determinism(self) -> None:
         cases = (
@@ -104,36 +123,22 @@ class Ac8x8ProductionTests(unittest.TestCase):
         off = self.encode(
             "off-explicit", source, 64, 64, 100, "off")[0]
         rd = self.encode("rd-explicit", source, 64, 64, 100, "rd")[0]
-        raw = self.work / "off-default.i400"
-        obu = self.work / "off-default.obu"
-        raw.write_bytes(source)
-        subprocess.run([
-            str(self.encoder), str(raw), "--width", "64", "--height", "64",
-            "--qindex", "100", "--output", str(obu),
-        ], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        self.assertEqual(rd, obu.read_bytes())
+        default = self.encode("default", source, 64, 64, 100, None)[0]
+        self.assertEqual(rd, default)
         self.assertNotEqual(rd, bounded)
-        self.assertNotEqual(off, obu.read_bytes())
+        self.assertNotEqual(off, default)
 
     def test_trellis_joint_edits_and_eob_on_partial_superblock(self) -> None:
         source = bytes(40 + 7 * (((3 * x - 2 * y) // 2) % 24)
                        for y in range(17) for x in range(65))
-        stream, decoded, metrics = self.encode("trellis", source, 65, 17, 91, "rd")
+        stream, decoded, metrics = self.encode("trellis", source, 65, 17, 91, "rd", replay=True)
         for tool in ("blocks", "joint", "eob"):
             self.assertRegex(metrics, rf"tree_trellis_{tool}=[1-9]")
         self.assertLess(len(stream), 190)
         self.assertLess(sum((a - b) ** 2 for a, b in zip(source, decoded)), 637073)
-        repeat, local = self.work / "repeat.obu", self.work / "local.raw"
-        subprocess.run([ENCODER / "build/ac8x8-color-gate-driver", self.work / "trellis.i400",
-                        "65", "17", "91", repeat, local, "i400"],
-                       check=True, capture_output=True, timeout=30)
-        self.assertEqual(repeat.read_bytes(), stream)
-        self.assertEqual(local.read_bytes(), decoded)
 
     def test_rejected_trellis_retains_original_adaptive_stream(self) -> None:
-        full = (ROOT / "images/prepared/le896/chinnathurai-church/"
-                "source-896x896-gray8.i400").read_bytes()
-        source = b"".join(full[y * 896 + 384:y * 896 + 512] for y in range(384, 512))
+        source = self.center_crop("chinnathurai-church", 896)
         stream, _, metrics = self.encode("trellis-off", source, 128, 128, 100, "rd")
         self.assertRegex(metrics, r"tree_trellis_trials=[1-9]")
         self.assertIn("tree_trellis_blocks=0", metrics)
@@ -141,27 +146,21 @@ class Ac8x8ProductionTests(unittest.TestCase):
                          "6fa778ad3174ebfd3c891cd234b45cdb7fe434d8eb46fc1c53842832cfc261cc")
 
     def test_recursive_search_beats_adst_on_prepared_crop(self) -> None:
-        full = (ROOT / "images/prepared/le896/chinnathurai-church/"
-                "source-896x896-gray8.i400").read_bytes()
-        source = b"".join(full[y * 896 + 384:y * 896 + 512] for y in range(384, 512))
+        source = self.center_crop("chinnathurai-church", 896)
         stream, decoded, metrics = self.encode("tree", source, 128, 128, 80, "rd")
         self.assertIn("tree_selected=1", metrics)
         self.assertLess(len(stream), 1159)
         self.assertLess(sum((a - b) ** 2 for a, b in zip(source, decoded)), 7317983)
 
     def test_adst_retained_on_prepared_crop(self) -> None:
-        full = (ROOT / "images/prepared/le896/hong-kong-harbour-night/"
-                "source-896x424-gray8.i400").read_bytes()
-        source = b"".join(full[y * 896 + 384:y * 896 + 512] for y in range(148, 276))
+        source = self.center_crop("hong-kong-harbour-night", 424)
         stream, decoded, metrics = self.encode("adst", source, 128, 128, 80, "rd")
         self.assertRegex(metrics, r"adst_blocks=[1-9]")
         self.assertLessEqual(len(stream), 1576)
         self.assertLessEqual(sum((a - b) ** 2 for a, b in zip(source, decoded)), 6425340)
 
     def test_outward_mrl_beats_previous_adst_on_prepared_crop(self) -> None:
-        full = (ROOT / "images/prepared/le896/finland-warbirds/"
-                "source-896x504-gray8.i400").read_bytes()
-        source = b"".join(full[y * 896 + 384:y * 896 + 512] for y in range(188, 316))
+        source = self.center_crop("finland-warbirds", 504)
         stream, decoded, metrics = self.encode("mrl", source, 128, 128, 80, "rd")
         self.assertRegex(metrics, r"tree_outward=[1-9]")
         for line in (1, 2, 3):
@@ -172,15 +171,9 @@ class Ac8x8ProductionTests(unittest.TestCase):
     def test_extended_references_on_odd_superblock_edges(self) -> None:
         source = bytes(40 + 7 * ((x + 2 * y) % 24)
                        for y in range(83) for x in range(113))
-        stream, decoded, metrics = self.encode("odd", source, 113, 83, 60, "rd")
+        _, _, metrics = self.encode("odd", source, 113, 83, 60, "rd", replay=True)
         self.assertRegex(metrics, r"tree_outward=[1-9]")
         self.assertRegex(metrics, r"tree_mrl[123]=[1-9]")
-        repeat, local = self.work / "repeat.obu", self.work / "local.raw"
-        subprocess.run([ENCODER / "build/ac8x8-color-gate-driver", self.work / "odd.i400",
-                        "113", "83", "60", repeat, local, "i400"],
-                       check=True, capture_output=True, timeout=30)
-        self.assertEqual(repeat.read_bytes(), stream)
-        self.assertEqual(local.read_bytes(), decoded)
 
     def test_hybrid_and_flipped_transforms_on_odd_rectangular_leaves(self) -> None:
         source = bytes(40 + 7 * ((3 * x - 2 * y) % 24)
@@ -195,16 +188,10 @@ class Ac8x8ProductionTests(unittest.TestCase):
         band = (112, 113, 114, 116, 118, 120, 123, 126, 130, 133, 136, 138, 140, 142, 143, 144)
         source = bytes(band[x % 16] if (x // 16 + y // 16) % 2 == 0 else 256 - band[x % 16]
                        for y in range(96) for x in range(96))
-        stream, decoded, metrics = self.encode("large-tx", source, 96, 96, 85, "rd")
+        stream, decoded, metrics = self.encode("large-tx", source, 96, 96, 85, "rd", replay=True)
         self.assertRegex(metrics, r"tree_tx_ac16=[1-9]")
         self.assertLess(len(stream), 206)
         self.assertLess(sum((a - b) ** 2 for a, b in zip(source, decoded)), 5024)
-        repeat, local = self.work / "repeat.obu", self.work / "local.raw"
-        subprocess.run([ENCODER / "build/ac8x8-color-gate-driver", self.work / "large-tx.i400",
-                        "96", "96", "85", repeat, local, "i400"],
-                       check=True, capture_output=True, timeout=30)
-        self.assertEqual(repeat.read_bytes(), stream)
-        self.assertEqual(local.read_bytes(), decoded)
 
     def test_native_rectangles_and_wider_dct16_band(self) -> None:
         band = (106, 119, 137, 150, 150, 137, 119, 106)
@@ -234,16 +221,10 @@ class Ac8x8ProductionTests(unittest.TestCase):
                             amplitude = 18 * (1 + (bx * 7 + by * 3) % 4)
                             value = amplitude * (1 if (bx + by) % 2 else -1) if i % 8 == 1 else 0
                         source.append(128 + value)
-                stream, decoded, metrics = self.encode(tool, bytes(source), 96, 96, q, "rd")
+                stream, decoded, metrics = self.encode(tool, bytes(source), 96, 96, q, "rd", replay=True)
                 self.assertRegex(metrics, rf"tree_tx_{tool}=[1-9]")
                 self.assertLess(len(stream), budget)
                 self.assertLess(sum((a - b) ** 2 for a, b in zip(source, decoded)), ceiling)
-                repeat, local = self.work / "repeat.obu", self.work / "local.raw"
-                subprocess.run([ENCODER / "build/ac8x8-color-gate-driver", self.work / f"{tool}.i400",
-                                "96", "96", str(q), repeat, local, "i400"],
-                               check=True, capture_output=True, timeout=30)
-                self.assertEqual(repeat.read_bytes(), stream)
-                self.assertEqual(local.read_bytes(), decoded)
 
     def test_angular_after_smooth_uses_neighbor_edge_filter(self) -> None:
         source = bytes(40 + 7 * (((4 * x - 2 * y) // 4) % 24)
@@ -273,31 +254,12 @@ class Ac8x8ProductionTests(unittest.TestCase):
                           for j in range(128) for i in range(w))
                 u = bytes(40 + 7 * ((7 * i + 3 * j + i * j // 50 if scale == 2 else i) % 24)
                           for j in range(128 // scale) for i in range(w // scale))
-                source = self.work / f"joint.{fmt}"
                 planes = (y, u, bytes(255 - sample for sample in u))
-                source.write_bytes(b"".join(planes))
-                obu, repeat = self.work / "joint.obu", self.work / "repeat.obu"
-                local, avm = self.work / "local.raw", self.work / "avm.raw"
-                project = self.work / f"project.{fmt}"
-                cli = subprocess.run([self.encoder, source, "--width", str(w), "--height", "128",
-                                      "--qindex", "60", "-o", obu],
-                                     check=True, capture_output=True, text=True, timeout=30)
+                stream, decoded, metrics = self.encode(
+                    "joint", b"".join(planes), w, 128, 60, None, fmt=fmt, replay=True)
                 for tool in ("blended", "uv_directional", "uv_paeth"):
-                    self.assertRegex(cli.stderr, rf"tree_{tool}=[1-9]")
-                for command in (
-                    [ENCODER / "build/ac8x8-color-gate-driver", source, str(w), "128",
-                     "60", repeat, local, fmt],
-                    [self.avmdec, "--codec=av2", "--rawvideo", "--limit=1",
-                     "--output-bit-depth=8", "-o", avm, obu],
-                    [self.project, obu, "-o", project],
-                ):
-                    subprocess.run(command, capture_output=True, check=True, timeout=30)
-                self.assertLess(obu.stat().st_size, budget)
-                self.assertEqual(obu.read_bytes(), repeat.read_bytes())
-                decoded = local.read_bytes()
-                self.assertEqual(decoded, avm.read_bytes())
-                self.assertEqual(decoded, project.read_bytes())
-                self.assertEqual(len(decoded), source.stat().st_size)
+                    self.assertRegex(metrics, rf"tree_{tool}=[1-9]")
+                self.assertLess(len(stream), budget)
                 for plane, error in zip(planes, ceiling):
                     self.assertLess(sum((a - b) ** 2 for a, b in zip(plane, decoded)), error)
                     decoded = decoded[len(plane):]
@@ -310,28 +272,10 @@ class Ac8x8ProductionTests(unittest.TestCase):
                 u = bytes(sum(y[(row + dy) * 128 + x + dx]
                               for dy in range(scale) for dx in range(scale)) // scale**2
                           for row in range(0, 128, scale) for x in range(0, 128, scale))
-                source = self.work / f"correlated.{fmt}"
-                source.write_bytes(y + u + bytes(255 - sample for sample in u))
-                obu = self.work / "correlated.obu"
-                local = self.work / "local.raw"
-                avm = self.work / "avm.raw"
-                project = self.work / f"project.{fmt}"
-                run = subprocess.run(
-                    [self.encoder, source, "--width", "128", "--height", "128", "-o", obu],
-                    capture_output=True, text=True, check=True, timeout=30)
-                self.assertRegex(run.stderr, r"cfl_blocks=[1-9]")
-                repeat = self.work / "repeat.obu"
-                for command in (
-                    [ENCODER / "build/ac8x8-color-gate-driver", source, "128", "128",
-                     "100", repeat, local, fmt],
-                    [self.avmdec, "--codec=av2", "--rawvideo", "--limit=1",
-                     "--output-bit-depth=8", "-o", avm, obu],
-                    [self.project, obu, "-o", project],
-                ):
-                    subprocess.run(command, capture_output=True, check=True, timeout=30)
-                self.assertEqual(obu.read_bytes(), repeat.read_bytes())
-                self.assertEqual(local.read_bytes(), avm.read_bytes())
-                self.assertEqual(local.read_bytes(), project.read_bytes())
+                source = y + u + bytes(255 - sample for sample in u)
+                _, _, metrics = self.encode(
+                    "correlated", source, 128, 128, None, None, fmt=fmt, replay=True)
+                self.assertRegex(metrics, r"cfl_blocks=[1-9]")
 
     def test_multisuperblock_color_parity(self) -> None:
         width = 72
@@ -340,40 +284,13 @@ class Ac8x8ProductionTests(unittest.TestCase):
         for format_name, chroma_size in (("i420", width * height // 4),
                                          ("i444", width * height)):
             with self.subTest(format=format_name):
-                raw = self.work / f"color.{format_name}"
-                obu = self.work / f"color-{format_name}.obu"
-                avm = self.work / f"color-{format_name}.avm.{format_name}"
-                project = self.work / f"color-{format_name}.project.{format_name}"
-                raw.write_bytes(y + bytes([96]) * chroma_size +
-                                bytes([160]) * chroma_size)
-                subprocess.run([
-                    str(self.encoder), str(raw), "--width", str(width),
-                    "--height", str(height), "--qindex", "100",
-                    "--search", "bounded", "--output", str(obu),
-                ], check=True, stdout=subprocess.DEVNULL,
-                   stderr=subprocess.DEVNULL)
-                subprocess.run([
-                    str(self.avmdec), "--codec=av2", "--rawvideo",
-                    "--limit=1", "--output-bit-depth=8", "-o", str(avm),
-                    str(obu),
-                ], check=True, stdout=subprocess.DEVNULL,
-                   stderr=subprocess.DEVNULL)
-                subprocess.run(
-                    [str(self.project), str(obu), "-o", str(project)],
-                    check=True, stdout=subprocess.DEVNULL,
-                    stderr=subprocess.DEVNULL)
-                self.assertEqual(avm.read_bytes(), project.read_bytes())
+                source = y + bytes([96]) * chroma_size + bytes([160]) * chroma_size
+                self.encode("color", source, width, height, 100, "bounded", fmt=format_name)
 
     def test_chroma_bounded_search_is_production_reachable(self) -> None:
-        source = self.work / "staged-8x8.i444"
-        source.write_bytes(bytes([128]) * (8 * 8 * 3))
-        completed = subprocess.run([
-            str(self.encoder), str(source), "--width", "8", "--height", "8",
-            "--search", "bounded", "--output", str(self.work / "staged.obu"),
-        ], text=True, capture_output=True)
-        self.assertEqual(completed.returncode, 0)
-        self.assertTrue((self.work / "staged.obu").is_file())
-        self.assertIn("sse_u=", completed.stderr)
+        _, _, metrics = self.encode(
+            "staged-8x8", bytes([128]) * (8 * 8 * 3), 8, 8, None, "bounded", fmt="i444")
+        self.assertIn("sse_u=", metrics)
 
 
 if __name__ == "__main__":

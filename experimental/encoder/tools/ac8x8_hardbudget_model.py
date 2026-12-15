@@ -24,22 +24,9 @@ AC_PATTERNS = {
 
 
 def build_driver() -> Path:
-    output = ENCODER / "build/ac8x8-hardbudget-driver"
-    sources = [
-        "src/memory.c", "src/writer.c", "src/range.c", "src/cdf.c",
-        "src/obu.c", "src/syntax_cdf.c", "src/syntax.c",
-        "src/directional.c", "src/m1.c",
-        "src/m3.c", "src/m4.c", "src/deblock.c", "src/cdef.c", "src/restoration.c",
-    ]
-    command = [
-        "cc", "-I", str(ENCODER / "include"), "-std=c11", "-Wall",
-        "-Wextra", "-Wpedantic", "-Werror", "-O2", "-fno-builtin",
-        "-o", str(output), str(ENCODER / "tests/ac8x8_hardbudget_driver.c"),
-        *(str(ENCODER / source) for source in sources),
-    ]
-    output.parent.mkdir(parents=True, exist_ok=True)
-    subprocess.run(command, check=True)
-    return output
+    target = "build/ac8x8-hardbudget-driver"
+    subprocess.run(["make", "-s", target], cwd=ENCODER, check=True, timeout=120)
+    return ENCODER / target
 
 
 def pareto(states: list[dict]) -> list[dict]:
