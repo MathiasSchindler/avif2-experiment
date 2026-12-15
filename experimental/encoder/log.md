@@ -1779,3 +1779,28 @@ prepared images begin at 896x424, so all remain explicit unsupported cases.
 - **Continuation:** fix 16x16 coefficient context/order across subsequent
   leaves, add exact transform-aware chroma derivation, then remove the safety
   fallback only after a deterministic full Baya or prepared-image Pareto win.
+
+## 2026-12-15 — M2 bounded residual increment and M3 scaffold start
+
+- **Scope:** code-only increment in `experimental/encoder` (no main decoder
+  changes, no frozen metric rewrites).
+- **M2 (partial, not admitted):** `src/ac8x8.c`/`include/encoder/ac8x8.h`
+  now keep the 8-position/8-nonzero RD luma baseline as candidate and add a
+  broad extension (policy bit 8, wired into RD leaf evaluation): 16
+  magnitude-selected positions, 12-nonzero cap, and a deterministic
+  zero/+1/-1 coefficient refinement sweep. Chroma AC search uses 16 positions.
+  `ENC_AC8X8_LEVEL_LIMIT` raised 63->127. Default non-RD bounded search is
+  unchanged.
+- **M3 (started, scaffold only):** added `include/encoder/deblock.h` and
+  `src/deblock.c` with an `enc_deblock_luma_off()` no-op candidate and a
+  deterministic boundary-SSE helper (`enc_deblock_boundary_sse`). No
+  normative filter kernel, no frame-header deblocking syntax, no search, and
+  no post-filter parity gate wired into encode yet.
+- **Validation:** `make -C experimental/encoder -j4` builds. `test-unit` ran
+  196 tests / 152 skipped / 3 failures, same 3 pre-existing missing
+  `build/host-cmake/av2heif-decoder` gate failures as before this change.
+  RD smoke (`8x8` and `16x16 --search rd`) encoded and decoded byte-exactly
+  with current AVM `main` `avmdec` (`a2354de79c2827628a7bedf80932dbd5433ae47f`).
+- **Not run / open:** M2.5 real-image/equal-bytes gate (Baya/full-prepared),
+  M1 full gate rerun under new broad RD policy, and all M3 normative
+  kernel/syntax/search/parity work.

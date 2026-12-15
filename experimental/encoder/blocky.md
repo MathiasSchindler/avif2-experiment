@@ -201,11 +201,17 @@ in the M1 admission change.
 
 ## M2 - Broader DCT_DCT residual search
 
-Status: **released by M1 admission; not started**.
+Status: **in progress (bounded code increments landed; gate not run)**.
 
-The current bounded AC search uses eight low-frequency positions, at most
-eight nonzero coefficients, and coefficient magnitude 63. Expand those limits
-before introducing additional transform kernels.
+The current bounded AC search started with eight low-frequency positions, at
+most eight nonzero coefficients, and coefficient magnitude 63. M2 expands those
+limits before introducing additional transform kernels. Current code increments
+(`ac8x8.c`/`ac8x8.h`): RD luma search uses the 8-position/8-nonzero baseline as
+candidate, then a broad 16-position/12-nonzero extension plus deterministic
+zero/+1/-1 refinement (policy bit 8, wired into RD leaf evaluation); chroma
+AC search is broadened to 16 positions; coefficient magnitude limit is 127.
+Default non-RD bounded search remains unchanged for compatibility. The M2.5
+real-image/equal-bytes gate is still required.
 
 ### M2.1 - Broader scan positions
 
@@ -247,6 +253,8 @@ syntax and reconstruction, improves at least one texture-heavy prepared image,
 and does not regress the locked aggregate at equal-or-lower bytes.
 
 ## M3 - Bounded deblocking
+
+Status: **started (scaffold only; not wired into encoder/gates)**.
 
 Deblocking directly targets visible transform and prediction boundaries. Add
 it before CfL and before the wider restoration toolset.

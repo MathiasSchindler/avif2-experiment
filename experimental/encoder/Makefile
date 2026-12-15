@@ -42,7 +42,8 @@ NOLIBC_LDFLAGS := -nostdlib -static -no-pie -Wl,--build-id=none
 
 CORE_SOURCES := src/memory.c src/writer.c src/range.c src/cdf.c src/obu.c \
 	src/syntax_cdf.c src/syntax.c src/directional.c \
-	src/m1.c src/m3.c src/m4.c src/ac8x8.c
+	src/m1.c src/m3.c src/m4.c src/ac8x8.c \
+	src/deblock.c
 ENCODER_SOURCES := src/main.c src/input.c src/cli_input.c src/image_input.c \
 	$(CORE_SOURCES) \
 	platform/linux.c \

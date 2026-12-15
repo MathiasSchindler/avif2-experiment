@@ -35,44 +35,51 @@ This experiment is a new encoder, not an extension of the decoder.
 No milestone may weaken these rules. A feature that cannot fit them is deferred
 behind an interface rather than added as an exception.
 
+## Current status (actual)
+
+This plan contains the original bring-up contract (M0–M10). The active quality
+work is tracked in [`blocky.md`](blocky.md) and the append-only
+[`log.md`](log.md); those are the authoritative status records when this plan
+and reality diverge.
+
+- **Reference baseline:** current AVM `main` decoder/encoder (`avmdec`/`avmenc`)
+  is the validation reference (recorded in [PROVENANCE.md](PROVENANCE.md)).
+  Project decoder remains a required parity oracle for the full gate.
+- **Original bring-up M0–M3:** complete (framing, constant still, entropy
+  foundation, real prepared-image DC). The bounded M4 AC submilestone is also
+  complete; later production work has moved beyond it.
+- **Production surface:** 8-bit I400/I420/I444 stills, 1..1440 px/axis, raw
+  planar + PNG/BMP input, deterministic OBU output, default `--search bounded`
+  (luma+chroma DCT_DCT AC), explicit `directional`/`intra`/`plane-qdelta`/`rd`/
+  `partition-rd` modes, caller-owned workspace, static no-libc Linux x86-64.
+- **Quality milestones (blocky):** M0 done; M1 (`--search rd`) admitted;
+  M2 (broader DCT_DCT residual search) has bounded code increments landed
+  (broader RD luma positions/nonzeros/refinement, broader chroma positions,
+  magnitude limit 127) but the M2.5 real-image/equal-bytes gate is not run;
+  M3 (bounded deblocking) started as scaffold only (`deblock.h/.c`, off path +
+  boundary metric; no normative filter/syntax/search wired into encode);
+  M4 partition/transform experiment implemented but **blocked/not admitted**
+  (safety fallback keeps admitted `rd` output; see
+  [metrics/blocky-m4-partition-gate.json](metrics/blocky-m4-partition-gate.json)).
+- **Not implemented / not admitted:** M2.5 gate, M3 normative deblocking
+  path/search/gate, M4 partition admission, CfL/CDEF/restoration, rate control,
+  and any weakening of the deterministic/parity gates.
+
 ## Current production decision
 
-`encoder-directional-intra-production` is complete. Explicit
-`--search directional` uses the locked predictor-SSE prefilter and exact
-transactional DC/V/H selection; `--search directional-exact` remains available
-for oracle validation. The ordinary default remains search-off because the
-90-case policy runtime is 262.186 seconds despite passing the 600-second gate.
+Default remains `--search bounded` (DCT_DCT AC, I400/I420/I444, 1..1440).
+`--search off` preserves frozen DC-only behavior. `--search rd` is the
+admitted combined predictor+residual+qdelta path (M1). `--search partition-rd`
+is an experimental blocked path and must not be treated as admitted output.
 
-The broader classic directional surface is available explicitly as
-`--search directional-full`. All 56 joint tokens are syntax- and
-kernel-covered, including luma IDIF, chroma interpolation, edge filtering,
-wide-angle mapping, legal deltas, and inherited chroma deltas. The production
-quality path currently admits the reconstruction-safe 29-token 90°..180°
-subset; outward D45/D67/D203 admission remains open until reference
-availability across the fixed transform traversal is exact. The frozen
-28-case gate records 21 strict luma wins, 12 prepared-image wins, 17,403,864
-SSE reduction, one fewer byte, and exact local/AVM/project parity. Production
-chroma remains DC; broader chroma modes stay in the exact oracle.
+`--search directional` / `directional-exact` / `directional-full` /
+`directional-full-exact` and `--search intra` remain explicit prediction-search
+surfaces with their own gates; production chroma stays DC except the exact
+oracle/fixed-qdelta paths where explicitly documented. `--search plane-qdelta`
+is the explicit color qdelta path for I420/I444.
 
-`encoder-smooth-paeth-production` is complete as explicit `--search intra`.
-The path preserves directional compatibility and adds luma Smooth, Smooth-V,
-Smooth-H, and Paeth trials throughout the 1..1440 production range, including
-legacy 8x8 and small-I420 syntax classes. Per-4x4 reconstruction availability
-now controls optional Smooth endpoints, eliminating the former local/decoder
-predictor divergence. Chroma mode search remains deferred. The refreshed
-224-case gate has 38 incremental wins, 5,319 vs 5,326 bytes, and 43,518,512 vs
-43,744,028 Y SSE. The full-dimension gate covers I400/I420/I444 at 1440x1440
-plus a prepared 1440x1440 image, with two strict wins, 1,031,790 aggregate SSE
-reduction, 410 fewer bytes, and exact local/AVM/project parity.
-
-`encoder-ac8x8-production` is complete as the ordinary luma path.
-`enc_ac8x8_yuv8_q_workspace()` and default CLI `--search bounded` cover every
-luma transform in I400, I420, and I444 through 1440 per axis. `--search off`
-preserves the frozen DC-only streams. Multi-superblock generated cases and
-real 1440x960 preparations pass deterministic local/pinned-AVM/project parity;
-the production chroma extension now searches matching U/V DCT_DCT transforms
-without permitting any Y/U/V SSE regression. Its frozen evidence is
-`metrics/chroma-ac-gate.json`.
+All admitted/experimental claims require deterministic output and exact
+local/AVM-current/project-decoder reconstruction parity for the covered cases.
 
 ## Allocation and ownership
 
@@ -211,6 +218,10 @@ disagreement are always failures.
 Status key: `[x]` completed gate, `[~]` active work whose exit gate has not
 passed, `[ ]` not yet completed.
 
+Note: this section is the original bring-up roadmap. Current quality work uses
+the blocky milestones in [blocky.md](blocky.md) (M0 done, M1 admitted, M2 not
+started, M3 not started, blocky M4 partition experiment blocked).
+
 ### [x] M0 — Isolation, substrate, and empty framing tests
 
 Create the local build, types, checked arithmetic, spans, arena, bit writer,
@@ -333,14 +344,14 @@ transform types. Keep scalar reference kernels as the portability oracle.
 at equal or lower bytes than M3, the locked corpus has no aggregate PSNR
 regression and improves on textured cases.
 
-**Completed bounded submilestone (not full M4):** an explicit 8×8 I400 mode
-searches DCT_DCT DC and vertical `(1,0)` AC levels at qindex 50, emits
-scan/EOB/base/sign syntax, and reconstructs with the scalar normative kernel.
-The canonical vertical gradient is exact in local reconstruction, pinned AVM,
-and the project decoder. Broader AC positions and magnitudes, transforms,
-dimensions, coefficient contexts, and corpus RD gates remain open.
+**Status:** bounded submilestone complete, and production AC now goes far
+beyond it (default `--search bounded` DCT_DCT AC for I400/I420/I444 through
+1440 px, plus RD integration). The original full-M4 exit gate (broader
+transform types / corpus RD-vs-M3 PSNR gate as originally phrased) is not
+formally closed under this old roadmap; blocky M2 tracks the next residual
+breadth work.
 
-### [ ] M5 — Chroma and bit-depth surface
+### [~] M5 — Chroma and bit-depth surface
 
 Add prepared 8-bit I420, then I444, with explicit chroma siting assumptions and
 independent plane strides. Implement chroma prediction, transform/quantization,
@@ -348,11 +359,11 @@ coefficient contexts, and optional CFL only after basic chroma is stable.
 Reserve API representation for 10/12-bit samples; implement higher bit depth
 only after 8-bit gates are stable.
 
-**Exit:** odd and even dimensions in I400/I420/I444 pass exact reconstruction
-hashes in both validators; no plane overread is possible; per-plane metrics and
-weighted metrics are reported.
+**Status:** 8-bit I400/I420/I444 encode is implemented (DC + production AC +
+directional/intra/qdelta/RD surfaces as documented). CfL, 10/12-bit, and the
+original formal M5 exit gate are not complete.
 
-### [ ] M6 — Partition and intra-mode search
+### [~] M6 — Partition and intra-mode search
 
 Represent legal partition trees and neighbor context independently of syntax
 emission. Add deterministic candidate enumeration: block sizes/partitions,
@@ -364,26 +375,12 @@ reconstruction distortion. Tie-break by a documented stable ordering.
 decoder-exact, and Pareto-improves at least one locked corpus point without
 worsening aggregate distortion at equal-or-lower bytes.
 
-Cardinal production checkpoint: DC/V/H luma search is available explicitly
-for I400/I420/I444 with complete-stream dual-decoder parity and search-off
-compatibility. Default enablement remains blocked pending a bounded successful
-90-case baseline and runtime gate.
-
-The separate blockiness M1 `--search rd` integration is admitted. Live
-block-local transactions and frozen-Y qdelta replay pass the complete 27-case
-Baya/full-prepared gate with six strict full-image Pareto wins, 6,206 fewer
-aggregate bytes, 31,503,407 lower aggregate Y SSE, and exact three-way parity;
-see `metrics/blocky-m1-gate.json`. This releases the broader DCT_DCT residual
-work in `blocky.md` M2, but M2 is not implemented here.
-
-The separate blockiness M4 `--search partition-rd` experiment is implemented
-but blocked. It trials only 16x16 no-split versus the existing four-8x8
-transform leaf through the M1 live transaction. Synthetic candidate telemetry
-selects both shapes, but exact decoding exposed state/order failures for
-emitted 16x16 winners and color requires transform-aware chroma derivation.
-The safety guard therefore emits admitted `rd`; the Baya report is frozen in
-`metrics/blocky-m4-partition-gate.json`. This does not complete or alter the
-unimplemented blockiness M2/M3 milestones.
+**Status:** largely implemented in pieces (DC/V/H/Smooth/Paeth/directional
+searches, admitted M1 RD, plane-qdelta, bounded partition-rd experiment), but
+the original single exit gate is not formally closed as phrased. Current truth:
+M1 RD admitted ([metrics/blocky-m1-gate.json](metrics/blocky-m1-gate.json));
+partition-rd blocked ([metrics/blocky-m4-partition-gate.json](metrics/blocky-m4-partition-gate.json));
+blocky M2/M3 remain unimplemented.
 
 ### [ ] M7 — In-loop filters and restoration choices
 

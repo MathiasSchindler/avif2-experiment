@@ -426,27 +426,17 @@ static int candidate_better(
     return 0;
 }
 
-static void search_block(
-    const uint8_t samples[64U], const uint8_t prediction[64U],
-    unsigned int qindex,
-    int full_search, int search_policy,
-    int16_t best[64U], uint8_t reconstructed[64U]) {
-    int analysis[64U];
-    uint8_t trial_reconstruction[64U];
-    uint32_t q = qlookup(qindex);
-    uint64_t best_sse;
-    uint64_t best_cost;
-    size_t best_rate;
-    size_t positions[ENC_AC8X8_MAX_POSITIONS];
-    int safe_positions = (search_policy & 1) != 0;
-    uint32_t cost_q = (search_policy & 2) != 0 ? 1U : q;
-    size_t position_count = full_search
-        ? ((search_policy & 4) != 0 ? 2U :
-           safe_positions ? 8U : ENC_AC8X8_MAX_POSITIONS)
-        : 1U;
+static int ac8x8_is_safe_position(size_t candidate) {
+    return candidate == 0U || candidate == 1U ||
+           candidate == 2U || candidate == 8U ||
+           candidate == 9U || candidate == 10U ||
+           candidate == 16U || candidate == 17U;
+}
+
+static void search_block_collect_positions(
+    const int analysis[64U], int full_search, int safe_positions,
+    size_t position_count, size_t positions[ENC_AC8X8_MAX_POSITIONS]) {
     size_t index;
-    forward8(samples, prediction, analysis);
-    for (index = 0U; index < 64U; ++index) best[index] = 0;
     for (index = 0U; index < position_count; ++index) {
         size_t candidate;
         size_t selected = 0U;
@@ -456,14 +446,13 @@ static void search_block(
             int value;
             size_t previous;
             for (previous = 0U; previous < index; ++previous) {
-                if (positions[previous] == candidate) used = 1;
+                if (positions[previous] == candidate) {
+                    used = 1;
+                    break;
+                }
             }
             if (used || (!full_search && candidate != 0U) ||
-                (safe_positions &&
-                 candidate != 0U && candidate != 1U &&
-                 candidate != 2U && candidate != 8U &&
-                 candidate != 9U && candidate != 10U &&
-                 candidate != 16U && candidate != 17U)) {
+                (safe_positions && !ac8x8_is_safe_position(candidate))) {
                 continue;
             }
             value = analysis[candidate] < 0 ?
@@ -477,21 +466,27 @@ static void search_block(
         }
         positions[index] = selected;
     }
-    best_sse = reconstruct8(samples, best, prediction, q, reconstructed);
-    if (enc_ac8x8_coeff_rate(
-            best, qindex, 0U, 0U, &best_rate) != ENC_OK) {
-        best_rate = SIZE_MAX / 2U;
-    }
-    best_cost = rd_cost(best_sse, best_rate, cost_q);
-    for (index = 0U; index < position_count; ++index) {
+}
+
+static void search_block_range(
+    const uint8_t samples[64U], const uint8_t prediction[64U],
+    unsigned int qindex, uint32_t cost_q,
+    const int analysis[64U], const size_t positions[ENC_AC8X8_MAX_POSITIONS],
+    size_t start, size_t end, size_t nonzero_limit,
+    int16_t best[64U], uint8_t reconstructed[64U],
+    uint64_t *best_sse, uint64_t *best_cost, size_t *best_rate) {
+    uint32_t q = qlookup(qindex);
+    uint8_t trial_reconstruction[64U];
+    size_t index;
+    for (index = start; index < end; ++index) {
         size_t position = positions[index];
         int ideal = round_shift(analysis[position] * 8, 0U) / (int)q;
         int choices[6U];
         size_t choice;
         int16_t local[64U];
-        uint64_t local_sse = best_sse;
-        uint64_t local_cost = best_cost;
-        size_t local_rate = best_rate;
+        uint64_t local_sse = *best_sse;
+        uint64_t local_cost = *best_cost;
+        size_t local_rate = *best_rate;
         for (choice = 0U; choice < 64U; ++choice) local[choice] = best[choice];
         ideal = clip_int(
             -(int)ENC_AC8X8_LEVEL_LIMIT, (int)ENC_AC8X8_LEVEL_LIMIT, ideal);
@@ -512,7 +507,7 @@ static void search_block(
                 (int)ENC_AC8X8_LEVEL_LIMIT, choices[choice]);
             for (copy = 0U; copy < 64U; ++copy) trial[copy] = best[copy];
             trial[position] = (int16_t)value;
-            if (nonzero_count(trial) > ENC_AC8X8_MAX_NONZERO) continue;
+            if (nonzero_count(trial) > nonzero_limit) continue;
             sse = reconstruct8(
                 samples, trial, prediction, q, trial_reconstruction);
             if (enc_ac8x8_coeff_rate(
@@ -528,10 +523,114 @@ static void search_block(
             }
         }
         for (choice = 0U; choice < 64U; ++choice) best[choice] = local[choice];
-        best_sse = local_sse;
-        best_cost = local_cost;
-        best_rate = local_rate;
+        *best_sse = local_sse;
+        *best_cost = local_cost;
+        *best_rate = local_rate;
     }
+    (void)reconstruct8(samples, best, prediction, q, reconstructed);
+}
+
+static void search_block_refine(
+    const uint8_t samples[64U], const uint8_t prediction[64U],
+    unsigned int qindex, uint32_t cost_q,
+    const size_t positions[ENC_AC8X8_MAX_POSITIONS], size_t position_count,
+    size_t nonzero_limit,
+    int16_t best[64U], uint8_t reconstructed[64U],
+    uint64_t *best_sse, uint64_t *best_cost, size_t *best_rate) {
+    uint32_t q = qlookup(qindex);
+    uint8_t trial_reconstruction[64U];
+    size_t index;
+    for (index = 0U; index < position_count; ++index) {
+        size_t position = positions[index];
+        int base = (int)best[position];
+        int choices[4U];
+        size_t choice;
+        choices[0] = 0;
+        choices[1] = base - 1;
+        choices[2] = base + 1;
+        choices[3] = base;
+        for (choice = 0U; choice < 4U; ++choice) {
+            int16_t trial[64U];
+            uint64_t sse;
+            uint64_t cost;
+            size_t rate;
+            size_t copy;
+            int value = clip_int(
+                -(int)ENC_AC8X8_LEVEL_LIMIT,
+                (int)ENC_AC8X8_LEVEL_LIMIT, choices[choice]);
+            if (value == base) continue;
+            for (copy = 0U; copy < 64U; ++copy) trial[copy] = best[copy];
+            trial[position] = (int16_t)value;
+            if (nonzero_count(trial) > nonzero_limit) continue;
+            sse = reconstruct8(samples, trial, prediction, q, trial_reconstruction);
+            if (enc_ac8x8_coeff_rate(trial, qindex, 0U, 0U, &rate) != ENC_OK) continue;
+            cost = rd_cost(sse, rate, cost_q);
+            if (candidate_better(cost, sse, rate, trial,
+                    *best_cost, *best_sse, *best_rate, best)) {
+                for (copy = 0U; copy < 64U; ++copy) best[copy] = trial[copy];
+                *best_sse = sse;
+                *best_cost = cost;
+                *best_rate = rate;
+                base = value;
+            }
+        }
+    }
+    (void)reconstruct8(samples, best, prediction, q, reconstructed);
+}
+
+static void search_block(
+    const uint8_t samples[64U], const uint8_t prediction[64U],
+    unsigned int qindex,
+    int full_search, int search_policy,
+    int16_t best[64U], uint8_t reconstructed[64U]) {
+    int analysis[64U];
+    uint32_t q = qlookup(qindex);
+    uint64_t best_sse;
+    uint64_t best_cost;
+    size_t best_rate;
+    size_t positions[ENC_AC8X8_MAX_POSITIONS];
+    int safe_positions = (search_policy & 1) != 0;
+    uint32_t cost_q = (search_policy & 2) != 0 ? 1U : q;
+    int broad = (search_policy & 8) != 0;
+    size_t base_count = full_search
+        ? ((search_policy & 4) != 0 ? 2U :
+           safe_positions ? 8U : ENC_AC8X8_MAX_POSITIONS)
+        : 1U;
+    size_t broad_count = base_count;
+    size_t index;
+    forward8(samples, prediction, analysis);
+    for (index = 0U; index < 64U; ++index) best[index] = 0;
+    search_block_collect_positions(
+        analysis, full_search, safe_positions, base_count, positions);
+    best_sse = reconstruct8(samples, best, prediction, q, reconstructed);
+    if (enc_ac8x8_coeff_rate(
+            best, qindex, 0U, 0U, &best_rate) != ENC_OK) {
+        best_rate = SIZE_MAX / 2U;
+    }
+    best_cost = rd_cost(best_sse, best_rate, cost_q);
+    search_block_range(
+        samples, prediction, qindex, cost_q, analysis, positions,
+        0U, base_count, ENC_AC8X8_MAX_NONZERO,
+        best, reconstructed, &best_sse, &best_cost, &best_rate);
+    if (broad && full_search && (search_policy & 4) == 0 &&
+        base_count < ENC_AC8X8_MAX_POSITIONS) {
+        broad_count = ENC_AC8X8_MAX_POSITIONS;
+        search_block_collect_positions(
+            analysis, full_search, 0, broad_count, positions);
+        search_block_range(
+            samples, prediction, qindex, cost_q, analysis, positions,
+            base_count, broad_count, ENC_AC8X8_MAX_NONZERO_BROAD,
+            best, reconstructed, &best_sse, &best_cost, &best_rate);
+    }
+    if (broad && full_search && (search_policy & 4) == 0) {
+        size_t nonzero_limit =
+            base_count < ENC_AC8X8_MAX_POSITIONS
+            ? ENC_AC8X8_MAX_NONZERO_BROAD : ENC_AC8X8_MAX_NONZERO;
+        search_block_refine(samples, prediction, qindex, cost_q,
+            positions, broad_count, nonzero_limit,
+            best, reconstructed, &best_sse, &best_cost, &best_rate);
+    }
+    (void)broad_count;
     (void)reconstruct8(samples, best, prediction, q, reconstructed);
 }
 
@@ -978,7 +1077,7 @@ static int rd_select_leaf(
                     input, width, height, stride,
                     padded_reconstruction, padded_width,
                     leaf_x, leaf_y, leaf_width, leaf_height,
-                    superblock_x, superblock_y, cells, qindex, 1,
+                    superblock_x, superblock_y, cells, qindex, 1 | 8,
                     candidate_modes[mode_index], residual_kind,
                     trial_levels, trial_reconstruction, &error)) {
                 continue;
@@ -2621,7 +2720,7 @@ static EncStatus enc_ac8x8_i400_partition_rd_workspace(
         int analysis[256U];
         uint8_t trial_reconstruction[256U];
         size_t count = width * height;
-        size_t position_count = count < 8U ? count : 8U;
+        size_t position_count = count < 16U ? count : 16U;
         uint64_t best_sse;
         size_t v;
         size_t u;
