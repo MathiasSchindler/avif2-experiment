@@ -693,7 +693,7 @@ static EncStatus partition_trial_callback(
     void *opaque, void *transaction,
     size_t block_x, size_t block_y,
     size_t block_width, size_t block_height,
-    uint8_t *selected_mode, uint8_t *selected_shape,
+    uint8_t *selected_mode, uint16_t *selected_shape,
     int16_t selected_levels[4U][64U]) {
     LiveTrialState *state = (LiveTrialState *)opaque;
     int16_t levels[4U][64U] = {{0}};
@@ -719,6 +719,22 @@ static EncStatus partition_trial_callback(
              transaction, 0U, 0U, levels, &trial_tell) != ENC_OK ||
          trial_tell != baseline_tell)) {
         return ENC_INVALID_ARGUMENT;
+    }
+    if (state->repeat_trial && block_width == 16U && block_height == 16U) {
+        uint16_t axes = ENC_RD_INDEPENDENT | (4U << 2) | (5U << 5) |
+                        (6U << 8) | (1U << 11);
+        for (tx = 0; tx < 4; ++tx) {
+            for (coefficient = 0; coefficient < 64; ++coefficient) {
+                levels[tx][coefficient] = coefficient % 2 ? -7 : 8;
+            }
+        }
+        if (enc_partition_rd_transaction_trial(transaction, 0U, ENC_RD_IDENTITY,
+                levels, &trial_tell) != ENC_OK ||
+            enc_partition_rd_transaction_trial(transaction, 8U, axes,
+                levels, &trial_tell) != ENC_OK ||
+            enc_partition_rd_transaction_trial(transaction, 0U, 0U,
+                selected_levels, &trial_tell) != ENC_OK || trial_tell != baseline_tell)
+            return ENC_INVALID_ARGUMENT;
     }
     for (tx = 0U; tx < 4U; ++tx) {
         for (coefficient = 0U; coefficient < 64U; ++coefficient) {

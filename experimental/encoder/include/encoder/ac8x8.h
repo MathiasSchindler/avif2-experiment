@@ -57,6 +57,8 @@ typedef struct {
     size_t tx_flip;
     size_t tx_rect;
     size_t tx_ac16;
+    size_t tx_8x16, tx_16x8, tx_wide16;
+    size_t tx_mixed, tx_vert, tx_horiz, tx_identity;
     int selected;
 } EncTreeStats;
 

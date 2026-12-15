@@ -98,7 +98,7 @@ expected row/value count, ascending Q15 thresholds, parameter index, and
 adaptation count before emitting tracked `src/normative_cdfs.inc`. The
 generated file records every input hash next to its table.
 
-The 3,494-row subset covers partition, prediction, filter, transform,
+The 3,806-row subset covers partition, prediction, filter, transform,
 quantizer and coefficient syntax for the supported paths. This includes
 128 rows from `default_do_uneven_4way_partition_cdf.h` (SHA-256
 `a7644325eb682179358f27dc1d788d1c996efec6e23f00e9f512de312ff2d3b3`).
@@ -125,6 +125,14 @@ Primary transform indices and axis order follow sections 5.20.8.2 and
 7.15.4. The 16x16 secondary type uses the intra row at index 2 of
 `default_sec_tx_type_cdf.h` (SHA-256
 `02cbe3ded9ee46ef807d11e96098191e2c66831a511a1f028ad9e7a5d996173b`).
+The 16-point DCT uses `dct_kernel16.h` (SHA-256
+`28b83de71f616590c8f3691d9ca45a75d61b9617d601d1a5227bdb3e6ce52f39`),
+not a rounded cosine approximation. Sections 5.20.7.30 and 7.15.2.3
+define the one-axis scans and identity scaling. FSC uses 312 additional
+hash-checked rows from `default_coeff_base_bob_cdf.h`,
+`default_coeff_base_idtx_cdf.h`, `default_coeff_br_idtx_cdf.h` and
+`default_idtx_sign_cdf.h`. The rectangular luma EOB alphabet reuses the
+existing 128-coefficient attachment with the intra-luma context.
 It also hash-checks all 125 normative
 parameter-adjustment rows.
 `make check-generated` rejects changed attachments or stale generated data.

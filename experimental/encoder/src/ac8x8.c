@@ -25,7 +25,8 @@ enum {
     RD_EXTENDED,
     RD_JOINT,
     RD_TRANSFORMS,
-    RD_LARGE_AC
+    RD_LARGE_AC,
+    RD_FLEX
 };
 
 enum {
@@ -61,11 +62,17 @@ typedef struct {
     const int16_t (*col)[8];
 } EncBasis8;
 
+static const int16_t identity8[8][8] = {
+    [0][0] = 181, [1][1] = 181, [2][2] = 181, [3][3] = 181,
+    [4][4] = 181, [5][5] = 181, [6][6] = 181, [7][7] = 181
+};
+
 /* Transform_1d_Type lists the horizontal kernel first. */
 static const EncBasis8 bases8[] = {
     {dct8, dct8}, {dct8, adst8}, {adst8, dct8}, {adst8, adst8},
     {dct8, fdst8}, {fdst8, dct8}, {fdst8, fdst8},
-    {fdst8, adst8}, {adst8, fdst8}
+    {fdst8, adst8}, {adst8, fdst8}, {identity8, identity8},
+    {identity8, dct8}, {dct8, identity8}, {identity8, adst8}, {adst8, identity8}
 };
 
 static unsigned int tx8_type(uint8_t mode, unsigned int token) {
@@ -555,7 +562,7 @@ static uint32_t inverse8_trial(
     return error;
 }
 
-/* In the first DCT sweep only eight positions can be nonzero. All trials
+/* In the first low-band sweep only eight positions can be nonzero. All trials
  * start at the same pristine CDFs and zero skip/sign contexts for this pass. */
 typedef struct {
     uint64_t keys[4096];
@@ -573,22 +580,22 @@ static EncRateCache *rd_rate_cache(uint8_t *payload, size_t capacity) {
     return cache;
 }
 
-static EncStatus trial_dct_rate(EncRateCache *cache, EncSyntaxCdfs *cdfs,
-                                const int16_t *levels, size_t context, size_t *rate) {
+static EncStatus trial_low_band_rate(EncRateCache *cache, EncSyntaxCdfs *cdfs,
+    const int16_t *levels, size_t context, unsigned int token, size_t *rate) {
     _Static_assert(ENC_AC8X8_LEVEL_LIMIT_BROAD <= 127, "rate key fits signed bytes");
     /* AC signs are bypass bits; only the DC sign affects rate. */
     static const uint8_t ac[7] = {1, 2, 8, 9, 10, 16, 17};
-    uint64_t key = (uint8_t)levels[0];
+    uint64_t key = (token << 8) | (uint8_t)levels[0];
     for (unsigned int i = 0; i < 7; ++i) {
         int level = levels[ac[i]];
-        key = (key << 8) | (unsigned int)(level < 0 ? -level : level);
+        key = (key << 7) | (unsigned int)(level < 0 ? -level : level);
     }
     size_t slot = (key * UINT64_C(11400714819323198485)) >> 52;
     if (cache->rates[slot] && cache->keys[slot] == key) {
         *rate = cache->rates[slot];
         return ENC_OK;
     }
-    EncStatus status = enc_ac8x8_trial_rate(cdfs, levels, context, 0U, 0U, 0U, rate);
+    EncStatus status = enc_ac8x8_sparse_rate(cdfs, levels, context, token, rate);
     if (status == ENC_OK && *rate <= UINT16_MAX) {
         cache->keys[slot] = key;
         cache->rates[slot] = (uint16_t)*rate;
@@ -641,7 +648,7 @@ static EncStatus search_block_range(
             sse = inverse8_trial(inverse, basis, position, best[position], value,
                                  q, samples, prediction, local_cost / 4096U);
             if (sse > local_cost / 4096U) continue;
-            EncStatus status = cache ? trial_dct_rate(cache, cdfs, trial, q_context, &rate) :
+            EncStatus status = cache ? trial_low_band_rate(cache, cdfs, trial, q_context, tx_token, &rate) :
                 enc_ac8x8_trial_rate(cdfs, trial, q_context, 0U, 0U, tx_token, &rate);
             if (status != ENC_OK) return status;
             cost = rd_cost(sse, rate, cost_q);
@@ -764,11 +771,11 @@ static EncStatus search_block_cached(
         int difference = samples[index] - prediction[index];
         best_sse += (unsigned int)(difference * difference);
     }
-    status = enc_ac8x8_trial_rate(cdfs, best, q_context, 0U, 0U, 0U, &best_rate);
+    status = enc_ac8x8_sparse_rate(cdfs, best, q_context, 0U, &best_rate);
     if (status != ENC_OK) return status;
     best_cost = rd_cost(best_sse, best_rate, cost_q);
     status = search_block_range(
-        cdfs, q_context, safe_positions && !tx_token ? cache : 0, &inverse, basis, tx_token,
+        cdfs, q_context, safe_positions ? cache : 0, &inverse, basis, tx_token,
         samples, prediction, qindex, cost_q, analysis, positions,
         0U, base_count, ENC_AC8X8_MAX_NONZERO,
         broad ? (int)ENC_AC8X8_LEVEL_LIMIT_BROAD : (int)ENC_AC8X8_LEVEL_LIMIT,
@@ -1074,12 +1081,44 @@ typedef struct {
     uint8_t prediction[64U];
     int16_t levels[64U];
     uint8_t decoded[64U];
+    uint8_t tx_type;
 } EncRdTransform;
 
 typedef struct {
     size_t count[4U];
     EncRdTransform transforms[4U][16U];
 } EncRdLeafCache;
+
+/* Project one-axis coefficients in scan order; full identity uses all
+ * spatial samples. The warm writer prices the resulting entire leaf. */
+static void search_axis8(const uint8_t *samples, const uint8_t *prediction,
+                         uint32_t q, unsigned int type, EncRdTransform *entry) {
+    EncBasis8 basis = bases8[type];
+    size_t count = type == 9U ? 64U : 24U;
+    if (type != 9U) enc_memory_fill(entry->levels, 0U, sizeof(entry->levels));
+    for (size_t rank = 0; rank < count; ++rank) {
+        size_t i = type <= 10U ? rank : rank % 8U * 8U + rank / 8U;
+        int sum = 0;
+        if (type == 9U) {
+            sum = (samples[i] - prediction[i]) * 181;
+        } else {
+            size_t start = type == 10U ? i % 8U : i / 8U * 8U;
+            size_t step = type == 10U ? 8U : 1U;
+            const int16_t *kernel = type == 10U ? basis.col[i / 8U] : basis.row[i % 8U];
+            for (size_t j = 0; j < 8; ++j) {
+                size_t pos = start + j * step;
+                sum += (samples[pos] - prediction[pos]) * kernel[j];
+            }
+        }
+        int scaled = round_shift(sum * 181, 12U) * 8;
+        int magnitude = ((scaled < 0 ? -scaled : scaled) + (int)q / 2) / (int)q;
+        if (magnitude > 127) magnitude = 127;
+        entry->levels[i] = (int16_t)(scaled < 0 ? -magnitude : magnitude);
+    }
+    if (type != 9U && !has_ac8(entry->levels)) basis = bases8[0];
+    (void)reconstruct8_until(samples, entry->levels, prediction, q,
+                             entry->decoded, UINT64_MAX, basis);
+}
 
 static EncStatus rd_evaluate_leaf_candidate(
     EncRdLeafCache *cache, EncRateCache *rates,
@@ -1088,7 +1127,7 @@ static EncStatus rd_evaluate_leaf_candidate(
     size_t leaf_x, size_t leaf_y, size_t leaf_width, size_t leaf_height,
     size_t superblock_x, size_t superblock_y, uint8_t cells[32U],
     unsigned int qindex, int search_policy, int smooth_edge, int blend, uint8_t mode,
-    unsigned int tx_token, size_t residual_kind, int16_t levels[4U][64U],
+    uint16_t tx_shape, size_t residual_kind, uint64_t error_limit, int16_t levels[4U][64U],
     uint8_t reconstruction[256U], uint64_t *squared_error) {
     uint8_t saved_reconstruction[256U];
     uint8_t saved_cells[32U];
@@ -1140,10 +1179,14 @@ static EncStatus rd_evaluate_leaf_candidate(
             /* Sibling trials share one 16x16 source region and search policy.
              * Index by physical 8x8 position, not by the traversal ordinal. */
             size_t cell = ((leaf_y + tx_y) / 8U % 2U) * 2U + (leaf_x + tx_x) / 8U % 2U;
+            unsigned int tx_token = tx_shape == ENC_RD_IDENTITY ? 7U :
+                enc_rd_tx_token(tx_shape, tx);
+            unsigned int tx_type = tx_token == 7U ? 9U : tx8_type(mode, tx_token);
             size_t slot;
             EncRdTransform *entry;
             for (slot = 0U; slot < cache->count[cell]; ++slot) {
                 entry = &cache->transforms[cell][slot];
+                if (entry->tx_type != tx_type) continue;
                 for (index = 0U; index < 64U; ++index) {
                     if (entry->prediction[index] != prediction[index]) break;
                 }
@@ -1155,11 +1198,20 @@ static EncStatus rd_evaluate_leaf_candidate(
                 if (slot == capacity) --slot;
                 else ++cache->count[cell];
                 entry = &cache->transforms[cell][slot];
+                entry->tx_type = (uint8_t)tx_type;
                 for (index = 0U; index < 64U; ++index) {
                     entry->prediction[index] = prediction[index];
                 }
-                status = search_block_cached(samples, prediction, qindex, 1,
-                    search_policy, rates, mode, tx_token, entry->levels, entry->decoded);
+                if (tx_type >= 9U) {
+                    if (tx_type >= sizeof(bases8) / sizeof(bases8[0])) {
+                        status = ENC_INVALID_ARGUMENT;
+                        break;
+                    }
+                    search_axis8(samples, prediction, q, tx_type, entry);
+                } else {
+                    status = search_block_cached(samples, prediction, qindex, 1,
+                        search_policy, rates, mode, tx_token, entry->levels, entry->decoded);
+                }
                 if (status != ENC_OK) break;
             }
             for (index = 0U; index < 64U; ++index) {
@@ -1174,6 +1226,10 @@ static EncStatus rd_evaluate_leaf_candidate(
         *squared_error += active_error(
             input, width, height, stride,
             leaf_x + tx_x, leaf_y + tx_y, decoded);
+        if (*squared_error > error_limit) {
+            status = ENC_TRIAL_PRUNED;
+            break;
+        }
         for (y = 0U; y < 8U; ++y) {
             for (x = 0U; x < 8U; ++x) {
                 padded_reconstruction[
@@ -1300,7 +1356,7 @@ static int rd_select_leaf(
                     padded_reconstruction, padded_width,
                     leaf_x, leaf_y, leaf_width, leaf_height,
                     superblock_x, superblock_y, cells, qindex, 1, 0, 0,
-                    candidate_modes[mode_index], 0U, residual_kind,
+                    candidate_modes[mode_index], 0U, residual_kind, UINT64_MAX,
                     trial_levels, trial_reconstruction, &error) != ENC_OK) {
                 return 0;
             }
@@ -1378,6 +1434,7 @@ typedef struct {
     int partition_search;
     int broad;
     uint8_t *stored_shapes;
+    uint8_t *shape_high;
     uint8_t *prediction_splits;
     size_t horizontal_splits;
     size_t vertical_splits;
@@ -1395,6 +1452,12 @@ typedef struct {
     size_t transform_counts[2U];
     size_t adst_blocks;
 } EncAc8x8RdSearchState;
+
+static uint16_t rd_shape(const EncAc8x8RdSearchState *state, size_t index) {
+    uint16_t shape = state->stored_shapes ? state->stored_shapes[index] : 0U;
+    if (state->shape_high) shape |= (uint16_t)state->shape_high[index] << 8;
+    return shape;
+}
 
 static void rd_record_search_telemetry(
     EncAc8x8Result *result, const EncAc8x8RdSearchState *search) {
@@ -1442,8 +1505,68 @@ static uint64_t reconstruct_rect(
     uint32_t q, uint8_t output[256U], uint64_t limit);
 static uint64_t search_rect_block(
     const uint8_t samples[256U], size_t width, size_t height,
-    const uint8_t *prediction, unsigned int tx, uint32_t q, int16_t dc_level, int luma,
+    const uint8_t *prediction, unsigned int tx, uint32_t q, int16_t dc_level, size_t y_positions,
     int16_t best[256U], uint8_t reconstructed[256U], size_t *trials);
+
+static EncStatus rd_refine_subtransforms(
+    EncAc8x8RdSearchState *state, void *transaction, EncRdLeafCache *cache,
+    size_t x, size_t y, size_t width, size_t height, int policy, int smooth,
+    uint8_t *mode, uint16_t *shape, int16_t levels[4][64], uint8_t *pixels,
+    uint64_t *error, size_t *bits, size_t *residual) {
+    size_t count = width * height / 64U;
+    uint16_t chosen = *shape | ENC_RD_INDEPENDENT;
+    /* Each trial rebuilds later predictors and prices the entire leaf.
+     * Its prefix must not get longer or less accurate. */
+    for (size_t tx = 0; tx <= count + 1; ++tx) {
+        int identity = tx == count;
+        /* Only Paeth has one-axis indices in the 8x8 intra alphabet.
+         * Trial the predictor and its axis together, even if Paeth lost DCT. */
+        int axis = tx > count;
+        if (identity && enc_directional_line(*mode)) continue;
+        if (tx < count && (*residual != 2U || !has_ac8(levels[tx]))) continue;
+        unsigned int shift = ENC_RD_TX_SHIFT + 3U * tx;
+        uint16_t prefix = chosen;
+        for (unsigned int token = axis ? 4U : 1U; token <= (identity ? 1U : 6U); ++token) {
+            uint8_t trial_mode = axis ? 8U : *mode;
+            uint16_t trial_shape = identity ? ENC_RD_IDENTITY :
+                axis ? (uint16_t)(token << ENC_RD_TX_SHIFT) :
+                (uint16_t)(prefix | (token << shift));
+            int16_t trial[4][64] = {{0}};
+            uint8_t decoded[256];
+            uint64_t sse;
+            size_t tell;
+            EncStatus status = rd_evaluate_leaf_candidate(cache, state->rates,
+                state->input, state->width, state->height, state->stride,
+                state->padded_reconstruction, state->padded_width, x, y, width, height,
+                state->superblock_x, state->superblock_y, state->reconstructed_cells,
+                state->qindex, policy, smooth, (trial_shape & ENC_RD_LAYOUT_MASK) == ENC_RD_BLEND8,
+                trial_mode, trial_shape, 2U, *error, trial, decoded, &sse);
+            if (status == ENC_TRIAL_PRUNED) continue;
+            if (status != ENC_OK) return status;
+            if (tx < count && !has_ac8(trial[tx])) continue;
+            if (axis) {
+                size_t i = 0;
+                while (i < count && !has_ac8(trial[i])) ++i;
+                if (i == count) continue;
+            }
+            status = enc_partition_rd_transaction_trial(transaction, trial_mode, trial_shape, trial, &tell);
+            if (status != ENC_OK) return status;
+            ++state->trials;
+            if (tell >= *bits) continue;
+            chosen = trial_shape;
+            *mode = trial_mode;
+            *error = sse;
+            *bits = tell;
+            *residual = 2U;
+            for (size_t i = 0; i < width * height; ++i) {
+                pixels[i] = decoded[i];
+                levels[i / 64][i % 64] = trial[i / 64][i % 64];
+            }
+        }
+    }
+    *shape = chosen;
+    return ENC_OK;
+}
 
 /* Rank angles on the first transform. Exact trials rebuild the edges of
  * subsequent transforms from the selected residuals. */
@@ -1577,10 +1700,10 @@ static EncStatus rd_select_transaction_leaf(
                 state->partition_search >= RD_JOINT &&
                 (state->stored_shapes[state->stored_mode_index] & ENC_RD_LAYOUT_MASK) ==
                     ENC_RD_BLEND8, prediction);
-            uint8_t shape = state->stored_shapes ? state->stored_shapes[state->stored_mode_index] : 0U;
-            unsigned int tx_token = shape == ENC_RD_ADST8 ? 1U : shape >> ENC_RD_TX_SHIFT;
-            if (tx_token && has_ac8(selected_levels[tx])) {
-                unsigned int type = tx8_type(*selected_mode, tx_token);
+            uint16_t shape = rd_shape(state, state->stored_mode_index);
+            unsigned int tx_token = enc_rd_tx_token(shape, tx);
+            if (shape == ENC_RD_IDENTITY || (tx_token && has_ac8(selected_levels[tx]))) {
+                unsigned int type = shape == ENC_RD_IDENTITY ? 9U : tx8_type(*selected_mode, tx_token);
                 if (type >= sizeof(bases8) / sizeof(bases8[0])) return ENC_INVALID_ARGUMENT;
                 (void)reconstruct8_until(samples, selected_levels[tx], prediction,
                     qlookup(state->qindex), decoded, UINT64_MAX, bases8[type]);
@@ -1654,11 +1777,11 @@ static EncStatus rd_select_transaction_leaf(
         /* Keep the preceding pass's tree, predictor and reference lines. Only
          * residuals compete, with the actual reconstructed edges so far. */
         uint8_t mode = state->stored_modes[state->stored_mode_index];
-        blend = state->stored_shapes[state->stored_mode_index] == ENC_RD_BLEND8;
+        blend = (state->stored_shapes[state->stored_mode_index] & ENC_RD_LAYOUT_MASK) == ENC_RD_BLEND8;
         while (fixed_mode < 7U && candidate_modes[fixed_mode] != mode) ++fixed_mode;
         candidate_modes[7] = mode;
         /* Paeth indices 4..6 are one-dimensional and use different scans. */
-        mode_count = mode == 8U ? 4U : 7U;
+        mode_count = state->partition_search == RD_FLEX ? 1U : mode == 8U ? 4U : 7U;
     } else if (state->partition_search >= RD_ANGULAR) {
         candidate_modes[7] = rd_angular_shortlist(state, leaf_x, leaf_y, smooth_edge, &blend);
         if (candidate_modes[7]) ++mode_count;
@@ -1682,13 +1805,15 @@ static EncStatus rd_select_transaction_leaf(
                     leaf_x, leaf_y, leaf_width, leaf_height,
                     state->superblock_x, state->superblock_y,
                     state->reconstructed_cells, state->qindex, search_policy, smooth_edge,
-                    blend && mode_index == 7U, candidate_modes[mode_index], tx_token, residual_kind,
+                    blend && mode_index == 7U, candidate_modes[mode_index],
+                    (uint16_t)(tx_token << ENC_RD_TX_SHIFT), residual_kind,
+                    tx_token ? (selected ? selected_error : fallback_error) : UINT64_MAX,
                     trial_levels, trial_reconstruction, &error);
+            if (status == ENC_TRIAL_PRUNED) continue;
             if (status != ENC_OK) return status;
             uint8_t shape = (uint8_t)((tx_token << ENC_RD_TX_SHIFT) |
                 (blend && mode_index == 7U ? ENC_RD_BLEND8 : 0U));
             if (tx_token) {
-                if (error > (selected ? selected_error : fallback_error)) continue;
                 size_t tx = 0;
                 while (tx < transform_count && !has_ac8(trial_levels[tx])) ++tx;
                 if (tx == transform_count) continue;
@@ -1767,32 +1892,62 @@ static EncStatus rd_select_transaction_leaf(
         selected = 1;
     }
     if (!selected) return ENC_OUT_OF_SPACE;
+    int flexible = state->partition_search == RD_FLEX;
+    int selected_blend = blend && selected_mode_index == 7U;
+    uint16_t chosen_shape = (uint16_t)((selected_tx << ENC_RD_TX_SHIFT) |
+        (selected_blend ? ENC_RD_BLEND8 : 0U));
+    if (flexible && selected_error) {
+        EncStatus status = rd_refine_subtransforms(state, transaction, &cache,
+            leaf_x, leaf_y, leaf_width, leaf_height, search_policy, smooth_edge,
+            selected_mode, &chosen_shape, selected_levels, selected_reconstruction,
+            &selected_error, &selected_bits, &selected_residual_kind);
+        if (status != ENC_OK) return status;
+        if (*selected_mode == 8U) {
+            selected_mode_index = 6U;
+            selected_blend = 0;
+        }
+    }
     int large_ac = 0;
-    if (state->partition_search == RD_LARGE_AC && leaf_width == 16U && leaf_height == 16U &&
-        leaf_x + 16U <= state->width && leaf_y + 16U <= state->height &&
+    if ((flexible || (state->partition_search == RD_LARGE_AC && transform_count == 4U)) &&
+        transform_count > 1U &&
+        leaf_x + leaf_width <= state->width && leaf_y + leaf_height <= state->height &&
         selected_mode_index != 7U && selected_residual_kind == 2U) {
         uint8_t samples[256], prediction[256], pixels[256];
         int16_t trial[4][64];
         size_t tell;
         source_transform(state->input, state->width, state->height, state->stride,
-                         leaf_x, leaf_y, 16U, 16U, samples);
+                         leaf_x, leaf_y, leaf_width, leaf_height, samples);
         rd_intra_prediction(*selected_mode, state->padded_reconstruction, state->padded_width,
             state->width, state->height, leaf_x, leaf_y, superblock_x, superblock_y,
-            state->reconstructed_cells, 16U, 16U, 0, 0, prediction);
+            state->reconstructed_cells, leaf_width, leaf_height, 0, 0, prediction);
         int16_t levels16[256];
-        uint64_t error = search_rect_block(samples, 16U, 16U, prediction, 0U, q, 0, 1,
+        uint64_t error = search_rect_block(samples, leaf_width, leaf_height, prediction,
+                                           0U, q, 0, flexible ? 24U : 8U,
                                            levels16, pixels, &state->trials);
-        if (error <= selected_error && has_ac8(levels16)) {
-            for (size_t i = 0; i < 256; ++i) trial[i / 64][i % 64] = levels16[i];
+        size_t area = leaf_width * leaf_height;
+        size_t last = area;
+        while (last && !levels16[last - 1U]) --last;
+        if (error <= selected_error && last > 1U) {
+            for (size_t i = 0; i < area; ++i) trial[i / 64][i % 64] = levels16[i];
             EncStatus status = enc_partition_rd_transaction_trial(transaction,
                 *selected_mode, 1U, trial, &tell);
             if (status != ENC_OK) return status;
             if (tell < selected_bits) {
                 selected_error = error;
-                selected_tx = 0;
+                chosen_shape = 1U;
                 large_ac = 1;
-                ++state->tree.tx_ac16;
-                for (size_t i = 0; i < 256; ++i) {
+                if (leaf_width == 8U) ++state->tree.tx_8x16;
+                else if (leaf_height == 8U) ++state->tree.tx_16x8;
+                else {
+                    ++state->tree.tx_ac16;
+                    for (size_t rank = 8; rank < 24; ++rank) {
+                        if (levels16[chroma_scan_position(16, 16, rank)]) {
+                            ++state->tree.tx_wide16;
+                            break;
+                        }
+                    }
+                }
+                for (size_t i = 0; i < area; ++i) {
                     selected_levels[i / 64][i % 64] = levels16[i];
                     selected_reconstruction[i] = pixels[i];
                 }
@@ -1801,18 +1956,30 @@ static EncStatus rd_select_transaction_leaf(
     }
     state->squared_error += selected_error;
     if (state->partition_search >= RD_JOINT) {
-        int selected_blend = blend && selected_mode_index == 7U;
-        state->stored_shapes[state->stored_mode_index] = large_ac ? 1U : (uint8_t)(
-            (selected_tx << ENC_RD_TX_SHIFT) | (selected_blend ? ENC_RD_BLEND8 : 0U));
+        state->stored_shapes[state->stored_mode_index] = (uint8_t)chosen_shape;
+        if (state->shape_high) state->shape_high[state->stored_mode_index] = (uint8_t)(chosen_shape >> 8);
         state->tree.blended += selected_blend;
-        if (selected_tx) {
+        if (chosen_shape == ENC_RD_IDENTITY) {
+            for (size_t tx = 0; tx < transform_count; ++tx) {
+                if (nonzero_count(selected_levels[tx])) ++state->tree.tx_identity;
+            }
+        } else if (!large_ac && (selected_tx || flexible)) {
+            unsigned int previous = UINT8_MAX;
+            int mixed = 0;
             for (size_t tx = 0; tx < transform_count; ++tx) {
                 if (!has_ac8(selected_levels[tx])) continue;
-                if (selected_tx == 1U) ++state->adst_blocks;
-                else if (selected_tx <= 3U) ++state->tree.tx_hybrid;
+                unsigned int token = enc_rd_tx_token(chosen_shape, tx);
+                if (previous != UINT8_MAX && token != previous) mixed = 1;
+                previous = token;
+                if (!token) continue;
+                if (token == 1U) ++state->adst_blocks;
+                else if (token <= 3U) ++state->tree.tx_hybrid;
+                else if (*selected_mode == 8U && token == 4U) ++state->tree.tx_vert;
+                else if (*selected_mode == 8U) ++state->tree.tx_horiz;
                 else ++state->tree.tx_flip;
                 if (leaf_width != leaf_height) ++state->tree.tx_rect;
             }
+            state->tree.tx_mixed += mixed;
         }
     }
     if (selected_mode_index == 7U) {
@@ -1843,7 +2010,8 @@ static EncStatus rd_select_transaction_leaf(
         state->stored_level_index += transform_count;
         ++state->stored_mode_index;
     }
-    for (size_t tx = 0U; tx < transform_count; ++tx) {
+    if (large_ac) ++state->ac_blocks;
+    for (size_t tx = 0U; !large_ac && tx < transform_count; ++tx) {
         for (size_t index = 1U; index < 64U; ++index) {
             if (selected_levels[tx][index] != 0) {
                 ++state->ac_blocks;
@@ -1879,7 +2047,7 @@ static void rd_map_chroma_mode(EncAc8x8RdSearchState *state, uint8_t mode,
 static EncStatus partition_rd_select_transaction_leaf(
     void *opaque, void *transaction,
     size_t leaf_x, size_t leaf_y, size_t leaf_width, size_t leaf_height,
-    uint8_t *selected_mode, uint8_t *selected_shape,
+    uint8_t *selected_mode, uint16_t *selected_shape,
     int16_t selected_levels[4U][64U]) {
     EncAc8x8RdSearchState *state = (EncAc8x8RdSearchState *)opaque;
     static const uint8_t candidate_modes[7U] = {
@@ -1902,7 +2070,7 @@ static EncStatus partition_rd_select_transaction_leaf(
         return ENC_INVALID_ARGUMENT;
     }
     if (state->replay != 0) {
-        uint8_t shape = state->stored_shapes[shape_index];
+        uint16_t shape = rd_shape(state, shape_index);
         if (state->prediction_splits || state->tx_map) {
             rd_map_chroma_mode(state, state->stored_modes[shape_index],
                                leaf_x, leaf_y, leaf_width, leaf_height);
@@ -1912,7 +2080,9 @@ static EncStatus partition_rd_select_transaction_leaf(
                         size_t cell = (leaf_y + y) / 8U * (state->padded_width / 8U) +
                                       (leaf_x + x) / 8U;
                         state->tx_map[cell] = shape == 1U ?
-                            (uint8_t)(ENC_TX_LARGE | (x ? ENC_TX_INSIDE_X : 0U) |
+                            (uint8_t)((leaf_width == 16 ? ENC_TX_WIDE : 0U) |
+                                      (leaf_height == 16 ? ENC_TX_TALL : 0U) |
+                                      (x ? ENC_TX_INSIDE_X : 0U) |
                                       (y ? ENC_TX_INSIDE_Y : 0U)) : 0U;
                     }
                 }
@@ -1926,8 +2096,7 @@ static EncStatus partition_rd_select_transaction_leaf(
             if (status != ENC_OK) return status;
             return ENC_OK;
         }
-        if (leaf_width != 16U || leaf_height != 16U ||
-            state->stored_level_index + 4U > state->stored_block_count) {
+        if (transform_count < 2U || (transform_count != 4U && state->partition_search != RD_FLEX)) {
             return ENC_INVALID_ARGUMENT;
         }
         {
@@ -1950,36 +2119,36 @@ static EncStatus partition_rd_select_transaction_leaf(
                 state->superblock_y = superblock_y;
             }
             *selected_mode = state->stored_modes[state->stored_mode_index];
-            for (index = 0U; index < 256U; ++index) {
+            for (index = 0U; index < leaf_width * leaf_height; ++index) {
                 selected_levels[index / 64U][index % 64U] = levels[index];
             }
             source_transform(
                 state->input, state->width, state->height, state->stride,
-                leaf_x, leaf_y, 16U, 16U, samples);
+                leaf_x, leaf_y, leaf_width, leaf_height, samples);
             rd_intra_prediction(
                 *selected_mode, state->padded_reconstruction,
                 state->padded_width, state->width, state->height,
                 leaf_x, leaf_y, state->superblock_x, state->superblock_y,
-                state->reconstructed_cells, 16U, 16U, 0, 0, prediction);
-            if (state->partition_search == RD_LARGE_AC) {
-                state->squared_error += reconstruct_rect(samples, levels, 16U, 16U,
+                state->reconstructed_cells, leaf_width, leaf_height, 0, 0, prediction);
+            if (state->partition_search >= RD_LARGE_AC) {
+                state->squared_error += reconstruct_rect(samples, levels, leaf_width, leaf_height,
                     prediction, 0U, qlookup(state->qindex), decoded, UINT64_MAX);
                 ++state->ac_blocks;
             } else {
                 state->squared_error += reconstruct_dc16(
                     samples, levels[0], prediction, qlookup(state->qindex), decoded);
             }
-            for (y = 0U; y < 16U; ++y) {
-                for (x = 0U; x < 16U; ++x) {
+            for (y = 0U; y < leaf_height; ++y) {
+                for (x = 0U; x < leaf_width; ++x) {
                     state->padded_reconstruction[
                         (leaf_y + y) * state->padded_width + leaf_x + x] =
-                        decoded[y * 16U + x];
+                        decoded[y * leaf_width + x];
                 }
             }
             rd_mark_reconstructed(
                 state->superblock_x, state->superblock_y,
-                state->reconstructed_cells, leaf_x, leaf_y, 16U, 16U);
-            state->stored_level_index += 4U;
+                state->reconstructed_cells, leaf_x, leaf_y, leaf_width, leaf_height);
+            state->stored_level_index += transform_count;
             ++state->stored_mode_index;
             ++state->searched_blocks;
         }
@@ -1996,13 +2165,15 @@ static EncStatus partition_rd_select_transaction_leaf(
             selected_mode, selected_levels);
         if (status != ENC_OK) return status;
         if (state->partition_search < RD_JOINT) state->stored_shapes[shape_index] = 0U;
-        *selected_shape = state->stored_shapes[shape_index];
+        *selected_shape = rd_shape(state, shape_index);
         if (state->uv_luma_modes) {
             rd_map_chroma_mode(state, *selected_mode, leaf_x, leaf_y, leaf_width, leaf_height);
         }
         if (*selected_shape == 1U) {
-            ++state->partition_counts[1U];
-            ++state->transform_counts[1U];
+            if (transform_count == 4U) {
+                ++state->partition_counts[1U];
+                ++state->transform_counts[1U];
+            }
             return ENC_OK;
         }
         if (leaf_width == 16U && leaf_height == 16U) {
@@ -2148,7 +2319,7 @@ static EncStatus partition_rd_select_transaction_leaf(
                 state->padded_reconstruction, state->padded_width,
                 leaf_x, leaf_y, 16U, 16U, state->superblock_x, state->superblock_y,
                 state->reconstructed_cells, state->qindex, SEARCH_SAFE, 0, 0,
-                split_mode, 1U, 2U,
+                split_mode, ENC_RD_ADST8, 2U, UINT64_MAX,
                 trial_levels, pixels, &error);
             if (status != ENC_OK) return status;
             for (index = 0U; index < 4U; ++index) ac += has_ac8(trial_levels[index]);
@@ -2766,6 +2937,10 @@ static EncStatus enc_ac8x8_i400_rd_transaction_workspace(
         if (m3_layout.block_count > m3_layout.stream_capacity / 2U) return ENC_OUT_OF_SPACE;
         splits = cursor;
         search.tx_map = splits + m3_layout.block_count;
+        if (partition_search == RD_FLEX) {
+            if (m3_layout.block_count > m3_layout.stream_capacity / 5U) return ENC_OUT_OF_SPACE;
+            search.shape_high = cursor + 4U * m3_layout.block_count;
+        }
         if (partition_search == RD_TREE) enc_memory_fill(splits, 0U, m3_layout.block_count);
         enc_memory_fill(search.tx_map, 0U, m3_layout.block_count);
         search.trial_limit = UINT64_MAX;
@@ -2853,7 +3028,11 @@ static EncStatus enc_ac8x8_i400_rd_transaction_workspace(
     }
     if (partition_search == RD_TREE) result->tree = search.tree;
     if (splits || partition_search >= RD_ANGULAR) {
-        if (partition_search >= RD_TRANSFORMS ?
+        if (partition_search == RD_FLEX ?
+            !(search.tree.tx_mixed || search.tree.tx_8x16 || search.tree.tx_16x8 ||
+              search.tree.tx_wide16 || search.tree.tx_identity ||
+              search.tree.tx_vert || search.tree.tx_horiz) :
+            partition_search >= RD_TRANSFORMS ?
             !(search.tree.tx_hybrid || search.tree.tx_flip || search.adst_blocks ||
               search.tree.tx_ac16) :
             !(search.horizontal_splits || search.vertical_splits || search.tree.large ||
@@ -3107,11 +3286,18 @@ static EncStatus enc_ac8x8_i400_rd_workspace(
         input, width, height, stride, qindex, workspace, workspace_capacity,
         stream, stream_capacity, reconstruction, reconstruction_capacity,
         result, RD_TRANSFORMS, 0);
-    if (status != ENC_OK || result->tree.tx_hybrid || result->tree.tx_flip) return status;
+    if (status != ENC_OK) return status;
+    if (!result->tree.tx_hybrid && !result->tree.tx_flip) {
+        status = enc_ac8x8_i400_rd_transaction_workspace(
+            input, width, height, stride, qindex, workspace, workspace_capacity,
+            stream, stream_capacity, reconstruction, reconstruction_capacity,
+            result, RD_LARGE_AC, 0);
+        if (status != ENC_OK) return status;
+    }
     return enc_ac8x8_i400_rd_transaction_workspace(
         input, width, height, stride, qindex, workspace, workspace_capacity,
         stream, stream_capacity, reconstruction, reconstruction_capacity,
-        result, RD_LARGE_AC, 0);
+        result, RD_FLEX, 0);
 }
 
 static EncStatus enc_ac8x8_i400_partition_rd_workspace(
@@ -3470,19 +3656,19 @@ static EncStatus enc_ac8x8_i400_partition_rd_workspace(
 
     static uint64_t search_rect_block(
         const uint8_t samples[256U], size_t width, size_t height,
-        const uint8_t *prediction, unsigned int tx, uint32_t q, int16_t dc_level, int luma,
+        const uint8_t *prediction, unsigned int tx, uint32_t q, int16_t dc_level, size_t y_positions,
         int16_t best[256U], uint8_t reconstructed[256U],
         size_t *trials) {
         uint8_t trial_reconstruction[256U];
         size_t count = width * height;
-        size_t position_count = count < 8U ? count : 8U;
+        size_t position_count = y_positions ? y_positions : 8U;
         uint64_t best_sse;
         size_t y;
         size_t x;
         size_t index;
         /* 16x16 Y: two 2^16 basis norms and inverse shifts 6+13 give
          * a forward shift of 13. Keep the historical UV seed unchanged. */
-        unsigned int shift = luma ? 5U : 6U;
+        unsigned int shift = y_positions && width == height ? 5U : 6U;
         size_t scale = count;
         while (scale > 1U) {
             ++shift;

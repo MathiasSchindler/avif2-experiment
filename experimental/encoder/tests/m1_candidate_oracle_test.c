@@ -983,6 +983,14 @@ static int cached_search_oracle(void) {
                              sizeof(levels))) return 0;
             (void)reconstruct8(samples, expected, prediction, qlookup(q), expected_pixels);
             if (!equal_bytes(pixels, expected_pixels, 64)) return 0;
+            for (unsigned int token = 1; token <= 6; ++token) {
+                if (search_block_cached(samples, prediction, q, 1, SEARCH_SAFE,
+                                        &cache, 0, token, levels, pixels) != ENC_OK ||
+                    search_block_cached(samples, prediction, q, 1, SEARCH_SAFE,
+                                        0, 0, token, expected, expected_pixels) != ENC_OK ||
+                    !equal_bytes((const uint8_t *)levels, (const uint8_t *)expected,
+                                 sizeof(levels)) || !equal_bytes(pixels, expected_pixels, 64)) return 0;
+            }
         }
     }
     return 1;

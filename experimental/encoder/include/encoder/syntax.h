@@ -9,9 +9,17 @@
 #define ENC_M4_MAX_LEVEL_MAGNITUDE 4U
 #define ENC_RD_ADST8 2U
 #define ENC_RD_BLEND8 3U
-/* Low two bits retain the leaf layout; upper bits carry intra_tx_type. */
+/* Bits 2..13 hold either a shared index or four independent 3-bit indices. */
 #define ENC_RD_LAYOUT_MASK 3U
 #define ENC_RD_TX_SHIFT 2U
+#define ENC_RD_INDEPENDENT 0x8000U
+#define ENC_RD_IDENTITY 0x4000U
+
+static inline unsigned int enc_rd_tx_token(uint16_t shape, size_t tx) {
+    if (shape == ENC_RD_ADST8) return 1U;
+    unsigned int shift = ENC_RD_TX_SHIFT + ((shape & ENC_RD_INDEPENDENT) ? 3U * tx : 0U);
+    return (shape >> shift) & 7U;
+}
 
 #define ENC_DO_SPLIT_ROWS 128U
 #define ENC_RECT_TYPE_ROWS 128U
@@ -72,6 +80,10 @@ typedef struct {
     uint16_t use_wiener_ns[1U][6U];
     uint16_t uv_mode[ENC_UV_MODE_ROWS][12U];
     uint16_t fsc_mode[ENC_FSC_MODE_ROWS][6U];
+    uint16_t coeff_base_bob[36][7];
+    uint16_t coeff_base_idtx[84][8];
+    uint16_t coeff_br_idtx[84][8];
+    uint16_t idtx_sign[108][6];
     uint16_t tx_do_partition[ENC_TX_DO_PARTITION_ROWS][6U];
     uint16_t tx_partition_type[ENC_TX_PARTITION_TYPE_ROWS][11U];
     uint16_t palette_y_mode[ENC_PALETTE_Y_MODE_ROWS][6U];
@@ -144,7 +156,7 @@ typedef EncStatus (*EncPartitionRdLeafSearch)(
     void *opaque, void *transaction,
     size_t block_x, size_t block_y,
     size_t block_width, size_t block_height,
-    uint8_t *selected_mode, uint8_t *selected_shape,
+    uint8_t *selected_mode, uint16_t *selected_shape,
     int16_t selected_levels[4U][64U]);
 
 EncStatus enc_range_writer_signed_literal(
@@ -164,6 +176,9 @@ EncStatus enc_syntax_ac8x8_cdfs_init(EncSyntaxCdfs *cdfs, size_t q_context);
 EncStatus enc_ac8x8_trial_rate(
     EncSyntaxCdfs *cdfs, const int16_t levels[64U], size_t q_context,
     size_t skip_context, size_t sign_context, unsigned int tx_token, size_t *tell_bits);
+/* The caller guarantees all coefficients past scan rank eight are zero. */
+EncStatus enc_ac8x8_sparse_rate(EncSyntaxCdfs *cdfs, const int16_t levels[64],
+    size_t q_context, unsigned int tx_token, size_t *tell_bits);
 uint16_t *enc_syntax_do_split_cdf(
     EncSyntaxCdfs *cdfs, size_t partition_structure, size_t context);
 uint16_t *enc_syntax_rect_type_cdf(
@@ -315,7 +330,7 @@ EncStatus enc_ac8x8_rd_transaction_trial(
     const int16_t *levels, size_t transform_count,
     size_t *tell_bits);
 EncStatus enc_partition_rd_transaction_trial(
-    void *transaction, uint8_t mode, uint8_t shape,
+    void *transaction, uint8_t mode, uint16_t shape,
     int16_t levels[4U][64U], size_t *tell_bits);
 EncStatus enc_partition_rd_grid_tile_q(
     void *data, size_t capacity, size_t *size,

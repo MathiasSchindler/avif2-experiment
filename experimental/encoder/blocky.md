@@ -8,7 +8,7 @@ describe the encoder at each milestone, not the defaults of the current build.
 `make -C experimental/encoder blocky-quality-gate` runs the default CLI and a
 separate core encode of every input, compares OBU bytes and checks **actual
 reconstructed pixels** against AVM and the project decoder. See the
-[current report](metrics/astra-p3-gate.json) and [Astra results](docs/plan-astra.md#priority-1-prediction-partitions).
+[current report](metrics/astra-p3-flex-gate.json) and [Astra results](docs/plan-astra.md#independent-transforms-and-native-rectangles).
 The following figures are the [pre-Astra baseline](metrics/blocky-quality-gate.json).
 
 - All 38 cases passed: eight Baya qindices in three formats and 14 full
@@ -492,11 +492,12 @@ off candidate under the declared objective.
 
 ## M7 - Additional transforms and advanced coefficient tools
 
-Status: **bounded 8x8 primary transform search verified on I400**.
-The earlier ADST_ADST trial remains available. [Astra P3](docs/plan-astra.md#priority-3-transform-refinement)
-also compares hybrids and flipped kernels with the selected prediction
-tree and adds low-band 16x16 DCT AC. EOB=1 remains DCT_DCT. Identity,
-secondary transform search, TCQ and parity hiding remain open.
+Status: **bounded primary transform search verified on I400**.
+[Astra P3](docs/plan-astra.md#independent-transforms-and-native-rectangles)
+adds independent 8x8 indices, hybrids, flipped and one-axis kernels, full
+identity with FSC, and native 8x16, 16x8 and 16x16 DCT AC. Outside FSC,
+EOB=1 remains DCT_DCT. Secondary transform search, TCQ and parity hiding
+remain open.
 
 Add transform diversity only after M1 and M4 provide a reliable block-local
 search foundation.

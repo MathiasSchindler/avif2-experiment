@@ -180,6 +180,45 @@ class Ac8x8ProductionTests(unittest.TestCase):
         self.assertEqual(repeat.read_bytes(), stream)
         self.assertEqual(local.read_bytes(), decoded)
 
+    def test_native_rectangles_and_wider_dct16_band(self) -> None:
+        band = (106, 119, 137, 150, 150, 137, 119, 106)
+        source = bytes(band[x % 8] if (x // 16 + y // 16) % 2 == 0 else 256 - band[x % 8]
+                       for y in range(96) for x in range(96))
+        for q, budget, ceiling, tools in ((60, 355, 144, ("8x16", "16x8")),
+                                          (145, 155, 52224, ("wide16",))):
+            with self.subTest(qindex=q):
+                stream, decoded, metrics = self.encode("native", source, 96, 96, q, "rd")
+                for tool in tools:
+                    self.assertRegex(metrics, rf"tree_tx_{tool}=[1-9]")
+                self.assertLess(len(stream), budget)
+                self.assertLessEqual(sum((a - b) ** 2 for a, b in zip(source, decoded)), ceiling)
+
+    def test_identity_and_paeth_axis_scans(self) -> None:
+        for tool, q, budget, ceiling in (("vert", 50, 559, 1803704), ("horiz", 50, 512, 1822984),
+                                         ("identity", 35, 582, 570395)):
+            with self.subTest(tool=tool):
+                source = bytearray()
+                for y in range(96):
+                    for x in range(96):
+                        i, j = (y, x) if tool == "horiz" else (x, y)
+                        if tool == "identity":
+                            value = 75 if i % 8 == j % 8 == 0 else 0
+                        else:
+                            bx, by = i // 8, j // 8
+                            amplitude = 18 * (1 + (bx * 7 + by * 3) % 4)
+                            value = amplitude * (1 if (bx + by) % 2 else -1) if i % 8 == 1 else 0
+                        source.append(128 + value)
+                stream, decoded, metrics = self.encode(tool, bytes(source), 96, 96, q, "rd")
+                self.assertRegex(metrics, rf"tree_tx_{tool}=[1-9]")
+                self.assertLess(len(stream), budget)
+                self.assertLess(sum((a - b) ** 2 for a, b in zip(source, decoded)), ceiling)
+                repeat, local = self.work / "repeat.obu", self.work / "local.raw"
+                subprocess.run([ENCODER / "build/ac8x8-color-gate-driver", self.work / f"{tool}.i400",
+                                "96", "96", str(q), repeat, local, "i400"],
+                               check=True, capture_output=True, timeout=30)
+                self.assertEqual(repeat.read_bytes(), stream)
+                self.assertEqual(local.read_bytes(), decoded)
+
     def test_angular_after_smooth_uses_neighbor_edge_filter(self) -> None:
         source = bytes(40 + 7 * (((4 * x - 2 * y) // 4) % 24)
                        for y in range(96) for x in range(96))
@@ -195,8 +234,9 @@ class Ac8x8ProductionTests(unittest.TestCase):
         stream, decoded, metrics = self.encode("blend", source, 113, 83, 60, "rd")
         self.assertIn("tree_selected=1", metrics)
         self.assertRegex(metrics, r"tree_blended=[1-9]")
-        self.assertLess(len(stream), 1081)
-        self.assertLess(sum((a - b) ** 2 for a, b in zip(source, decoded)), 5391801)
+        self.assertRegex(metrics, r"tree_tx_mixed=[1-9]")
+        self.assertLess(len(stream), 1079)
+        self.assertLess(sum((a - b) ** 2 for a, b in zip(source, decoded)), 5326117)
 
     def test_mixed_uv_implicit_transforms_and_blended_luma(self) -> None:
         for fmt, w, scale, budget, ceiling in (

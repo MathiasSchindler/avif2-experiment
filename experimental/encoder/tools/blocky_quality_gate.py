@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check luma transform refinement against the locked joint prediction search."""
+"""Check independent luma transforms against the locked first P3 search."""
 
 import argparse
 import json
@@ -108,7 +108,7 @@ def main():
           json.loads((METRICS / "blocky-m2-gate.json").read_text())["cases"]}
     m3 = {r["id"]: r for r in
           json.loads((METRICS / "blocky-m3-gate.json").read_text())["cases"]}
-    previous_path = METRICS / "astra-p2-gate.json"
+    previous_path = METRICS / "astra-p3-gate.json"
     previous = {r["id"]: r for r in json.loads(previous_path.read_text())["cases"]}
     baya, _ = baya_weaver_cases()
     prepared, _ = prepared_corpus_cases("smallest", None)
@@ -141,21 +141,25 @@ def main():
             uv = tree["uv_directional"] + tree["uv_paeth"]
             if tree["blended"] or uv or (tree["angular"] and tree["selected"]):
                 joint.append(name)
-            types = tree["tx_hybrid"] + tree["tx_flip"] + r["adst_blocks"]
-            if tree["tx_rect"] > types or tree["tx_ac16"] > r["transforms_16x16"]:
+            types = (tree["tx_hybrid"] + tree["tx_flip"] + r["adst_blocks"] +
+                     tree["tx_vert"] + tree["tx_horiz"])
+            if (tree["tx_rect"] > types or tree["tx_ac16"] > r["transforms_16x16"] or
+                    tree["tx_wide16"] > tree["tx_ac16"]):
                 raise ValueError(f"{name}: inconsistent transform geometry counts")
             if (max(lines, tree["outward"]) > tree["angular"] or
                     tree["blended"] > lines or (uv and r["format"] == "i400")):
                 raise ValueError(f"{name}: inconsistent emitted directional counts")
             if r["obu_sha256"] != incumbent["obu_sha256"]:
-                if r["format"] != "i400" or not (types or tree["tx_ac16"]):
+                if r["format"] != "i400" or not any(tree[k] for k in (
+                        "tx_8x16", "tx_16x8", "tx_mixed", "tx_wide16",
+                        "tx_vert", "tx_horiz", "tx_identity")):
                     raise ValueError(f"{name}: changed without luma transform refinement")
                 if (r["bytes"] > incumbent["bytes"] or
                         any(a > b for a, b in zip(r["sse"], incumbent["sse"], strict=True)) or
                         (r["bytes"] == incumbent["bytes"] and r["sse"] == incumbent["sse"])):
                     raise ValueError(f"{name}: no strict gain against the previous search")
                 transforms.append(name)
-                r["stream"] = f"astra-p3-gate/{name}.obu"
+                r["stream"] = f"astra-p3-flex-gate/{name}.obu"
             else:
                 r["stream"] = incumbent["stream"]
                 if sha256_file(METRICS / r["stream"]) != r["obu_sha256"]:
@@ -217,8 +221,8 @@ def main():
                               for tool in ("outward", "mrl1", "mrl2", "mrl3", "blended")):
             raise ValueError("Expected CfL, outward angles, all three extra lines and blending")
         if not all(any(r["id"] in transforms and r["tree"][tool] for r in cases)
-                   for tool in ("tx_hybrid", "tx_flip", "tx_rect")):
-            raise ValueError("Expected real-image hybrid, flip and rectangular-leaf wins")
+                   for tool in ("tx_hybrid", "tx_flip", "tx_rect", "tx_mixed", "tx_wide16")):
+            raise ValueError("Expected real-image mixed and wider-band transform wins")
         for fmt in ("i400", "i420", "i444"):
             if not any(r["format"] == fmt and r["id"] in joint and r["tree"]["blended"]
                        and r["tree"]["selected"] and (fmt == "i400" or
@@ -258,11 +262,11 @@ def main():
                       (CLI, DRIVER, args.avmdec, args.project_decoder)},
             "cases": cases,
         }
-        streams = METRICS / "astra-p3-gate"
+        streams = METRICS / "astra-p3-flex-gate"
         streams.mkdir(exist_ok=True)
         for name in transforms:
             (streams / (name + ".obu")).write_bytes((Path(tmp) / name / "rd.obu").read_bytes())
-        (METRICS / "astra-p3-gate.json").write_text(
+        (METRICS / "astra-p3-flex-gate.json").write_text(
             json.dumps(report, indent=2, sort_keys=True) + "\n")
         print("Quality gate PASS", report["before"], report["after"],
               "transforms:", transforms)

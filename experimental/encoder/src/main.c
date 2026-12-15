@@ -165,6 +165,20 @@ static void report_tree(const EncTreeStats *tree) {
     report_u64(tree->tx_rect);
     report_error(" tree_tx_ac16=");
     report_u64(tree->tx_ac16);
+    report_error(" tree_tx_8x16=");
+    report_u64(tree->tx_8x16);
+    report_error(" tree_tx_16x8=");
+    report_u64(tree->tx_16x8);
+    report_error(" tree_tx_wide16=");
+    report_u64(tree->tx_wide16);
+    report_error(" tree_tx_mixed=");
+    report_u64(tree->tx_mixed);
+    report_error(" tree_tx_vert=");
+    report_u64(tree->tx_vert);
+    report_error(" tree_tx_horiz=");
+    report_u64(tree->tx_horiz);
+    report_error(" tree_tx_identity=");
+    report_u64(tree->tx_identity);
 }
 
 static void report_partition_winners(

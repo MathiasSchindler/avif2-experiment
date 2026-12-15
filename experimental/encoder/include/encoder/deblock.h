@@ -11,9 +11,10 @@ typedef struct {
 } EncFilterParams;
 
 enum {
-    ENC_TX_LARGE = 1,
+    ENC_TX_WIDE = 1,
     ENC_TX_INSIDE_X = 2,
-    ENC_TX_INSIDE_Y = 4
+    ENC_TX_INSIDE_Y = 4,
+    ENC_TX_TALL = 8
 };
 
 EncStatus enc_deblock_search(

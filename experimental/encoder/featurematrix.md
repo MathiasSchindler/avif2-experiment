@@ -19,16 +19,16 @@ qindex 1..255 (default 100). Output is one independently decodable, one-tile
 closed-loop key picture in raw AV2 OBU form. Not every tool is eligible for
 every size, format or other tool combination.
 
-The [current Astra gate](metrics/astra-p3-gate.json) covers 24 Baya points
+The [current Astra gate](metrics/astra-p3-flex-gate.json) covers 24 Baya points
 (eight qindices in three formats) and 14 prepared I400 photographs. It checks
 default CLI versus core OBU bytes, active-plane SSE and actual local pixels
 versus both AVM and the project decoder. Baya has an aggregate byte budget;
 the 17 q100 images also have individual M1 byte and per-plane SSE ceilings.
 The [M2](metrics/blocky-m2-gate.json) and [M3](metrics/blocky-m3-gate.json)
 snapshots separate wider residual search from filtering. Against the
-[joint prediction baseline](metrics/astra-p2-gate.json), transform refinement
-improved two points in size, luma SSE and boundary error. SSIM improved
-on Jinan and slipped slightly on Baya. The other 36 streams were identical.
+[first transform baseline](metrics/astra-p3-gate.json), independent
+transforms improved Jinan in bytes, luma SSE, boundary error and SSIM.
+The other 37 streams were byte-identical.
 
 ## Picture structure and I/O
 
@@ -66,17 +66,18 @@ on Jinan and slipped slightly on Baya. The other 36 streams were identical.
 | Other non-DC UV prediction | Partial | On aligned inputs with both references: Paeth plus all eight directional bases in I420 and effective 90..180 degree angles in I444. Same-base delta inheritance. Smooth-family and outward 16x16 UV fail independent parity and remain disabled. |
 | Derived alpha, adaptive CfL downsampling and MHCCP | Not implemented | Explicit CfL only. |
 | Data-driven intra prediction (DIP) and intra bi-prediction (IBP) | Disabled | No search or reconstruction path. |
-| Screen-content coding | Disabled | Fixed screen-content syntax does not enable palette search, forward skip coding (FSC) or intra block copy (IntraBC). |
+| Screen-content coding | Partial | I400 can signal forward skip coding (FSC) for 8x8 identity transforms. No palette or intra block copy (IntraBC) search. |
 
 ## Transforms, coefficients and quantization
 
 | Feature | Status | Behavior and limits |
 | --- | --- | --- |
-| DCT_DCT | Implemented | Scalar forward analysis and inverse reconstruction. Luma normally uses 8x8; unsplit I400 16x16 can use skip, DC or the first eight diagonal scan positions. |
+| DCT_DCT | Implemented | Scalar forward analysis and inverse reconstruction. I400 supports 8x8 and native 8x16, 16x8 and 16x16 with up to 24 diagonal positions. |
 | Chroma transforms | Implemented | I420 uses 4x4, 4x8, 8x4 and 8x8. I444 uses 8x8, 8x16, 16x8 and 16x16. The mixed-mode search uses implicit DCT_DCT, ADST_DCT, DCT_ADST and ADST_ADST on square 8x8/16x16 UV. |
-| Transform partition search | Partial | A complete I400 16x16 leaf can replace four 8x8 transforms. Low-band 16x16 AC is limited to the fixed refinement with ordinary predictors. Color retains 8x8 Y and geometry-derived UV sizes. |
-| ADST, hybrid and flip-ADST | Partial | I400 8x8: prediction-dependent two-dimensional indices, including on rectangular leaves. One index per leaf, inferred DCT_DCT for EOB=1. See [Priority 3](docs/plan-astra.md#priority-3-transform-refinement). |
-| Identity, one-dimensional transforms, IST and CCTX | Not implemented | No identity scan search, nonzero secondary transform or cross-chroma transform search. |
+| Transform partition search | Partial | A fully visible I400 leaf with an ordinary predictor may replace two or four 8x8 transforms with a single larger DCT. Color retains 8x8 Y and geometry-derived UV sizes. |
+| ADST, hybrid and flip-ADST | Partial | I400 8x8: independent prediction-dependent indices per transform. Ordinary EOB=1 infers DCT_DCT. See [Priority 3](docs/plan-astra.md#independent-transforms-and-native-rectangles). |
+| Identity and one-dimensional transforms | Partial | I400 8x8: full identity via FSC, or Paeth with V_DCT, H_DCT or H_ADST and class-specific scans. |
+| IST and CCTX | Not implemented | No nonzero secondary transform or cross-chroma transform search. |
 | Skip, DC and AC coding | Implemented | Adaptive all-zero, EOB, base, BR, remainder and sign syntax; immediate coefficient-context commits and U-to-V skip context coupling. |
 | Residual optimization | Partial | Wide Y search adds eight magnitude-ranked positions to the initial eight, allows 12 nonzeros and magnitude 127, and refines levels by zeroing or stepping by one. UV stays at eight positions and magnitude 63. |
 | Ordinary full trellis | Not implemented | Local refinement is not a trellis. |
@@ -116,6 +117,9 @@ recursive output; `tree_angular` counts blocks using the additional predictor.
 `tree_outward`, `tree_blended` and `tree_mrl1` through `tree_mrl3` count
 overlapping subsets of those blocks. `tree_uv_directional` and `tree_uv_paeth`
 count emitted UV modes. `tree_tx_hybrid`, `tree_tx_flip` and `tree_tx_ac16`
-count emitted transform choices; `tree_tx_rect` counts non-DCT transforms
-on rectangular leaves. Other `tree_*` and `rd_candidate_*` counters describe trials,
+count emitted transform choices; `tree_tx_rect` counts non-DCT 8x8 types
+on rectangular leaves, not native rectangles. `tree_tx_8x16`, `tree_tx_16x8`,
+`tree_tx_wide16`, `tree_tx_vert`, `tree_tx_horiz` and `tree_tx_identity`
+count the corresponding emitted transforms. `tree_tx_mixed` counts leaves
+with different signaled indices. Other `tree_*` and `rd_candidate_*` counters describe trials,
 not necessarily emitted tools. See [spec notes](spec-notes/) for syntax derivations.

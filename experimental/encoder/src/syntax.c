@@ -83,6 +83,7 @@ static size_t m3_luma_mode_index(
 typedef struct {
     unsigned int line, context;
     unsigned int blend, blend_context;
+    unsigned int fsc, fsc_context;
 } EncMrl;
 
 static EncStatus write_m3_intra_mode(
@@ -111,8 +112,8 @@ static EncStatus write_m3_intra_mode(
         (mode_set != 0U && enc_range_writer_literal(
             writer, (uint32_t)(mode_index - 13U) & 15U, 4U) != ENC_OK) ||
         enc_range_writer_symbol(
-            writer, 0U,
-            enc_syntax_fsc_mode_cdf(cdfs, 0U, block_size_group),
+            writer, mrl.fsc,
+            enc_syntax_fsc_mode_cdf(cdfs, mrl.fsc_context, block_size_group),
             2U, 1) != ENC_OK ||
         (m3_directional_mode(mode) && enc_range_writer_symbol(
             writer, mrl.line, enc_syntax_mrl_index_cdf(cdfs, mrl.context),
@@ -1019,12 +1020,82 @@ static size_t ac8x8_br_context(const uint8_t *p, size_t position, int low) {
     return low && position != 0U ? context + 7U : context;
 }
 
-/* 2-D diagonal scan on an 8x8 support window. Larger transforms are
- * restricted to the first eight ranks, whose neighbor offsets fit here. */
+/* Horizontal transforms are transposed into the vertical scan. The first
+ * two rows have distinct LF contexts; the remaining rows use HF 15..19. */
+static size_t axis_context(const uint8_t *cell, size_t row, int br) {
+    unsigned int cap = (br || row < 2) ? 5U : 3U;
+    unsigned int sum = (cell[1] < cap ? cell[1] : cap) + (cell[10] < cap ? cell[10] : cap);
+    for (size_t i = 2; i <= (br ? 2U : 4U) && row + i < 8U; ++i) {
+        unsigned int v = cell[10 * i];
+        sum += v < (br ? 5U : 3U) ? v : (br ? 5U : 3U);
+    }
+    size_t ctx = (sum + 1U) >> 1;
+    if (br) return (row < 2 ? 7U : 0U) + (ctx < 6U ? ctx : 6U);
+    if (!row) return 21U + (ctx < 6U ? ctx : 6U);
+    return (row == 1U ? 28U : 15U) + (ctx < 4U ? ctx : 4U);
+}
+
+static EncStatus write_identity8(EncRangeWriter *writer, EncSyntaxCdfs *cdfs,
+                                 const int16_t *levels, size_t q, size_t bob) {
+    uint8_t base[64] = {0};
+    int8_t signs[64] = {0};
+    size_t group = q * 3U + 1U;
+    uint32_t average = 0;
+    for (size_t i = bob; i < 64U; ++i) {
+        size_t pos = ac8x8_scan[i];
+        unsigned int mag = (unsigned int)(levels[pos] < 0 ? -levels[pos] : levels[pos]);
+        unsigned int left = pos % 8 ? base[pos - 1] : 0;
+        unsigned int above = pos >= 8 ? base[pos - 8] : 0;
+        unsigned int coded = mag < 3U ? mag : 3U;
+        if (i == bob) {
+            size_t ctx = bob <= 8 ? 0 : bob <= 16 ? 1 : 2;
+            if (enc_range_writer_symbol(writer, coded - 1U,
+                    cdfs->coeff_base_bob[group * 3 + ctx], 3U, 1) != ENC_OK) return writer->status;
+        } else {
+            size_t ctx = (left < 3 ? left : 3) + (above < 3 ? above : 3);
+            if (enc_range_writer_symbol(writer, coded,
+                    cdfs->coeff_base_idtx[group * 7 + ctx], 4U, 1) != ENC_OK) return writer->status;
+        }
+        if (coded == 3U) {
+            size_t ctx = (left < 5 ? left : 5) + (above < 5 ? above : 5);
+            unsigned int br = mag < 6U ? mag - 3U : 3U;
+            if (enc_range_writer_symbol(writer, br,
+                    cdfs->coeff_br_idtx[group * 7 + (ctx < 6 ? ctx : 6)], 4U, 1) != ENC_OK)
+                return writer->status;
+            coded += br;
+        }
+        base[pos] = (uint8_t)coded;
+    }
+    for (size_t i = bob; i < 64U; ++i) {
+        size_t pos = ac8x8_scan[i];
+        if (!base[pos]) continue;
+        int score = (pos % 8 ? signs[pos - 1] : 0) + (pos >= 8 ? signs[pos - 8] : 0) +
+                    (pos >= 8 && pos % 8 ? signs[pos - 9] : 0);
+        size_t ctx = score > 2 ? 5 : score < -2 ? 6 : score > 0 ? 1 : score < 0 ? 2 : 0;
+        if (base[pos] > 3 && ctx) ctx += 2;
+        signs[pos] = levels[pos] < 0 ? -1 : 1;
+        if (enc_range_writer_symbol(writer, levels[pos] < 0,
+                cdfs->idtx_sign[group * 9 + ctx], 2U, 1) != ENC_OK) return writer->status;
+        if (base[pos] == 6U) {
+            uint32_t remainder = (uint32_t)(signs[pos] * levels[pos]) - 6U;
+            if (enc_range_writer_coeff_remainder(writer, remainder, average) != ENC_OK)
+                return writer->status;
+            average = (average + remainder) >> 1;
+        }
+    }
+    return ENC_OK;
+}
+
+enum { SCAN_DIAGONAL, SCAN_AXIS, SCAN_FSC, SCAN_LOW_BAND };
+
+/* The first 24 diagonal ranks fit in the same 8x8 window for all sizes. */
 static EncStatus write_luma_tx_coeff(
         EncRangeWriter *writer, EncSyntaxCdfs *cdfs, const int16_t *levels,
         size_t skip_context, size_t sign_context, size_t q_context,
-        uint16_t *secondary_tx_cdf, unsigned int tx_token, size_t tx_size) {
+        uint16_t *secondary_tx_cdf, unsigned int tx_token, size_t area, int scan) {
+        size_t tx_size = area == 64U ? 1U : 2U;
+        int axis = scan == SCAN_AXIS;
+        int fsc = scan == SCAN_FSC;
         static const uint8_t group_start[9U] = {0U, 1U, 2U, 3U, 5U, 9U, 17U, 33U, 65U};
         static const uint8_t offset_bits[9U] = {0U, 0U, 0U, 1U, 2U, 3U, 4U, 5U, 6U};
         int last = -1;
@@ -1034,8 +1105,9 @@ static EncStatus write_luma_tx_coeff(
         /* These CDFs occur once per transform. In an isolated rate trial
          * their updates would immediately be undone without another read. */
         int persist = !writer->tell_only;
-        for (scan_index = tx_size == 2U ? 7 : 63; scan_index >= 0; --scan_index) {
-            if (levels[ac8x8_scan[scan_index]] != 0) {
+        int max_rank = scan == SCAN_LOW_BAND ? 8 : tx_size == 2U ? 23 : 63;
+        for (scan_index = max_rank; scan_index >= 0; --scan_index) {
+            if (levels[axis ? scan_index : ac8x8_scan[fsc ? 63 - scan_index : scan_index]]) {
                 last = scan_index;
                 break;
             }
@@ -1044,7 +1116,7 @@ static EncStatus write_luma_tx_coeff(
         if (enc_range_writer_symbol(
                 writer, last < 0 ? 1U : 0U,
                 enc_syntax_txb_skip_cdf(
-                    cdfs, q_context, 0U, tx_size, skip_context),
+                    cdfs, q_context, fsc, tx_size, fsc ? 9U : skip_context),
                 2U, persist) != ENC_OK || last < 0) {
             return enc_range_writer_status(writer);
         }
@@ -1056,7 +1128,8 @@ static EncStatus write_luma_tx_coeff(
             while (point + 1U < 9U && group_start[point + 1U] <= eob) ++point;
             if (enc_range_writer_symbol(
                     writer, point - 1U,
-                    tx_size == 2U ? enc_syntax_eob_pt_256_cdf(cdfs, q_context, 0U) :
+                    area == 128U ? cdfs->chroma_eob_pt_128[q_context * 3U] :
+                    area == 256U ? enc_syntax_eob_pt_256_cdf(cdfs, q_context, 0U) :
                                     enc_syntax_eob_pt_64_cdf(cdfs, q_context, 0U),
                     tx_size == 2U ? 8U : 7U, persist) != ENC_OK) {
                 return enc_range_writer_status(writer);
@@ -1076,29 +1149,32 @@ static EncStatus write_luma_tx_coeff(
                     bits - 1U) != ENC_OK) {
                 return enc_range_writer_status(writer);
             }
+            if (fsc) return write_identity8(writer, cdfs, levels, q_context, 64U - eob);
             if (eob > 1U &&
                 enc_range_writer_symbol(
                     writer, tx_token,
-                    enc_syntax_intra_tx_type_set1_cdf(cdfs, tx_size),
+                    enc_syntax_intra_tx_type_set1_cdf(cdfs, area == 256U ? 2U : 1U),
                     7U, persist) != ENC_OK) {
                 return enc_range_writer_status(writer);
             }
-            if (eob > 1U && eob <= 20U && tx_token <= 1U && secondary_tx_cdf != 0 &&
+            if (eob > 1U && eob <= (area == 64U || tx_token == 1U ? 20U : 32U) &&
+                tx_token <= 1U && secondary_tx_cdf != 0 &&
                 enc_range_writer_symbol(
                     writer, 0U, secondary_tx_cdf, 4U, 1) != ENC_OK) {
                 return enc_range_writer_status(writer);
             }
         }
         for (scan_index = last; scan_index >= 0; --scan_index) {
-            size_t position = ac8x8_scan[scan_index];
+            size_t position = axis ? (size_t)scan_index : ac8x8_scan[scan_index];
             uint8_t *cell = base_levels + position + 2U * (position / 8U);
             int level = levels[position];
             unsigned int magnitude = (unsigned int)(level < 0 ? -level : level);
-            int low = ac8x8_is_lf(position);
+            int low = axis ? position < 16U : ac8x8_is_lf(position);
             unsigned int coded;
             if (scan_index == last) {
                 size_t context = scan_index == 0 ? 0U :
-                    scan_index <= 8 ? 1U : scan_index <= 16 ? 2U : 3U;
+                    (size_t)scan_index <= area / 8U ? 1U :
+                    (size_t)scan_index <= area / 4U ? 2U : 3U;
                 if (low) {
                     unsigned int symbol = magnitude - 1U;
                     if (symbol > 4U) symbol = 4U;
@@ -1113,7 +1189,8 @@ static EncStatus write_luma_tx_coeff(
                     if (coded > 4U) {
                         unsigned int br = magnitude - coded;
                         size_t br_context =
-                            ac8x8_br_context(cell, position, 1);
+                            axis ? axis_context(cell, position / 8U, 1) :
+                                   ac8x8_br_context(cell, position, 1);
                         if (br > 3U) br = 3U;
                         if (enc_range_writer_symbol(
                                 writer, br,
@@ -1148,7 +1225,8 @@ static EncStatus write_luma_tx_coeff(
                     }
                 }
             } else if (low) {
-                size_t context = ac8x8_base_context(cell, position, 1);
+                size_t context = axis ? axis_context(cell, position / 8U, 0) :
+                                        ac8x8_base_context(cell, position, 1);
                 unsigned int symbol = magnitude > 5U ? 5U : magnitude;
                 if (enc_range_writer_symbol(
                         writer, symbol,
@@ -1160,7 +1238,7 @@ static EncStatus write_luma_tx_coeff(
                 coded = symbol;
                 if (symbol > 4U) {
                     unsigned int br = magnitude - coded;
-                    size_t br_context = ac8x8_br_context(
+                    size_t br_context = axis ? axis_context(cell, position / 8U, 1) : ac8x8_br_context(
                         cell, position, 1);
                     if (br > 3U) br = 3U;
                     if (enc_range_writer_symbol(
@@ -1173,7 +1251,8 @@ static EncStatus write_luma_tx_coeff(
                     coded += br;
                 }
             } else {
-                size_t context = ac8x8_base_context(cell, position, 0);
+                size_t context = axis ? axis_context(cell, position / 8U, 0) :
+                                        ac8x8_base_context(cell, position, 0);
                 unsigned int symbol = magnitude > 3U ? 3U : magnitude;
                 if (enc_range_writer_symbol(
                         writer, symbol,
@@ -1185,7 +1264,7 @@ static EncStatus write_luma_tx_coeff(
                 coded = symbol;
                 if (symbol > 2U) {
                     unsigned int br = magnitude - coded;
-                    size_t br_context = ac8x8_br_context(
+                    size_t br_context = axis ? axis_context(cell, position / 8U, 1) : ac8x8_br_context(
                         cell, position, 0);
                     if (br > 3U) br = 3U;
                     if (enc_range_writer_symbol(
@@ -1201,17 +1280,17 @@ static EncStatus write_luma_tx_coeff(
             *cell = (uint8_t)coded;
         }
         for (scan_index = last; scan_index >= 0; --scan_index) {
-            size_t position = ac8x8_scan[scan_index];
+            size_t position = axis ? (size_t)scan_index : ac8x8_scan[scan_index];
             int level = levels[position];
             unsigned int magnitude =
                 level < 0 ? (unsigned int)(-level) : (unsigned int)level;
-            unsigned int threshold = ac8x8_is_lf(position) ? 8U : 6U;
+            unsigned int threshold = (axis ? position < 16U : ac8x8_is_lf(position)) ? 8U : 6U;
             if (magnitude == 0U) continue;
-            if (position == 0U) {
+            if (position == 0U || (axis && position < 8U)) {
                 if (enc_range_writer_symbol(
                         writer, level < 0 ? 1U : 0U,
                         enc_syntax_dc_sign_cdf(
-                            cdfs, q_context, 0U, 0U, sign_context),
+                            cdfs, q_context, 0U, 0U, position ? 0U : sign_context),
                         2U, persist) != ENC_OK) {
                     return enc_range_writer_status(writer);
                 }
@@ -1237,26 +1316,27 @@ static EncStatus write_ac8x8_coeff(
     size_t skip_context, size_t sign_context, size_t q_context,
     uint16_t *secondary_tx_cdf) {
     return write_luma_tx_coeff(writer, cdfs, levels, skip_context,
-                               sign_context, q_context, secondary_tx_cdf, 0U, 1U);
+                               sign_context, q_context, secondary_tx_cdf, 0U, 64U, SCAN_DIAGONAL);
 }
 
-static EncStatus write_ac16x16_coeff(
+static EncStatus write_large_coeff(
     EncRangeWriter *writer, EncSyntaxCdfs *cdfs, const int16_t *levels,
-    size_t skip_context, size_t sign_context, size_t q_context, int paeth) {
+    size_t skip_context, size_t sign_context, size_t q_context,
+    size_t width, size_t height, uint16_t *secondary) {
     int16_t window[64] = {0};
-    for (size_t i = 0; i < 256; ++i) {
+    for (size_t i = 0; i < width * height; ++i) {
         if (!levels[i]) continue;
-        size_t row = i / 16U, col = i % 16U;
-        if (row + col > 3U || (row + col == 3U && row < 2U)) return ENC_INVALID_ARGUMENT;
+        size_t row = i / width, col = i % width;
+        if (row + col > 6U || (row + col == 6U && row < 4U)) return ENC_INVALID_ARGUMENT;
         window[row * 8U + col] = levels[i];
     }
     return write_luma_tx_coeff(writer, cdfs, window, skip_context, sign_context,
-        q_context, paeth ? 0 : cdfs->secondary_tx16, 0U, 2U);
+        q_context, secondary, 0U, width * height, SCAN_DIAGONAL);
 }
 
-EncStatus enc_ac8x8_trial_rate(
+static EncStatus trial_rate(
     EncSyntaxCdfs *cdfs, const int16_t levels[64U], size_t q_context,
-    size_t skip_context, size_t sign_context, unsigned int tx_token, size_t *tell_bits) {
+    size_t skip_context, size_t sign_context, unsigned int tx_token, size_t *tell_bits, int scan) {
     /* At most base + BR per position, skip, EOB, extra, TX type and sign. */
     EncCdfChange changes[2U * 64U + 5U];
     EncRangeWriter writer;
@@ -1270,11 +1350,23 @@ EncStatus enc_ac8x8_trial_rate(
     writer.changes = changes;
     writer.change_capacity = sizeof(changes) / sizeof(changes[0U]);
     status = write_luma_tx_coeff(
-        &writer, cdfs, levels, skip_context, sign_context, q_context, 0, tx_token, 1U);
+        &writer, cdfs, levels, skip_context, sign_context, q_context, 0, tx_token, 64U, scan);
     enc_range_writer_undo_cdfs(&writer);
     if (status != ENC_OK) return status;
     *tell_bits = enc_range_writer_tell(&writer);
     return ENC_OK;
+}
+
+EncStatus enc_ac8x8_trial_rate(
+    EncSyntaxCdfs *cdfs, const int16_t levels[64U], size_t q_context,
+    size_t skip_context, size_t sign_context, unsigned int tx_token, size_t *tell_bits) {
+    return trial_rate(cdfs, levels, q_context, skip_context, sign_context,
+                      tx_token, tell_bits, SCAN_DIAGONAL);
+}
+
+EncStatus enc_ac8x8_sparse_rate(EncSyntaxCdfs *cdfs, const int16_t levels[64],
+    size_t q_context, unsigned int tx_token, size_t *tell_bits) {
+    return trial_rate(cdfs, levels, q_context, 0U, 0U, tx_token, tell_bits, SCAN_LOW_BAND);
 }
 
 EncStatus enc_ac8x8_coeff_rate(
@@ -2090,7 +2182,8 @@ typedef struct {
 typedef struct {
     EncAc8x8RdTile *tile;
     EncRangeWriter writer;
-    EncCdfChange changes[4U * (2U * 64U + 6U) + 32U];
+    /* FSC can adapt a base, range and sign row per coefficient. */
+    EncCdfChange changes[4U * (3U * 64U + 6U) + 32U];
     EncM3TileState state;
     uint8_t bytes[ENC_AC8X8_RD_TRANSACTION_BYTES];
     size_t tail_offset;
@@ -2106,7 +2199,7 @@ typedef struct {
 
 static EncStatus m3_rd_write_leaf(
     EncM3TileState *state, uint8_t token,
-    const int16_t *levels, size_t transform_count, uint8_t shape,
+    const int16_t *levels, size_t transform_count, uint16_t shape,
     size_t block_x, size_t block_y,
     size_t block_width, size_t block_height) {
     size_t block_size_group =
@@ -2119,22 +2212,23 @@ static EncStatus m3_rd_write_leaf(
     size_t tx = 0U;
     size_t tx_y;
     size_t tx_x;
-    unsigned int tx_token = shape >> ENC_RD_TX_SHIFT;
+    uint16_t packed_shape = shape;
+    int fsc = (shape & ENC_RD_IDENTITY) != 0;
     shape &= ENC_RD_LAYOUT_MASK;
-    if (tx_token > 6U || (tx_token && shape != 0U && shape != ENC_RD_BLEND8)) {
+    if ((fsc && packed_shape != ENC_RD_IDENTITY) ||
+        ((shape == 1U || shape == ENC_RD_ADST8) && packed_shape != shape)) {
         return ENC_INVALID_ARGUMENT;
     }
-    int single_16 =
-        shape == 1U && block_width == 16U && block_height == 16U;
+    int single = shape == 1U && transform_count > 1U;
     EncStatus status;
-    if ((shape != 0U && shape != ENC_RD_ADST8 && shape != ENC_RD_BLEND8 && !single_16) ||
+    if ((shape == 1U && !single) ||
         transform_count != (block_width / 8U) * (block_height / 8U) ||
         transform_count == 0U || transform_count > 4U) {
         return ENC_INVALID_ARGUMENT;
     }
     unsigned int line = enc_directional_line(token);
-    EncMrl mrl = {line, 0U, shape == ENC_RD_BLEND8, 0U};
-    if (line > 3U || (!line && mrl.blend)) return ENC_INVALID_ARGUMENT;
+    EncMrl mrl = {.line = line, .blend = shape == ENC_RD_BLEND8, .fsc = fsc};
+    if (line > 3U || (!line && mrl.blend) || (line && fsc)) return ENC_INVALID_ARGUMENT;
     size_t column = block_x / 4U;
     size_t row = (block_y / 4U) % 16U;
     /* add_neighbor takes the first two available positions in this SB row.
@@ -2143,14 +2237,18 @@ static EncStatus m3_rd_write_leaf(
                     row ? state->mode_above[column] : 0;
     uint8_t second = row ? state->mode_above[column + block_width / 4U - 1U] :
                      block_x ? state->mode_left[row] : 0;
-    mrl.context = (first >= 64U) + (second >= 64U);
-    mrl.blend_context = (first >= 128U) + (second >= 128U);
+    /* The top two bits hold mutually exclusive line, blend and FSC usage. */
+    first >>= 6;
+    second >>= 6;
+    mrl.context = (first == 1 || first == 2) + (second == 1 || second == 2);
+    mrl.blend_context = (first == 2) + (second == 2);
+    mrl.fsc_context = (first == 3) + (second == 3);
     packed_mode = m3_commit_leaf_mode(
         state, (uint8_t)(token - line * ENC_DIRECTIONAL_COUNT),
         block_x, block_y, block_width, block_height);
     if (packed_mode == UINT32_MAX) return ENC_INVALID_ARGUMENT;
-    if (line) {
-        uint8_t usage = mrl.blend ? 128U : 64U;
+    if (line || fsc) {
+        uint8_t usage = fsc ? 192U : mrl.blend ? 128U : 64U;
         for (size_t i = 0; i < block_width / 4U; ++i) state->mode_above[column + i] |= usage;
         for (size_t i = 0; i < block_height / 4U; ++i) state->mode_left[row + i] |= usage;
     }
@@ -2162,26 +2260,26 @@ static EncStatus m3_rd_write_leaf(
     if (status != ENC_OK) return status;
     if (enc_range_writer_symbol(
             state->writer,
-            single_16 ? 0U :
+            single ? 0U :
                 block_width != 8U || block_height != 8U ? 1U : 0U,
             enc_syntax_tx_do_partition_cdf(
-                state->cdfs, 0U, 0U, tx_size_group),
+                state->cdfs, fsc, 0U, tx_size_group),
             2U, 1) != ENC_OK) {
         return enc_range_writer_status(state->writer);
     }
-    if (!single_16 && (block_width != 8U || block_height != 8U) &&
+    if (!single && (block_width != 8U || block_height != 8U) &&
         enc_range_writer_symbol(
             state->writer,
             block_width == block_height ? 0U :
             block_width == 8U ? 1U : 2U,
             enc_syntax_tx_partition_type_cdf(
-                state->cdfs, 0U, 0U,
+                state->cdfs, fsc, 0U,
                 block_width == block_height ? 3U :
                 block_width == 8U ? 1U : 2U),
             7U, 1) != ENC_OK) {
         return enc_range_writer_status(state->writer);
     }
-    if (single_16) {
+    if (single) {
         size_t skip_context;
         size_t sign_context;
         size_t column = block_x / 4U;
@@ -2191,20 +2289,23 @@ static EncStatus m3_rd_write_leaf(
         m3_large_coeff_context(
             state, block_x, block_y, block_width, block_height,
             &skip_context, &sign_context);
-        status = write_ac16x16_coeff(
+        uint16_t *secondary = block_width == block_height ?
+            state->cdfs->secondary_tx16 : state->secondary_tx_cdf;
+        status = write_large_coeff(
             state->writer, state->cdfs, levels, skip_context,
-            sign_context, state->q_context, (packed_mode & 63U) == 4U);
+            sign_context, state->q_context, block_width, block_height,
+            (packed_mode & 63U) == 4U ? 0 : secondary);
         if (status != ENC_OK) return status;
-        value = m3_cul_level(levels, 256U);
+        value = m3_cul_level(levels, block_width * block_height);
         for (index = column;
-             index < column + 4U && index < ENC_M3_MAX_MI_COLUMNS;
+             index < column + block_width / 4U && index < ENC_M3_MAX_MI_COLUMNS;
              ++index) {
             state->coeff_above[index] = value;
         }
-        for (index = row; index < row + 4U && index < 16U; ++index) {
+        for (index = row; index < row + block_height / 4U && index < 16U; ++index) {
             state->coeff_left[index] = value;
         }
-        state->level_index += 4U;
+        state->level_index += transform_count;
         return ENC_OK;
     }
     for (tx_y = 0U; tx_y < block_height; tx_y += 8U) {
@@ -2214,11 +2315,26 @@ static EncStatus m3_rd_write_leaf(
             m3_coeff_context(
                 state, block_x + tx_x, block_y + tx_y,
                 block_width, block_height, &skip_context, &sign_context);
+            unsigned int tx_token = enc_rd_tx_token(packed_shape, tx);
+            if (tx_token > 6U) return ENC_INVALID_ARGUMENT;
+            int axis = (packed_mode & 63U) == 4U && tx_token >= 4U;
+            int16_t transposed[64];
+            const int16_t *coeff = levels + tx * 64U;
+            if (axis) {
+                /* EOB=1 infers DCT_DCT, including the DC base-range context. */
+                size_t last = 63;
+                while (last && !coeff[last]) --last;
+                if (!last) axis = 0;
+            }
+            if (axis && tx_token != 4U) {
+                for (size_t i = 0; i < 64; ++i) transposed[i] = coeff[i % 8 * 8 + i / 8];
+                coeff = transposed;
+            }
             status = write_luma_tx_coeff(
-                state->writer, state->cdfs, levels + tx * 64U, skip_context,
+                state->writer, state->cdfs, coeff, skip_context,
                 sign_context, state->q_context,
                 (packed_mode & 63U) == 4U ? 0 : state->secondary_tx_cdf,
-                shape == ENC_RD_ADST8 ? 1U : tx_token, 1U);
+                tx_token, 64U, fsc ? SCAN_FSC : axis ? SCAN_AXIS : SCAN_DIAGONAL);
             if (status != ENC_OK) return status;
             m3_commit_coeff_context(
                 state, block_x + tx_x, block_y + tx_y,
@@ -2315,7 +2431,7 @@ static EncStatus m3_rd_end_trial(
 
 static EncStatus m3_rd_transaction_trial(
     void *transaction, uint8_t mode,
-    const int16_t *levels, size_t transform_count, uint8_t shape,
+    const int16_t *levels, size_t transform_count, uint16_t shape,
     size_t *tell_bits) {
     EncAc8x8RdTransaction *trial = (EncAc8x8RdTransaction *)transaction;
     EncStatus status;
@@ -2335,6 +2451,8 @@ int enc_ac8x8_rd_smooth_edge(const void *transaction) {
      * of the prediction block, even for its later transforms. */
     uint8_t left = trial->block_x ? state->mode_left[(trial->block_y / 4U) % 16U] : 0;
     uint8_t above = trial->block_y ? state->mode_above[trial->block_x / 4U] : 0;
+    left &= 63U;
+    above &= 63U;
     return (left >= 1U && left <= 3U) || (above >= 1U && above <= 3U);
 }
 
@@ -2347,7 +2465,7 @@ EncStatus enc_ac8x8_rd_transaction_trial(
 }
 
 EncStatus enc_partition_rd_transaction_trial(
-    void *transaction, uint8_t mode, uint8_t shape,
+    void *transaction, uint8_t mode, uint16_t shape,
     int16_t levels[4U][64U], size_t *tell_bits) {
     EncAc8x8RdTransaction *trial =
         (EncAc8x8RdTransaction *)transaction;
@@ -2367,7 +2485,7 @@ static EncStatus m3_rd_select_and_write(
     EncAc8x8RdTransaction transaction;
     int16_t levels[4U][64U] = {{0}};
     uint8_t mode = 0U;
-    uint8_t shape = 0U;
+    uint16_t shape = 0U;
     size_t transform_count = (block_width / 8U) * (block_height / 8U);
     size_t tx;
     size_t coefficient;
@@ -2388,7 +2506,7 @@ static EncStatus m3_rd_select_and_write(
               tile->opaque, &transaction, block_x, block_y,
               block_width, block_height, &mode, levels);
     if (status != ENC_OK) return status;
-    if (shape == 1U && (block_width != 16U || block_height != 16U)) {
+    if (shape == 1U && transform_count == 1U) {
         return ENC_INVALID_ARGUMENT;
     }
     for (tx = transform_count; tx < 4U; ++tx) {

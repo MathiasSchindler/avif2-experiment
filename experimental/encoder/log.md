@@ -2000,3 +2000,27 @@ prepared images begin at 896x424, so all remain explicit unsupported cases.
   [Full photographs](docs/plan-astra.md#priority-3-transform-refinement)
   were 1.19x to 1.34x faster. Summed parallel case times fell from 448.58
   to 352.89 s; these are not elapsed suite times.
+
+## 2026-12-15 — Astra P3: independent transforms, native rectangles and identity
+
+- The [flexible transform pass](docs/plan-astra.md#independent-transforms-and-native-rectangles)
+  prices independent 8x8 indices with reconstructed siblings, trials Paeth
+  with a single transformed axis and FSC with full identity, and searches
+  24 scan positions on 8x16, 16x8 and 16x16 DCTs.
+- The old cosine-derived DCT16 differed from the normative integer matrix
+  on rows 4 and 12. Replaced it with the checked attachment. Dense FSC
+  needed three adaptive rows per coefficient rather than two; increased
+  the rollback journal and added a dense rollback regression.
+- [Gate](metrics/astra-p3-flex-gate.json): 38/38 exact. Jinan saved 82 bytes
+  and 480,674 Y SSE, increased SSIM by 0.001459 and reduced boundary SSE by
+  4,543. The other 37 streams stayed identical. All 30 new winners from
+  320 probes passed three-way pixel checks. All 112 controlled coefficient
+  streams and 54 extra qindex and boundary probes also matched. The 47
+  focused integration tests and hosted ASan/UBSan checks passed.
+- Extended the eight-position rate cache to mixed transform types and
+  bounded the sparse EOB scan at rank eight. Stop a trial once partial
+  SSE exceeds its ceiling, and skip
+  redundant products on identity axes. On the locked Jinan crop the initial
+  new pass took 1.53 s, the optimized version 1.49 s and the previous
+  encoder 1.44 s. Summed parallel case times rose from 352.89 to 370.58 s.
+  The roadmap records paired full-image timings and the targeted wins.

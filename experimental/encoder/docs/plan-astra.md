@@ -44,7 +44,7 @@ comparable bytes. Do not infer frequency or benefit from an enable flag.
 | ---: | --- | --- |
 | 1 | General adaptive partitioning | Bounded recursive search verified for I400, I420 and I444; see below. |
 | 2 | Complete directional prediction, MRLS and chroma modes | Bounded joint search verified in all three formats. UV Smooth and outward 16x16 UV remain excluded by parity; see below. |
-| 3 | Broader transform sizes and types | I400 8x8 hybrid/flip choices and low-band 16x16 AC verified. Native rectangular luma transforms and identity remain open. |
+| 3 | Broader transform sizes and types | Bounded I400 search verified: independent 8x8 choices, 8x16/16x8 and wider 16x16 AC, one-axis transforms and full identity. |
 | 4 | Better coefficient optimization and trellis search | Compare a bounded ordinary trellis with existing zero/adjacent-level refinement. Cross-check tiny cases against exhaustive rate and distortion. |
 | 5 | DIP and IBP | Implement data-driven and bi-directional intra predictors separately; verify their references, syntax, edge handling and incremental wins. |
 | 6 | TCQ and parity hiding | Add normative state transitions and parity constraints independently of ordinary trellis optimization. Test valid combinations, sign boundaries and tool-off decisions. |
@@ -53,7 +53,7 @@ comparable bytes. Do not infer frequency or benefit from an enable flag.
 | 9 | Advanced CfL, MHCCP and CCTX | Extend explicit CfL with adaptive subsampling and derived prediction; trial multi-hypothesis prediction and cross-chroma transforms separately. Check Y invariance and both UV planes. |
 | 10 | Complete deblocking, CDEF and restoration | Extend fixed-grid filters to mixed trees, edges, color and plane deltas. Add secondary strengths, custom Wiener taps, pixel-classified and switchable restoration with stage-by-stage parity. |
 | 11 | CCSO and GDF | Add cross-component sample offset and guided filtering independently, then verify the normative filter order and combined output on sharp edges. |
-| 12 | Palette, FSC and IntraBC | Test indexed graphics, transform-skip-like residuals and repeated patterns. Prove block-copy references are already reconstructed and legal. |
+| 12 | Palette, FSC and IntraBC | Extend P3's 8x8 forward skip coding (FSC) to screen-content search. Test indexed graphics and prove block-copy references are already reconstructed and legal. |
 | 13 | Lossless encoding | Admit qindex zero with lossless transforms, syntax and filter constraints. Require decoded pixels identical to source, including odd chroma extents. |
 | 14 | Segmentation and extended segmentation | Start with non-temporal segment maps and ALT_Q, then matrix selection and mixed lossless regions. Verify segment boundaries and dependencies on 7, 8 and 13. |
 | 15 | Larger superblocks and multiple tiles | Add 128/256 geometries and independent tile state with bounded workspace. Check uniform and nonuniform layouts, context resets and both filter-boundary policies. |
@@ -250,7 +250,7 @@ these are not elapsed suite times.
 
 ## Priority 3: transform refinement
 
-**Status: first I400 increment verified.** The [transform gate](../metrics/astra-p3-gate.json)
+**Status: bounded I400 scope complete.** The first [transform gate](../metrics/astra-p3-gate.json)
 uses the [joint prediction report](../metrics/astra-p2-gate.json) as its
 incumbent. The default retains the complete earlier stream and adds:
 
@@ -260,7 +260,7 @@ incumbent. The default retains the complete earlier stream and adds:
    compete the other legal two-dimensional 8x8 indices. The selected
    index is shared within a prediction leaf; each transform still infers
    DCT_DCT for EOB=1. Both square and rectangular prediction leaves can
-   use the new types. There is no 8x16 or 16x8 luma transform yet.
+   use these types. This first pass still subdivides rectangles into 8x8 transforms.
 2. **Fixed tree.** If the adaptive trial did not emit a hybrid or flipped
    transform, reuse the fixed extended-angle predictions. On full 16x16
    leaves with an ordinary predictor and an AC incumbent, also trial
@@ -300,10 +300,70 @@ OBU checked against its report:
 
 Peak caller workspace stayed at 34,691,392 bytes. The static CLI grew
 from 307,160 to 393,448 bytes. The [log](../log.md) records the compiler
-and kernel comparisons. Next: actual rectangular luma transforms,
-broader large-block AC, per-transform choices and identity/one-dimensional
-scan classes. The Paeth indices that imply one-dimensional transforms are
-not candidates in this increment.
+and kernel comparisons.
+
+### Independent transforms and native rectangles
+
+The [final P3 gate](../metrics/astra-p3-flex-gate.json) uses the first P3
+report as its baseline. One additional I400 candidate reuses the adaptive
+prediction tree. It retains the previous complete stream on ties or if
+either bytes or active-pixel SSE increases.
+
+- **Independent 8x8 choices.** Starting with DCT, visit up to four
+  transforms per prediction leaf in reconstruction order. Change one
+  index at a time, rebuilding later predictors and pricing the entire leaf
+  from the same entropy state. Keep only strict prefix byte savings at
+  no higher leaf SSE. This is a bounded greedy search, not a Cartesian
+  product of all transform choices.
+- **Native rectangles and more AC.** A fully visible 8x16, 16x8 or 16x16
+  leaf with an ordinary predictor and an AC incumbent can use one DCT
+  instead of two or four 8x8 transforms. Search the first 24 diagonal
+  positions, up from eight on 16x16. Signal the actual transform size,
+  including the 128-coefficient EOB alphabet on rectangles. Deblocking
+  uses independent horizontal and vertical spans.
+- **One-axis and identity.** Paeth indices 4, 5 and 6 use vertical DCT,
+  horizontal DCT and horizontal ADST respectively, with identity on
+  the other axis. They use row/column scans and class-specific contexts.
+  The encoder can trial Paeth jointly with an axis even if Paeth lost
+  the DCT competition. For full identity, signal FSC on a leaf without
+  extra reference lines and code its 8x8 transforms in forward order.
+  Ordinary EOB=1 transforms still infer DCT_DCT; FSC does not.
+
+On the 38-case gate only Jinan q100 changed. It used **244 mixed-index
+leaves** and four 16x16 blocks with coefficients beyond the previous band.
+Bytes fell from 24,278 to 24,196; Y SSE from 166,003,244 to 165,522,570;
+boundary SSE from 41,069,485 to 41,064,942. SSIM rose from 0.726310 to
+0.727768. The other 37 streams were byte-identical. No natural-image
+win for native rectangles, identity or one-axis selection is claimed.
+
+The [production regressions](../tests/test_ac8x8_production.py) cover
+these additional emitted cases against the earlier CLI:
+
+| Fixture | qindex | Bytes before / after | Y SSE before / after | Emitted |
+| --- | ---: | ---: | ---: | --- |
+| Odd 113x83 diagonal | 60 | 1,079 / 1,048 | 5,326,117 / 5,190,954 | 24 mixed leaves |
+| Alternating bands | 60 | 355 / 352 | 144 / 144 | One 8x16 and five 16x8 |
+| Alternating bands | 145 | 155 / 118 | 52,224 / 4,608 | 36 wider-band 16x16 |
+| Vertical lines | 50 | 559 / 384 | 1,803,704 / 31,944 | 144 vertical |
+| Horizontal lines | 50 | 512 / 392 | 1,822,984 / 31,944 | 144 horizontal |
+| Sparse impulses | 35 | 582 / 405 | 570,395 / 144 | 144 identity |
+
+Serial CLI measurements in old/new/new/old order, two-run means with
+each output hash verified:
+
+| Input | qindex | First P3 | Final P3 |
+| --- | ---: | ---: | ---: |
+| Hong Kong Harbour I400 | 100 | 7.44 s | 7.95 s |
+| Jinan Grand Theater I400 | 100 | 13.66 s | 14.21 s |
+| Pastel Chalks I400 | 100 | 5.78 s | 5.90 s |
+| Baya I420 | 80 | 9.78 s | 9.85 s |
+| Baya I444 | 80 | 10.81 s | 10.87 s |
+
+The static CLI grew from 393,448 to 409,112 bytes. Peak caller workspace
+stayed at 34,691,392 bytes; the bounded stack journal grew to accommodate
+identity sign updates. Larger transforms, exhaustive combinations and
+extending these luma trials to color are not part of this admission.
+Priority 4 is ordinary coefficient trellis search.
 
 ## Running the gates
 

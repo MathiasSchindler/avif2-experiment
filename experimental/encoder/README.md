@@ -106,8 +106,10 @@ UV Smooth and outward 16x16 UV remain excluded. See
 [Astra](docs/plan-astra.md#joint-prediction-and-secondary-reference-lines)
 for eligibility, exclusions and timings.
 I400 then reuses prediction decisions for [transform refinement](docs/plan-astra.md#priority-3-transform-refinement).
-An 8x8 transform can combine DCT, ADST and flip-ADST kernels on the two
-axes. A full fixed 16x16 leaf can also use low-frequency DCT AC.
+Each 8x8 transform can independently combine DCT, ADST and flip-ADST.
+Paeth can also use a one-axis transform. Full identity uses forward skip
+coding. Eligible full leaves can trial a native 8x16, 16x8 or 16x16 DCT
+with up to 24 diagonal coefficients.
 `--search partition-rd` remains available for the small partition probes.
 Tiny color inputs with an axis of
 8 pixels or less use the bounded syntax path. `--search off` remains DC-only.
@@ -120,8 +122,12 @@ through `tree_mrl3` count its outward and nonzero-line choices.
 `tree_blended`, `tree_uv_directional` and `tree_uv_paeth` count emitted
 blends, chroma directions and chroma Paeth blocks. `tree_tx_hybrid`,
 `tree_tx_flip` and `tree_tx_ac16` count emitted mixed DCT/ADST, flipped
-and low-band 16x16 AC transforms. `tree_tx_rect` counts non-DCT 8x8
-transforms on rectangular prediction leaves. Other `tree_*`
+and 16x16 AC transforms. `tree_tx_rect` counts non-DCT 8x8 choices on
+rectangular leaves; `tree_tx_8x16` and `tree_tx_16x8` count native rectangles.
+`tree_tx_wide16` counts 16x16 blocks using more than the initial scan band.
+`tree_tx_mixed` counts leaves with different signaled indices.
+`tree_tx_vert`, `tree_tx_horiz` and `tree_tx_identity` count one-axis
+and full identity transforms. Other `tree_*`
 fields describe the recursive candidate even when the incumbent won.
 `rd_broad_selected`, `adst_blocks`, `deblock_mask`,
 `cdef_strength`, `restoration_units`, and `cfl_blocks` describe emitted tools
@@ -136,10 +142,10 @@ make -C experimental/encoder blocky-quality-gate \
   PROJECT_DECODER="$PWD/build/host-debug/av2heif-decoder"
 ```
 
-The [quality report](metrics/astra-p3-gate.json) compares default CLI
+The [quality report](metrics/astra-p3-flex-gate.json) compares default CLI
 output with a separate core encode and checks the actual local pixels
 against both decoders. It reuses unchanged streams from the
-[joint prediction baseline](metrics/astra-p2-gate.json) and earlier gates.
+[first transform baseline](metrics/astra-p3-gate.json) and earlier gates.
 The eight-qindex Baya budget is aggregate, **not**
 a per-image byte cap. The 17 q100 comparisons also enforce individual
 M1 byte and per-plane SSE ceilings.

@@ -67,6 +67,10 @@ EncStatus enc_syntax_cdfs_init(EncSyntaxCdfs *cdfs) {
                       ENC_DO_EXT_PARTITION_ROWS, 2U);
     MATERIALIZE_TABLE(uv_mode, enc_norm_uv_mode, ENC_UV_MODE_ROWS, 8U);
     MATERIALIZE_TABLE(fsc_mode, enc_norm_fsc_mode, ENC_FSC_MODE_ROWS, 2U);
+    MATERIALIZE_TABLE(coeff_base_bob, enc_norm_coeff_base_bob, 36U, 3U);
+    MATERIALIZE_TABLE(coeff_base_idtx, enc_norm_coeff_base_idtx, 84U, 4U);
+    MATERIALIZE_TABLE(coeff_br_idtx, enc_norm_coeff_br_idtx, 84U, 4U);
+    MATERIALIZE_TABLE(idtx_sign, enc_norm_idtx_sign, 108U, 2U);
     MATERIALIZE_TABLE(
         tx_do_partition, enc_norm_tx_do_partition,
         ENC_TX_DO_PARTITION_ROWS, 2U);

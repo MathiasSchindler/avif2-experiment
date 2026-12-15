@@ -139,7 +139,8 @@ static void filter_plane(uint8_t *plane, size_t stride, size_t width, size_t hei
                     size_t cell = y / 8U * (width / 8U) + x / 8U;
                     size_t prev = cell - (pass ? width / 8U : 1U);
                     if (tx_map[cell] & (pass ? ENC_TX_INSIDE_Y : ENC_TX_INSIDE_X)) continue;
-                    span = (tx_map[cell] & tx_map[prev] & ENC_TX_LARGE) ? 6 : 3;
+                    unsigned int large = pass ? ENC_TX_TALL : ENC_TX_WIDE;
+                    span = (tx_map[cell] & tx_map[prev] & large) ? 6 : 3;
                 }
                 int negative = chroma && pass && y % (tx * 4U) == 0U && span > 2 ? 2 : span;
                 filter_group(plane + y * stride + x, pass ? (int)stride : 1,
