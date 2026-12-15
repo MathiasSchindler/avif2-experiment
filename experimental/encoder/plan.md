@@ -55,10 +55,11 @@ and reality diverge.
 - **Quality milestones (blocky):** M0 done; M1 (`--search rd`) admitted;
   M2 (broader DCT_DCT residual search) code-complete in bounded form
   (RD luma 16-pos/12-nonzero/±1 refinement with 8-pos/8-nonzero baseline kept;
-  chroma 16-pos; magnitude limit 127). Real-image evidence: Baya le896 I420 q100
-  RD 9614 bytes / Y SSE 23470935 vs bounded 10000 / 24113598 (same chroma, AVM
-  main decode OK); Baya le896 I400 q100/q60 RD == bounded. Full M2.5
-  equal-bytes sweep/aggregate gate not run.
+  broad luma magnitude limit 127; bounded/default path unchanged). Real-image
+  evidence: Baya le896 I420 q100 RD 9614 bytes / Y SSE 23470935 vs bounded
+  10000 / 24113598 (same chroma, AVM main decode OK); Baya le896 I400
+  q100/q60 RD == bounded; frozen M0 bounded case reproduces exactly. Full M2.5
+  aggregate equal-bytes sweep/gate not run.
   M3 (bounded deblocking) started as scaffold only (`deblock.h/.c`, off path +
   boundary metric; no normative filter/syntax/search wired into encode);
   M4 partition/transform experiment implemented but **blocked/not admitted**

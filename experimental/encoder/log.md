@@ -1818,3 +1818,18 @@ prepared images begin at 896x424, so all remain explicit unsupported cases.
   q60 10593 / 21519229), no regression.
 - **Status:** M2 code increments have real texture-heavy prepared-image win;
   full M2.5 aggregate/equal-bytes sweep still not run.
+
+## 2026-12-15 — M2.5 spot check and bounded-path regression fix
+
+- **Temporary regression (fixed):** a global chroma 16-position change and
+  global level-limit 127 change broke frozen M0 bounded outputs (e.g. Baya
+  I400 q60 bounded became 24550 bytes / SSE 49166008 vs frozen 24517 /
+  52588279). Reverted to bounded/default-safe behavior: chroma stays 8
+  positions / limit 63; luma broad limit 127 applies only in broad RD path.
+- **No-regression check:** frozen M0 case Baya I400 1440x960 q60 bounded
+  reproduces exactly after revert (24517 bytes, SSE 52588279, hash
+  `d749b955a464e6cca01893d01336c5af0c5e2daf65a6f7fd3a9ae25e8a708b03`).
+- **M2.5 status:** spot evidence supports M2 (texture-heavy prepared win,
+  no observed regression on tested cases), but full aggregate M0/Baya
+  equal-bytes sweep was not completed (attempted run was long; stopped after
+  29/33 cases when the regression was found, then fixed).

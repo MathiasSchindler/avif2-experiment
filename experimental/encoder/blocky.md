@@ -201,7 +201,7 @@ in the M1 admission change.
 
 ## M2 - Broader DCT_DCT residual search
 
-Status: **code-complete (bounded increments); full gate not run**.
+Status: **code-complete (bounded increments); M2.5 spot-checked, full aggregate gate not run**.
 
 The current bounded AC search started with eight low-frequency positions, at
 most eight nonzero coefficients, and coefficient magnitude 63. M2 expands those
@@ -210,17 +210,20 @@ limits before introducing additional transform kernels. Current code increments
 [include/encoder/ac8x8.h](/home/mathias/avif2-experiment/experimental/encoder/include/encoder/ac8x8.h)):
 RD luma search uses the 8-position/8-nonzero baseline as candidate, then a
 broad 16-position/12-nonzero extension plus deterministic zero/+1/-1 refinement
-(policy bit 8, wired into RD leaf evaluation); chroma AC search is broadened to
-16 positions; coefficient magnitude limit is 127. Default non-RD bounded search
-remains unchanged for compatibility.
+(policy bit 8, wired into RD leaf evaluation). Broad luma level limit is 127;
+bounded/default path keeps the original 63 limit and 8-position/8-nonzero
+behavior. Chroma AC search remains at 8 positions/63 limit (a temporary global
+broadening regressed frozen M0 bounded hashes and was reverted).
 
-Evidence (2026-12-15, current AVM `main` avmdec, not a full M2.5 gate): Baya
-le896 I420 q100 RD (broad) = 9614 bytes, Y/U/V SSE 23470935/483354/114389,
-qdelta 0/0, y preserved, decodes with AVM main; bounded same case = 10000
-bytes, Y SSE 24113598 (RD saves 386 bytes and 642,663 Y SSE, same chroma).
-Baya le896 I400 q100/q60 RD == bounded (no regression). Full M2.5
-Baya/full-prepared equal-bytes sweep with SSIM/boundary metrics remains to be
-run as admission evidence.
+Evidence (2026-12-15, current AVM `main` avmdec `a2354de…`, project decoder
+`host-debug`): Baya le896 I420 q100 RD (broad) = 9614 bytes, Y/U/V SSE
+23470935/483354/114389, qdelta 0/0, Y preserved, AVM decode OK; bounded same
+case = 10000 bytes, Y SSE 24113598 (RD saves 386 bytes and 642,663 Y SSE, same
+chroma). Baya le896 I400 q100/q60 RD == bounded (no regression). Frozen M0
+bounded case Baya I400 q60 (`--search bounded`, 1440x960) reproduces exactly
+(24517 bytes, SSE 52588279, hash `d749b9…`). Full M2.5 equal-bytes
+Baya/full-prepared sweep with SSIM/boundary metrics and aggregate
+no-regression accounting remains to be run for formal admission.
 
 ### M2.1 - Broader scan positions
 

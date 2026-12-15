@@ -472,7 +472,7 @@ static void search_block_range(
     const uint8_t samples[64U], const uint8_t prediction[64U],
     unsigned int qindex, uint32_t cost_q,
     const int analysis[64U], const size_t positions[ENC_AC8X8_MAX_POSITIONS],
-    size_t start, size_t end, size_t nonzero_limit,
+    size_t start, size_t end, size_t nonzero_limit, int level_limit,
     int16_t best[64U], uint8_t reconstructed[64U],
     uint64_t *best_sse, uint64_t *best_cost, size_t *best_rate) {
     uint32_t q = qlookup(qindex);
@@ -488,8 +488,7 @@ static void search_block_range(
         uint64_t local_cost = *best_cost;
         size_t local_rate = *best_rate;
         for (choice = 0U; choice < 64U; ++choice) local[choice] = best[choice];
-        ideal = clip_int(
-            -(int)ENC_AC8X8_LEVEL_LIMIT, (int)ENC_AC8X8_LEVEL_LIMIT, ideal);
+        ideal = clip_int(-level_limit, level_limit, ideal);
         choices[0] = 0;
         choices[1] = ideal - 2;
         choices[2] = ideal - 1;
@@ -502,9 +501,7 @@ static void search_block_range(
             uint64_t cost;
             size_t rate;
             size_t copy;
-            int value = clip_int(
-                -(int)ENC_AC8X8_LEVEL_LIMIT,
-                (int)ENC_AC8X8_LEVEL_LIMIT, choices[choice]);
+            int value = clip_int(-level_limit, level_limit, choices[choice]);
             for (copy = 0U; copy < 64U; ++copy) trial[copy] = best[copy];
             trial[position] = (int16_t)value;
             if (nonzero_count(trial) > nonzero_limit) continue;
@@ -534,7 +531,7 @@ static void search_block_refine(
     const uint8_t samples[64U], const uint8_t prediction[64U],
     unsigned int qindex, uint32_t cost_q,
     const size_t positions[ENC_AC8X8_MAX_POSITIONS], size_t position_count,
-    size_t nonzero_limit,
+    size_t nonzero_limit, int level_limit,
     int16_t best[64U], uint8_t reconstructed[64U],
     uint64_t *best_sse, uint64_t *best_cost, size_t *best_rate) {
     uint32_t q = qlookup(qindex);
@@ -555,9 +552,7 @@ static void search_block_refine(
             uint64_t cost;
             size_t rate;
             size_t copy;
-            int value = clip_int(
-                -(int)ENC_AC8X8_LEVEL_LIMIT,
-                (int)ENC_AC8X8_LEVEL_LIMIT, choices[choice]);
+            int value = clip_int(-level_limit, level_limit, choices[choice]);
             if (value == base) continue;
             for (copy = 0U; copy < 64U; ++copy) trial[copy] = best[copy];
             trial[position] = (int16_t)value;
@@ -610,7 +605,7 @@ static void search_block(
     best_cost = rd_cost(best_sse, best_rate, cost_q);
     search_block_range(
         samples, prediction, qindex, cost_q, analysis, positions,
-        0U, base_count, ENC_AC8X8_MAX_NONZERO,
+        0U, base_count, ENC_AC8X8_MAX_NONZERO, (int)ENC_AC8X8_LEVEL_LIMIT,
         best, reconstructed, &best_sse, &best_cost, &best_rate);
     if (broad && full_search && (search_policy & 4) == 0 &&
         base_count < ENC_AC8X8_MAX_POSITIONS) {
@@ -620,6 +615,7 @@ static void search_block(
         search_block_range(
             samples, prediction, qindex, cost_q, analysis, positions,
             base_count, broad_count, ENC_AC8X8_MAX_NONZERO_BROAD,
+            (int)ENC_AC8X8_LEVEL_LIMIT_BROAD,
             best, reconstructed, &best_sse, &best_cost, &best_rate);
     }
     if (broad && full_search && (search_policy & 4) == 0) {
@@ -628,6 +624,7 @@ static void search_block(
             ? ENC_AC8X8_MAX_NONZERO_BROAD : ENC_AC8X8_MAX_NONZERO;
         search_block_refine(samples, prediction, qindex, cost_q,
             positions, broad_count, nonzero_limit,
+            (int)ENC_AC8X8_LEVEL_LIMIT_BROAD,
             best, reconstructed, &best_sse, &best_cost, &best_rate);
     }
     (void)broad_count;
@@ -2720,7 +2717,7 @@ static EncStatus enc_ac8x8_i400_partition_rd_workspace(
         int analysis[256U];
         uint8_t trial_reconstruction[256U];
         size_t count = width * height;
-        size_t position_count = count < 16U ? count : 16U;
+        size_t position_count = count < 8U ? count : 8U;
         uint64_t best_sse;
         size_t v;
         size_t u;
