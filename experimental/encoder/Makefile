@@ -44,7 +44,7 @@ NOLIBC_LDFLAGS := -nostdlib -static -no-pie -Wl,--build-id=none
 CORE_SOURCES := src/memory.c src/writer.c src/range.c src/cdf.c src/obu.c \
 	src/syntax_cdf.c src/syntax.c src/directional.c \
 	src/m1.c src/m3.c src/m4.c src/ac8x8.c \
-	src/deblock.c
+	src/deblock.c src/cdef.c src/restoration.c
 ENCODER_SOURCES := src/main.c src/input.c src/cli_input.c src/image_input.c \
 	$(CORE_SOURCES) \
 	platform/linux.c \
@@ -58,7 +58,7 @@ ENCODER_OBJECTS := $(patsubst %.c,$(BUILD)/%.o,$(filter %.c,$(ENCODER_SOURCES)))
 	blocky-m1-transaction-test blocky-m1-oracle-test \
 	blocky-m1-parity-test blocky-m1-diagnostic \
 	blocky-m1-corpus-frontier blocky-m1-full-gate blocky-m1-gate \
-	blocky-m4-partition-gate
+	blocky-m2-gate blocky-m3-gate blocky-quality-gate blocky-m4-partition-gate
 
 all: $(TARGET)
 
@@ -419,6 +419,12 @@ blocky-m1-full-gate: all check-validators
 		--project-decoder "$(PROJECT_DECODER)"
 
 blocky-m1-gate: blocky-m1-full-gate
+
+blocky-quality-gate: all check-validators $(AC8X8_COLOR_GATE_DRIVER)
+	$(PYTHON) tools/blocky_quality_gate.py --avmdec "$(AVMDEC)" \
+		--project-decoder "$(PROJECT_DECODER)"
+
+blocky-m2-gate blocky-m3-gate: blocky-quality-gate
 
 blocky-m4-partition-gate: all check-validators
 	$(PYTHON) tools/blocky_m4_partition_gate.py \

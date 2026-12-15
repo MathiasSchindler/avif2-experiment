@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import shutil
 import statistics
 from pathlib import Path
@@ -115,9 +116,9 @@ def selected_mode(result: dict[str, Any]) -> int:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--encoder", type=Path, default=DEFAULT_ENCODER)
-    parser.add_argument("--avmdec", type=Path, default=DEFAULT_AVMDEC)
+    parser.add_argument("--avmdec", type=Path, default=os.getenv("AVMDEC", DEFAULT_AVMDEC))
     parser.add_argument(
-        "--project-decoder", type=Path, default=DEFAULT_PROJECT)
+        "--project-decoder", type=Path, default=os.getenv("PROJECT_DECODER", DEFAULT_PROJECT))
     parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)
     parser.add_argument("--work-dir", type=Path, default=DEFAULT_WORK)
     args = parser.parse_args()

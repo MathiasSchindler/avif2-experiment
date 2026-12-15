@@ -3,12 +3,25 @@
 
 #include "encoder/base.h"
 
+typedef struct {
+    uint8_t mask;
+    int delta;
+    uint8_t cdef;
+    int restoration;
+} EncFilterParams;
+
+EncStatus enc_deblock_search(
+    const uint8_t *source, size_t source_stride, uint8_t *plane,
+    size_t width, size_t height, size_t stride, unsigned int qindex,
+    size_t tx_size, unsigned int chroma, uint8_t *scratch, size_t capacity,
+    uint64_t *sse, EncFilterParams *params);
+
 /*
  * M3 bounded deblocking scaffold.
  *
  * "Off" is always a valid candidate. Nonzero filtering is only selected when
  * it improves the deterministic boundary/distortion objective on a bounded
- * shortlist and the post-filter result remains decoder-exact.
+ * shortlist. This scaffold does not signal filtering in the stream.
  */
 typedef struct {
     uint8_t level;

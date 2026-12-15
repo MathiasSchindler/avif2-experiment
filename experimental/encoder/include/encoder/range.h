@@ -4,6 +4,12 @@
 #include "encoder/base.h"
 
 typedef struct {
+    uint16_t *row;
+    uint16_t saved[17U];
+    uint8_t count;
+} EncCdfChange;
+
+typedef struct {
     uint8_t *data;
     size_t capacity;
     size_t position;
@@ -15,9 +21,13 @@ typedef struct {
     size_t pending_ff;
     EncStatus status;
     int finished;
+    EncCdfChange *changes;
+    size_t change_count;
+    size_t change_capacity;
 } EncRangeWriter;
 
 void enc_range_writer_init(EncRangeWriter *writer, void *data, size_t capacity);
+void enc_range_writer_undo_cdfs(EncRangeWriter *writer);
 EncStatus enc_range_writer_bypass(EncRangeWriter *writer, unsigned int bit);
 EncStatus enc_range_writer_literal(EncRangeWriter *writer, uint32_t value,
                                    unsigned int bit_count);

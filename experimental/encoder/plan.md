@@ -49,37 +49,23 @@ and reality diverge.
   foundation, real prepared-image DC). The bounded M4 AC submilestone is also
   complete; later production work has moved beyond it.
 - **Production surface:** 8-bit I400/I420/I444 stills, 1..1440 px/axis, raw
-  planar + PNG/BMP input, deterministic OBU output, default `--search bounded`
-  (luma+chroma DCT_DCT AC), explicit `directional`/`intra`/`plane-qdelta`/`rd`/
+  planar + PNG/BMP input, deterministic OBU output, default `--search rd`,
+  explicit `directional`/`intra`/`plane-qdelta`/`bounded`/
   `partition-rd` modes, caller-owned workspace, static no-libc Linux x86-64.
-- **Quality milestones (blocky):** M0 done; M1 (`--search rd`) admitted;
-  M2 (broader DCT_DCT residual search) code-complete in bounded form
-  (RD luma 16-pos/12-nonzero/±1 refinement with 8-pos/8-nonzero baseline kept;
-  broad luma magnitude limit 127; bounded/default path unchanged). Real-image
-  evidence: Baya le896 I420 q100 RD 9614 bytes / Y SSE 23470935 vs bounded
-  10000 / 24113598 (same chroma, AVM main decode OK); Baya le896 I400
-  q100/q60 RD == bounded; frozen M0 bounded case reproduces exactly. Full M2.5
-  aggregate equal-bytes sweep/gate not run.
-  M3 (bounded deblocking) started as scaffold only (`deblock.h/.c`, off path +
-  boundary metric; no normative filter/syntax/search wired into encode);
-  M4 partition/transform experiment implemented but **blocked/not admitted**
-  (safety fallback keeps admitted `rd` output; see
-  [metrics/blocky-m4-partition-gate.json](metrics/blocky-m4-partition-gate.json)).
-- **Not implemented / not admitted:** M2.5 full aggregate gate, M3 normative
-  deblocking path/search/gate, M4 partition admission, CfL/CDEF/restoration,
-  rate control, and any weakening of the deterministic/parity gates.
+- **Quality milestones (blocky):** M2.5 verified. Limited M3-M7 tools are
+  integrated and covered by the [38-case gate](metrics/blocky-quality-gate.json).
+  See [blocky.md](blocky.md) for admission boundaries, measured gains and
+  open work. Full AV2 tool coverage and rate control are not claimed.
 
 ## Current production decision
 
-Default remains `--search bounded` (DCT_DCT AC, I400/I420/I444, 1..1440).
-`--search off` preserves frozen DC-only behavior. `--search rd` is the
-admitted combined predictor+residual+qdelta path (M1). `--search partition-rd`
-is an experimental blocked path and must not be treated as admitted output.
+Default is `--search rd`. `--search bounded` retains the M0 comparator;
+`--search off` preserves the DC-only path. The production search includes
+the admitted I400 partition trials without requiring a separate preset.
 
 `--search directional` / `directional-exact` / `directional-full` /
 `directional-full-exact` and `--search intra` remain explicit prediction-search
-surfaces with their own gates; production chroma stays DC except the exact
-oracle/fixed-qdelta paths where explicitly documented. `--search plane-qdelta`
+surfaces with their own gates. `--search plane-qdelta`
 is the explicit color qdelta path for I420/I444.
 
 All admitted/experimental claims require deterministic output and exact
@@ -223,8 +209,7 @@ Status key: `[x]` completed gate, `[~]` active work whose exit gate has not
 passed, `[ ]` not yet completed.
 
 Note: this section is the original bring-up roadmap. Current quality work uses
-the blocky milestones in [blocky.md](blocky.md) (M0 done, M1 admitted, M2 not
-started, M3 not started, blocky M4 partition experiment blocked).
+the blocky milestones in [blocky.md](blocky.md).
 
 ### [x] M0 — Isolation, substrate, and empty framing tests
 
@@ -349,7 +334,7 @@ at equal or lower bytes than M3, the locked corpus has no aggregate PSNR
 regression and improves on textured cases.
 
 **Status:** bounded submilestone complete, and production AC now goes far
-beyond it (default `--search bounded` DCT_DCT AC for I400/I420/I444 through
+beyond it (explicit `--search bounded` DCT_DCT AC for I400/I420/I444 through
 1440 px, plus RD integration). The original full-M4 exit gate (broader
 transform types / corpus RD-vs-M3 PSNR gate as originally phrased) is not
 formally closed under this old roadmap; blocky M2 tracks the next residual
@@ -381,10 +366,8 @@ worsening aggregate distortion at equal-or-lower bytes.
 
 **Status:** largely implemented in pieces (DC/V/H/Smooth/Paeth/directional
 searches, admitted M1 RD, plane-qdelta, bounded partition-rd experiment), but
-the original single exit gate is not formally closed as phrased. Current truth:
-M1 RD admitted ([metrics/blocky-m1-gate.json](metrics/blocky-m1-gate.json));
-partition-rd blocked ([metrics/blocky-m4-partition-gate.json](metrics/blocky-m4-partition-gate.json));
-blocky M2/M3 remain unimplemented.
+the original single exit gate is not formally closed as phrased. Current
+evidence: [combined quality gate](metrics/blocky-quality-gate.json).
 
 ### [ ] M7 — In-loop filters and restoration choices
 
@@ -490,7 +473,7 @@ itself.
 
 ### 8x8 AC production admission result
 
-The I400/I420/I444 candidate is implemented as default `--search bounded`.
+The I400/I420/I444 baseline is available as `--search bounded`.
 Every luma transform searches eight low-frequency positions, with at most
 8 nonzeros and magnitude 63. Candidate streams and reconstructions are staged
 in caller workspace and committed atomically; `--search off` preserves the
@@ -556,7 +539,7 @@ arbitrary larger dimensions remain a future milestone.
 
 The admitted 8-bit color profile now covers every I420/I444 width and height
 from 1 through 1440 at every qindex 1..255: 2,073,600 dimension pairs per
-format. Luma and U/V use default bounded DCT_DCT AC search. The final
+format. Luma and U/V support bounded DCT_DCT AC search. The final
 half-grid correction uses the frame's 8-pixel-aligned MI
 boundary for the separate chroma tree, omits the normative 8×8 chroma
 partition symbol, and models rectangular 4×8/8×4 and 8×16/16×8 transforms

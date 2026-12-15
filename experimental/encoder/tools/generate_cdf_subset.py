@@ -20,6 +20,9 @@ class Table:
 
 
 TABLES = (
+    Table("use_wiener_ns", "default_use_wiener_ns_cdf.h",
+          "bdd0f4b3551b5c971433d64f464e78e9b563e99fa192320177a02dbbd81f3eab",
+          2, 1),
     Table("do_split", "default_do_split_cdf.h",
           "bb40c072c47561c4742cb96cd6e91cb1ea18ba153862e3e6bd1f88ef19c0b692",
           2, 128),

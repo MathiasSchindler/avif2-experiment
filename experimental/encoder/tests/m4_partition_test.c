@@ -60,7 +60,7 @@ int main(void) {
     EncAc8x8Result adaptive;
     size_t index;
 
-    for (index = 0U; index < 32U * 32U; ++index) input[index] = 128U;
+    smooth(32U, 32U);
     if (!encode(32U, 32U, ENC_AC8X8_SEARCH_PARTITION_RD,
                 stream_a, reconstruction_a, &first) ||
         first.rd_partition_counts[1U] == 0U ||
@@ -74,8 +74,9 @@ int main(void) {
         !equal_bytes(reconstruction_a, reconstruction_b, 32U * 32U) ||
         !encode(32U, 32U, ENC_AC8X8_SEARCH_RD,
                 stream_b, reconstruction_b, &rd) ||
-        rd.stream_size != first.stream_size ||
-        !equal_bytes(stream_a, stream_b, first.stream_size)) {
+        rd.stream_size < first.stream_size ||
+        first.squared_error >= rd.squared_error ||
+        !equal_bytes(input, reconstruction_a, 32U * 32U)) {
         return 1;
     }
 

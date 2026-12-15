@@ -29,7 +29,7 @@ def build_driver() -> Path:
         "src/memory.c", "src/writer.c", "src/range.c", "src/cdf.c",
         "src/obu.c", "src/syntax_cdf.c", "src/syntax.c",
         "src/directional.c", "src/m1.c",
-        "src/m3.c", "src/m4.c",
+        "src/m3.c", "src/m4.c", "src/deblock.c", "src/cdef.c", "src/restoration.c",
     ]
     command = [
         "cc", "-I", str(ENCODER / "include"), "-std=c11", "-Wall",

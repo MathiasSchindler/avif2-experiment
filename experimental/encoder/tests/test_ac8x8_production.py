@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 
+import os
 import re
 import shutil
 import subprocess
@@ -15,8 +16,9 @@ class Ac8x8ProductionTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         cls.encoder = ENCODER / "build/av2-encoder-experiment"
-        cls.avmdec = ROOT / "build/reference/avm-current/avmdec"
-        cls.project = ROOT / "build/host-cmake/av2heif-decoder"
+        cls.avmdec = Path(os.environ.get("AVMDEC", ROOT / "build/reference/avm-current/avmdec"))
+        cls.project = Path(os.environ.get(
+            "PROJECT_DECODER", ROOT / "build/host-cmake/av2heif-decoder"))
         if not all(path.is_file() for path in
                    (cls.encoder, cls.avmdec, cls.project)):
             raise unittest.SkipTest("production encoder validators unavailable")
@@ -94,12 +96,13 @@ class Ac8x8ProductionTests(unittest.TestCase):
                     "bounded")
                 self.assertEqual(first, second)
 
-    def test_default_is_bounded_and_off_is_legacy_compatible(self) -> None:
-        source = self.pixels(64, 64, "checker")
+    def test_default_is_rd_and_off_is_legacy_compatible(self) -> None:
+        source = (ENCODER / "fixtures/blocky-m1-corpus-frontier/source.i400").read_bytes()
         bounded = self.encode(
             "bounded-explicit", source, 64, 64, 100, "bounded")[0]
         off = self.encode(
             "off-explicit", source, 64, 64, 100, "off")[0]
+        rd = self.encode("rd-explicit", source, 64, 64, 100, "rd")[0]
         raw = self.work / "off-default.i400"
         obu = self.work / "off-default.obu"
         raw.write_bytes(source)
@@ -107,8 +110,49 @@ class Ac8x8ProductionTests(unittest.TestCase):
             str(self.encoder), str(raw), "--width", "64", "--height", "64",
             "--qindex", "100", "--output", str(obu),
         ], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        self.assertEqual(bounded, obu.read_bytes())
+        self.assertEqual(rd, obu.read_bytes())
+        self.assertNotEqual(rd, bounded)
         self.assertNotEqual(off, obu.read_bytes())
+
+    def test_adst_beats_dct_on_prepared_crop(self) -> None:
+        full = (ROOT / "images/prepared/le896/chinnathurai-church/"
+                "source-896x896-gray8.i400").read_bytes()
+        source = b"".join(full[y * 896 + 384:y * 896 + 512] for y in range(384, 512))
+        stream, decoded, metrics = self.encode("adst", source, 128, 128, 80, "rd")
+        self.assertRegex(metrics, r"adst_blocks=[1-9]")
+        self.assertLess(len(stream), 1168)
+        self.assertLess(sum((a - b) ** 2 for a, b in zip(source, decoded)), 7576976)
+
+    def test_cfl_opposite_signs_match_both_decoders(self) -> None:
+        y = bytes(64 + (2 * x + 2 * row) % 128
+                  for row in range(128) for x in range(128))
+        for fmt, scale in (("i420", 2), ("i444", 1)):
+            with self.subTest(fmt=fmt):
+                u = bytes(sum(y[(row + dy) * 128 + x + dx]
+                              for dy in range(scale) for dx in range(scale)) // scale**2
+                          for row in range(0, 128, scale) for x in range(0, 128, scale))
+                source = self.work / f"correlated.{fmt}"
+                source.write_bytes(y + u + bytes(255 - sample for sample in u))
+                obu = self.work / "correlated.obu"
+                local = self.work / "local.raw"
+                avm = self.work / "avm.raw"
+                project = self.work / f"project.{fmt}"
+                run = subprocess.run(
+                    [self.encoder, source, "--width", "128", "--height", "128", "-o", obu],
+                    capture_output=True, text=True, check=True, timeout=30)
+                self.assertRegex(run.stderr, r"cfl_blocks=[1-9]")
+                repeat = self.work / "repeat.obu"
+                for command in (
+                    [ENCODER / "build/ac8x8-color-gate-driver", source, "128", "128",
+                     "100", repeat, local, fmt],
+                    [self.avmdec, "--codec=av2", "--rawvideo", "--limit=1",
+                     "--output-bit-depth=8", "-o", avm, obu],
+                    [self.project, obu, "-o", project],
+                ):
+                    subprocess.run(command, capture_output=True, check=True, timeout=30)
+                self.assertEqual(obu.read_bytes(), repeat.read_bytes())
+                self.assertEqual(local.read_bytes(), avm.read_bytes())
+                self.assertEqual(local.read_bytes(), project.read_bytes())
 
     def test_multisuperblock_color_parity(self) -> None:
         width = 72

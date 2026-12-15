@@ -23,6 +23,12 @@ static int read_source(const char *path, uint8_t *data, size_t size) {
     return fclose(file) == 0;
 }
 
+static size_t scan_rank(size_t position) {
+    size_t rank = 0U;
+    while (rank < 64U && scan8[rank] != position) ++rank;
+    return rank;
+}
+
 static void search_block_limit(
     const uint8_t samples[64U], uint8_t pred, unsigned int qindex,
     size_t position_count, int16_t best[64U], uint8_t reconstructed[64U]) {
@@ -41,7 +47,7 @@ static void search_block_limit(
             samples, prediction8, qindex, 0, 0, best, reconstructed);
         return;
     }
-    forward8(samples, prediction8, analysis);
+    forward_basis8(samples, prediction8, analysis, dct8);
     for (index = 0U; index < 64U; ++index) best[index] = 0;
     for (index = 0U; index < position_count; ++index) {
         size_t candidate;

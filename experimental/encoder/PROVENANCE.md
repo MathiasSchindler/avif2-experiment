@@ -77,6 +77,20 @@ should record the AVM commit and binary hashes they used.
 
 ## AV2 v1.0.0 normative CDF attachments
 
+The quality path additionally uses `default_use_wiener_ns_cdf.h` and the
+explicit CfL MHCCP, index, sign and alpha rows. The encoder-local generators
+pin each normative attachment by SHA-256 and emit the corresponding digest
+with the generated rows. `generate_dct16.py` also checks `adst_kernel8.h`
+against SHA-256 `3844dbe5dd96926dbdf905eaae7ee33b84214283e9b9712616a6a12072046e58`.
+
+The fixed-grid filters implement AV2 sections 7.17, 7.18 and 7.20. The
+8-bit threshold breakpoints are derived by applying the section 7.17.5
+rounding rule to `side_thresholds.h` (SHA-256
+`9880d3ac26c5f31372ebeeaeb9302ac07bae51c514c89e58e37e0e8ba763bed0`).
+Width-dependent constants use the applicable numerical entries from the
+normative `q_thresh_mults.h`, `w_mult.h` and `q_first.h` attachments.
+No decoder source, object, or runtime library is used.
+
 `tools/generate_cdf_subset.py` reads only official local specification
 attachments corresponding to
 `https://av2.aomedia.org/v1.0.0/attachments/`. It verifies each SHA-256,

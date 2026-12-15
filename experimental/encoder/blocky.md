@@ -1,11 +1,29 @@
 # Blockiness reduction milestones
 
-This document turns the current visual-quality recommendation into an ordered,
-validator-backed implementation plan. The encoder already has production luma
-and chroma DCT_DCT AC, directional prediction, Smooth/Paeth, and U/V plane
-quantizer deltas, but those tools are exposed by separate search modes. The
-next objective is to make those tools cooperate before adding more isolated
-coding features.
+The default `rd` search combines the admitted tools below. Historical results
+describe the encoder at each milestone, not the defaults of the current build.
+
+## Current evidence
+
+`make -C experimental/encoder blocky-quality-gate` runs the default CLI and a
+separate core encode of every input, compares OBU bytes and checks **actual
+reconstructed pixels** against AVM and the project decoder. See the
+[current report](metrics/blocky-quality-gate.json) and [streams](metrics/blocky-quality-gate/).
+
+- All 38 cases passed: eight Baya qindices in three formats and 14 full
+  prepared grayscale images. The aggregate Baya operating points moved from
+  343,903 to 337,552 bytes and Y/U/V SSE from
+  `[2178677218,241138019,146168169]` to `[2131446109,219622435,145187343]`.
+  This is an aggregate byte ceiling, not a claim that every qindex matches
+  the original number of bytes.
+- At q100 each of the 17 full images also meets its own M1 byte and per-plane
+  SSE ceilings. Twelve save bytes **and** reduce Y SSE. Totals are 283,714
+  versus 302,294 bytes and 1,208,844,857 versus 1,290,977,235 Y SSE.
+- At Baya I400 q100 the 8x8 boundary gradient SSE falls from 19,764,432
+  to 14,930,268. SSIM falls slightly (0.93460 to 0.93316); this is a
+  boundary-metric win, not an improvement in every perceptual metric.
+- Use `--search bounded` for the frozen comparator. Candidate counts alone
+  are not evidence that a tool was emitted.
 
 The recommended order is:
 
@@ -201,29 +219,26 @@ in the M1 admission change.
 
 ## M2 - Broader DCT_DCT residual search
 
-Status: **code-complete (bounded increments); M2.5 spot-checked, full aggregate gate not run**.
+Status: **verified on the [M2.5 gate](metrics/blocky-m2-gate.json)**.
 
 The current bounded AC search started with eight low-frequency positions, at
 most eight nonzero coefficients, and coefficient magnitude 63. M2 expands those
 limits before introducing additional transform kernels. Current code increments
-([src/ac8x8.c](/home/mathias/avif2-experiment/experimental/encoder/src/ac8x8.c) /
-[include/encoder/ac8x8.h](/home/mathias/avif2-experiment/experimental/encoder/include/encoder/ac8x8.h)):
+([src/ac8x8.c](src/ac8x8.c) / [ac8x8.h](include/encoder/ac8x8.h)):
 RD luma search uses the 8-position/8-nonzero baseline as candidate, then a
 broad 16-position/12-nonzero extension plus deterministic zero/+1/-1 refinement
 (policy bit 8, wired into RD leaf evaluation). Broad luma level limit is 127;
-bounded/default path keeps the original 63 limit and 8-position/8-nonzero
+explicit bounded path keeps the original 63 limit and 8-position/8-nonzero
 behavior. Chroma AC search remains at 8 positions/63 limit (a temporary global
 broadening regressed frozen M0 bounded hashes and was reverted).
 
-Evidence (2026-12-15, current AVM `main` avmdec `a2354de…`, project decoder
-`host-debug`): Baya le896 I420 q100 RD (broad) = 9614 bytes, Y/U/V SSE
-23470935/483354/114389, qdelta 0/0, Y preserved, AVM decode OK; bounded same
-case = 10000 bytes, Y SSE 24113598 (RD saves 386 bytes and 642,663 Y SSE, same
-chroma). Baya le896 I400 q100/q60 RD == bounded (no regression). Frozen M0
-bounded case Baya I400 q60 (`--search bounded`, 1440x960) reproduces exactly
-(24517 bytes, SSE 52588279, hash `d749b9…`). Full M2.5 equal-bytes
-Baya/full-prepared sweep with SSIM/boundary metrics and aggregate
-no-regression accounting remains to be run for formal admission.
+The earlier le896 spot check exercised the M1 transaction path, not M2.
+The live wide pass keeps all eight baseline positions, adds the eight
+strongest remaining positions, refines levels, and prices rate with
+`floor(3*q/2)` in place of `q` locally. It only replaces the M1 stream on
+non-increasing complete bytes and non-regressing plane SSE. The frozen
+unfiltered M2 gate selected it on nine full images, with 338,363 aggregate
+Baya bytes and 2,133,761,908 Y SSE. All 24 bounded Baya hashes reproduce.
 
 ### M2.1 - Broader scan positions
 
@@ -266,19 +281,13 @@ and does not regress the locked aggregate at equal-or-lower bytes.
 
 ## M3 - Bounded deblocking
 
-Status: **started (scaffold + test; not wired into encoder/gates; kernel not AV2-normative)**.
-
-Deblocking directly targets visible transform and prediction boundaries. Add
-it before CfL and before the wider restoration toolset.
-
-Current scaffold: [include/encoder/deblock.h](/home/mathias/avif2-experiment/experimental/encoder/include/encoder/deblock.h),
-[src/deblock.c](/home/mathias/avif2-experiment/experimental/encoder/src/deblock.c),
-[tests/deblock_scaffold_test.c](/home/mathias/avif2-experiment/experimental/encoder/tests/deblock_scaffold_test.c)
-(Makefile target `build/deblock-scaffold-test`). Provides explicit off
-candidate, boundary-SSE metric, and an experimental non-normative
-level-selection scaffold. Missing: AV2-normative luma/chroma filter kernel,
-loop-filter syntax/params, filtered-reconstruction integration, bounded level
-search in encode path, and post-filter local/AVM/project hash parity.
+Status: **fixed-grid subset verified** in the [M3 report](metrics/blocky-m3-gate.json).
+The production kernel in [deblock.c](src/deblock.c) is separate from the
+non-normative scaffold. Both dimensions must exceed 64 and be divisible by
+8 for Y or 16 for UV. Color filtering requires zero qdelta. Try off first,
+then vertical/horizontal/both with shared luma deltas 0, -2, 2, 3.
+Chroma tests both passes at delta zero. Require strictly lower plane SSE
+and non-increasing signed gradient error. Five full images selected filtering.
 
 ### M3.1 - Normative filter kernel
 
@@ -319,7 +328,11 @@ regression.
 
 ## M4 - Limited partition and transform search
 
-Status: **implemented experiment; admission blocked**.
+Status: **bounded I400 subset admitted**. Full 16x16 leaves now trial skip
+and DC against four 8x8 transforms. Full-transform skip uses context zero;
+coefficient signs still use neighboring state. The current gate includes
+mixed-tree wins on Hong Kong Harbour, Pastel Chalks and Toco Toucan. Color
+and partial leaves retain the fixed tree; general rectangular search is open.
 
 Do not begin with the entire AV2 partition universe. Add a small set of legal
 choices around the existing fixed tree and production transform shapes.
@@ -359,7 +372,7 @@ choices around the existing fixed tree and production transform shapes.
 choices, selects both larger and smaller structures on locked fixtures, and
 improves at least one prepared image with exact local/AVM/project parity.
 
-### M4 result — blocked
+### Historical M4 result — blocked before the skip-context correction
 
 `--search partition-rd` reuses the M1 live transaction and keeps the admitted
 fixed four-8x8 tree first with stable tie wins. Explicit caller-owned shape
@@ -384,6 +397,13 @@ metrics, runtime, workspace, and dual-decoder parity are frozen in
 objective improvement, M4 remains blocked; M2 and M3 remain unimplemented.
 
 ## M5 - CfL and chroma mode search
+
+Status: **explicit CfL verified** for aligned 16x16 luma leaves with both
+dimensions above 64 and zero plane deltas. Search signed alpha -8 through
+8 independently for U and V against unfiltered reconstructed Y. The trial
+must not increase either plane's error or tile bytes. Five Baya points
+selected CfL with identical decoded Y. Mixed directional/Paeth chroma
+experiments did not pass both decoders and are not enabled.
 
 Add chroma prediction after the combined luma path, broader residuals, and
 plane quantizer control provide a trustworthy comparator.
@@ -422,6 +442,13 @@ CfL per block with exact parity and measurable prepared-image chroma benefit.
 
 ## M6 - CDEF and restoration
 
+Status: **bounded I400 subset verified**. The wide, aligned candidate tries
+primary strengths 4, 8 and 12 at damping 4 with secondary strength zero.
+After CDEF the merged initial non-separable Wiener filter competes with off
+in 64x64 units. Replay emits the selected unit flags and compares complete
+stream costs. Finland and Chinnathurai selected restoration; Baya used CDEF
+alone. Color CDEF, custom Wiener taps and pixel-classified filters remain open.
+
 Continue the filter sequence only after bounded deblocking is stable.
 
 ### M6.1 - CDEF
@@ -457,6 +484,11 @@ validator-exact, deterministic, bounded, and selected only when they beat the
 off candidate under the declared objective.
 
 ## M7 - Additional transforms and advanced coefficient tools
+
+Status: **8x8 ADST_ADST verified on I400**. If neither wide nor mixed-tree
+search wins, a final pass also trials ADST for the split predictor. EOB=1
+remains DCT_DCT. Baya I400 q60 emitted 204 ADST blocks. Flip-ADST,
+identity, secondary transform search, TCQ and parity hiding remain open.
 
 Add transform diversity only after M1 and M4 provide a reliable block-local
 search foundation.

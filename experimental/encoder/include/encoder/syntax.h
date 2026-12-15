@@ -2,10 +2,12 @@
 #define EXPERIMENTAL_ENCODER_SYNTAX_H
 
 #include "encoder/base.h"
+#include "encoder/deblock.h"
 #include "encoder/range.h"
 
 #define ENC_M4_MIN_LEVEL_MAGNITUDE 1U
 #define ENC_M4_MAX_LEVEL_MAGNITUDE 4U
+#define ENC_RD_ADST8 2U
 
 #define ENC_DO_SPLIT_ROWS 128U
 #define ENC_RECT_TYPE_ROWS 128U
@@ -57,6 +59,11 @@ typedef struct {
     uint16_t y_mode_offset[ENC_Y_MODE_OFFSET_ROWS][10U];
     uint16_t mrl_index[ENC_MRL_INDEX_ROWS][8U];
     uint16_t is_cfl[ENC_IS_CFL_ROWS][6U];
+    uint16_t cfl_mhccp[1U][6U];
+    uint16_t cfl_index[1U][6U];
+    uint16_t cfl_sign[1U][12U];
+    uint16_t cfl_alpha[6U][12U];
+    uint16_t use_wiener_ns[1U][6U];
     uint16_t uv_mode[ENC_UV_MODE_ROWS][12U];
     uint16_t fsc_mode[ENC_FSC_MODE_ROWS][6U];
     uint16_t tx_do_partition[ENC_TX_DO_PARTITION_ROWS][6U];
@@ -88,6 +95,10 @@ typedef struct {
     uint16_t intra_tx_type_set2[ENC_INTRA_TX_TYPE_SET2_ROWS][6U];
     uint16_t intra_tx_type_long[ENC_INTRA_TX_TYPE_LONG_ROWS][8U];
 } EncSyntaxCdfs;
+
+typedef struct {
+    int8_t alpha[2U];
+} EncUvMode;
 
 typedef struct {
     uint32_t base_symbol;
@@ -141,6 +152,10 @@ EncStatus enc_range_writer_coeff_value(
     EncCoeffValueCoding *coding);
 
 EncStatus enc_syntax_cdfs_init(EncSyntaxCdfs *cdfs);
+EncStatus enc_syntax_ac8x8_cdfs_init(EncSyntaxCdfs *cdfs, size_t q_context);
+EncStatus enc_ac8x8_trial_rate(
+    EncSyntaxCdfs *cdfs, const int16_t levels[64U], size_t q_context,
+    size_t skip_context, size_t sign_context, unsigned int tx_token, size_t *tell_bits);
 uint16_t *enc_syntax_do_split_cdf(
     EncSyntaxCdfs *cdfs, size_t partition_structure, size_t context);
 uint16_t *enc_syntax_rect_type_cdf(
@@ -230,6 +245,17 @@ EncStatus enc_m3_frame_header_q(void *data, size_t capacity, size_t *size,
 EncStatus enc_m3_frame_header_q_for_size(
     void *data, size_t capacity, size_t *size,
     size_t width, size_t height, unsigned int qindex);
+EncStatus enc_m3_frame_header_filtered(
+    void *data, size_t capacity, size_t *size,
+    size_t width, size_t height, unsigned int qindex,
+    int color, EncFilterParams filter);
+EncStatus enc_m3_sequence_header_filtered(
+    void *data, size_t capacity, size_t *size, size_t width, size_t height,
+    EncFilterParams filter);
+EncStatus enc_ac8x8_restored_tile(
+    void *data, size_t capacity, size_t *size,
+    size_t width, size_t height, unsigned int qindex,
+    EncAc8x8RdLeafSearch replay, void *opaque, const uint8_t *units);
 EncStatus enc_m3_frame_header_qdelta_for_size(
     void *data, size_t capacity, size_t *size,
     size_t width, size_t height, unsigned int qindex,
@@ -321,7 +347,7 @@ EncStatus enc_ac8x8_intra_yuv_chroma_grid_tile_q(
     const int16_t *y_levels, const int16_t *u_levels,
     const int16_t *v_levels, size_t level_count, size_t chroma_level_count,
     const uint8_t *luma_modes, size_t luma_mode_count,
-    unsigned int chroma_format_idc, unsigned int qindex);
+    unsigned int chroma_format_idc, unsigned int qindex, const EncUvMode *uv);
 EncStatus enc_m3_intra_yuv_grid_tile_q(
     void *data, size_t capacity, size_t *size,
     size_t width, size_t height,

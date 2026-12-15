@@ -15,7 +15,7 @@
 #define ENC_EXIT_ENCODER 6
 #define ENC_EXIT_OUTPUT_IO 7
 
-static EncAc8x8Search quality_search = ENC_AC8X8_SEARCH_BOUNDED;
+static EncAc8x8Search quality_search = ENC_AC8X8_SEARCH_RD;
 
 static int strings_equal(const char *left, const char *right) {
     if (left == 0 || right == 0) return 0;
@@ -87,7 +87,7 @@ static uint64_t log2_q20(uint64_t value) {
 static void report_rd_winners(
     const size_t mode_counts[7U], const size_t residual_counts[3U],
     size_t candidate_trials, size_t qdelta_trials,
-    int qdelta_y_preserved, int report_qdelta) {
+    int qdelta_y_preserved, int report_qdelta, int broad_selected, uint8_t filter) {
     static const char *const mode_names[7U] = {
         "dc", "vertical", "horizontal", "smooth", "smooth_v", "smooth_h",
         "paeth"
@@ -110,6 +110,10 @@ static void report_rd_winners(
     }
     report_error(" rd_trials=");
     report_u64(candidate_trials);
+    report_error(" rd_broad_selected=");
+    report_u64(broad_selected != 0 ? 1U : 0U);
+    report_error(" deblock_mask=");
+    report_u64(filter);
     if (report_qdelta) {
         report_error(" rd_qdelta_trials=");
         report_u64(qdelta_trials);
@@ -580,8 +584,17 @@ static int run_i400_image_encode(const char *input_path,
     if (search_is_rd(quality_search) && have_ac_result) {
         report_rd_winners(
             ac_result.rd_mode_counts, ac_result.rd_residual_counts,
-            ac_result.candidate_trials, 0U, 0, 0);
-        if (quality_search == ENC_AC8X8_SEARCH_PARTITION_RD) {
+            ac_result.candidate_trials, 0U, 0, 0, ac_result.rd_broad_selected,
+            ac_result.deblock_mask);
+        report_error(" rd_partition_selected=");
+        report_u64(ac_result.rd_partition_selected != 0);
+        report_error(" cdef_strength=");
+        report_u64(ac_result.cdef_strength);
+        report_error(" restoration_units=");
+        report_u64(ac_result.restoration_units);
+        report_error(" adst_blocks=");
+        report_u64(ac_result.adst_blocks);
+        if (quality_search == ENC_AC8X8_SEARCH_PARTITION_RD || ac_result.rd_partition_selected) {
             report_partition_winners(
                 ac_result.rd_partition_counts,
                 ac_result.rd_transform_counts);
@@ -724,7 +737,10 @@ static int run_chroma_encode(const char *input_path,
         report_rd_winners(
             ac_result.rd_mode_counts, ac_result.rd_residual_counts,
             ac_result.candidate_trials, ac_result.rd_qdelta_trials,
-            ac_result.rd_qdelta_y_preserved, 1);
+            ac_result.rd_qdelta_y_preserved, 1, ac_result.rd_broad_selected,
+            ac_result.deblock_mask);
+        report_error(" cfl_blocks=");
+        report_u64(ac_result.cfl_blocks);
         if (quality_search == ENC_AC8X8_SEARCH_PARTITION_RD) {
             report_partition_winners(
                 ac_result.rd_partition_counts,
@@ -1157,7 +1173,7 @@ static int run_inferred_mode(long argument_count, char **arguments) {
 }
 
 int encoder_main(long argument_count, char **arguments) {
-    quality_search = ENC_AC8X8_SEARCH_BOUNDED;
+    quality_search = ENC_AC8X8_SEARCH_RD;
     if (arguments == 0 || argument_count < 2) {
         report_generic_usage();
         return ENC_EXIT_USAGE;

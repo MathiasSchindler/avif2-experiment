@@ -56,6 +56,12 @@ typedef struct {
     size_t rd_transform_counts[2U];
     unsigned int qindex;
     int admitted;
+    int rd_broad_selected;
+    int rd_partition_selected;
+    uint8_t cdef_strength;
+    size_t restoration_units;
+    size_t adst_blocks;
+    uint8_t deblock_mask;
 } EncAc8x8Result;
 
 typedef struct {
@@ -100,6 +106,7 @@ typedef struct {
     size_t rd_partition_counts[2U];
     size_t rd_transform_counts[2U];
     size_t rd_qdelta_trials;
+    size_t cfl_blocks;
     unsigned int qindex;
     EncM3PixelFormat format;
     int8_t u_qdelta;
@@ -108,6 +115,8 @@ typedef struct {
     uint8_t luma_mode;
     uint8_t chroma_mode;
     int admitted;
+    int rd_broad_selected;
+    uint8_t deblock_mask;
 } EncAc8x8YuvResult;
 
 EncStatus enc_ac8x8_query_workspace(

@@ -12,8 +12,9 @@ ROOT = Path(__file__).resolve().parents[3]
 ENCODER = ROOT / "experimental/encoder"
 BUILD = ENCODER / "build"
 ENCODER_BIN = BUILD / "av2-encoder-experiment"
-AVMDEC = ROOT / "build/reference/avm-current/avmdec"
-PROJECT_DECODER = ROOT / "build/host-cmake/av2heif-decoder"
+AVMDEC = Path(os.environ.get("AVMDEC", ROOT / "build/reference/avm-current/avmdec"))
+PROJECT_DECODER = Path(os.environ.get(
+    "PROJECT_DECODER", ROOT / "build/host-cmake/av2heif-decoder"))
 SCARLET = ROOT / "images/prepared/le896/scarlet-flycatcher/source-896x598-gray8.i400"
 PASTEL = ROOT / "images/prepared/le896/pastel-chalks/source-896x598-gray8.i400"
 FRONTIER_FIXTURE = ENCODER / "fixtures/blocky-m1-corpus-frontier"
@@ -210,7 +211,7 @@ class M1CandidateOracleValidationTests(unittest.TestCase):
         finally:
             shutil.rmtree(root, ignore_errors=True)
 
-    def test_partial_boundary_full_search_is_reachable_but_not_admitted(self) -> None:
+    def test_partial_boundary_adst_win_is_validator_exact(self) -> None:
         self.require_tools()
         source = crop_i400(
             SCARLET.read_bytes(), 896, 448, 320, 128, 70)
@@ -221,9 +222,9 @@ class M1CandidateOracleValidationTests(unittest.TestCase):
             bounded_path, bounded = self.encode(
                 work, source, 128, 70, 60, "bounded")
             rd_path, rd = self.encode(work, source, 128, 70, 60, "rd")
-            self.assertEqual(rd_path.read_bytes(), bounded_path.read_bytes())
-            self.assertEqual(rd["sse_y"], bounded["sse_y"])
-            self.assertGreater(int(rd["rd_trials"]), 0)
+            self.assertLess(rd_path.stat().st_size, bounded_path.stat().st_size)
+            self.assertLess(int(rd["sse_y"]), int(bounded["sse_y"]))
+            self.assertGreater(int(rd["adst_blocks"]), 0)
             self.validate_decode(work, source, rd_path, int(rd["sse_y"]))
         finally:
             shutil.rmtree(work, ignore_errors=True)

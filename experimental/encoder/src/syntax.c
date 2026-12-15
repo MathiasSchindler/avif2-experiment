@@ -340,7 +340,7 @@ static EncStatus write_sequence_header(
     size_t width, size_t height, unsigned int enable_ibp,
     unsigned int enable_intra_ist, unsigned int chroma_format_idc,
     unsigned int enable_ext_partitions,
-    const EncQuantizerDeltaConfig *qdelta) {
+    const EncQuantizerDeltaConfig *qdelta, const EncFilterParams *filters) {
     EncBitWriter writer;
     unsigned int width_bits;
     unsigned int height_bits;
@@ -398,6 +398,8 @@ static EncStatus write_sequence_header(
     flags[3U] = enable_ext_partitions != 0U ? 1U : 0U;
     transform_filter_flags[3U] =
         enable_intra_ist != 0U ? 1U : 0U;
+    transform_filter_flags[10U] = filters && filters->cdef;
+    transform_filter_flags[12U] = filters && filters->restoration;
     enc_bit_writer_init(&writer, data, capacity);
     if (enc_bit_writer_uvlc(&writer, 0U) != ENC_OK ||
         enc_bit_writer_write(
@@ -434,6 +436,10 @@ static EncStatus write_sequence_header(
         }
         if (index == 6U && chroma_format_idc != 1U &&
             enc_bit_writer_write(&writer, 0U, 1U) != ENC_OK) {
+            return writer.status;
+        }
+        if (index == 13U && filters && filters->restoration &&
+            enc_bit_writer_write(&writer, 4U, 3U) != ENC_OK) {
             return writer.status;
         }
         if (index == 8U && chroma_format_idc != 1U &&
@@ -492,13 +498,20 @@ static EncStatus write_sequence_header(
 
 EncStatus enc_m1_sequence_header(void *data, size_t capacity, size_t *size) {
     return write_sequence_header(
-        data, capacity, size, 8U, 8U, 1U, 1U, 1U, 1U, 0);
+        data, capacity, size, 8U, 8U, 1U, 1U, 1U, 1U, 0, 0);
 }
 
 EncStatus enc_m3_sequence_header(void *data, size_t capacity, size_t *size,
                                  size_t width, size_t height) {
     return write_sequence_header(
-        data, capacity, size, width, height, 0U, 1U, 1U, 1U, 0);
+        data, capacity, size, width, height, 0U, 1U, 1U, 1U, 0, 0);
+}
+
+EncStatus enc_m3_sequence_header_filtered(
+    void *data, size_t capacity, size_t *size, size_t width, size_t height,
+    EncFilterParams filter) {
+    return write_sequence_header(
+        data, capacity, size, width, height, 0U, 1U, 1U, 1U, 0, &filter);
 }
 
 EncStatus enc_m3_sequence_header_for_format(
@@ -509,7 +522,7 @@ EncStatus enc_m3_sequence_header_for_format(
     }
     return write_sequence_header(
         data, capacity, size, width, height, 0U, 1U,
-        chroma_format_idc, 1U, 0);
+        chroma_format_idc, 1U, 0, 0);
 }
 
 EncStatus enc_m3_sequence_header_for_qdelta(
@@ -522,12 +535,12 @@ EncStatus enc_m3_sequence_header_for_qdelta(
     }
     return write_sequence_header(
         data, capacity, size, width, height, 0U, 1U,
-        chroma_format_idc, 1U, config);
+        chroma_format_idc, 1U, config, 0);
 }
 
 EncStatus enc_m4_sequence_header(void *data, size_t capacity, size_t *size) {
     return write_sequence_header(
-        data, capacity, size, 8U, 8U, 0U, 0U, 1U, 1U, 0);
+        data, capacity, size, 8U, 8U, 0U, 0U, 1U, 1U, 0, 0);
 }
 
 EncStatus enc_m1_frame_header(void *data, size_t capacity, size_t *size) {
@@ -633,7 +646,7 @@ static EncStatus write_frame_header_q(
     void *data, size_t capacity, size_t *size,
     size_t width, size_t height, unsigned int qindex,
     const EncQuantizerDeltaConfig *config,
-    const EncFrameQuantizerDeltas *deltas) {
+    const EncFrameQuantizerDeltas *deltas, int color, EncFilterParams filter) {
     EncBitWriter writer;
     static const uint8_t prefix_flags[] = {1U, 0U, 0U, 0U, 1U};
     size_t index;
@@ -730,12 +743,37 @@ static EncStatus write_frame_header_q(
             }
         }
     }
-    if (enc_bit_writer_write(&writer, 0U, 1U) != ENC_OK ||
-        enc_bit_writer_write(&writer, 0U, 1U) != ENC_OK ||
-        enc_bit_writer_write(&writer, 0U, 1U) != ENC_OK ||
-        enc_bit_writer_write(&writer, 0U, 1U) != ENC_OK ||
-        enc_bit_writer_write(&writer, 0U, 1U) != ENC_OK ||
+    if (enc_bit_writer_write(&writer, 0U, 3U) != ENC_OK) return writer.status;
+    for (index = 0U; index < (color && filter.mask ? 4U : 2U); ++index) {
+        if (enc_bit_writer_write(&writer, (filter.mask >> index) & 1U, 1U) != ENC_OK) {
+            return writer.status;
+        }
+    }
+    for (index = 0U; index < 4U; ++index) {
+        if (filter.mask & (1U << index)) {
+            int present = filter.delta != 0 &&
+                (index == 0U || (index == 1U && !(filter.mask & 1U)));
+            if (enc_bit_writer_write(&writer, (uint32_t)present, 1U) != ENC_OK ||
+                (present && enc_bit_writer_write(
+                    &writer, (uint32_t)(filter.delta + 4), 3U) != ENC_OK)) {
+                return writer.status;
+            }
+        }
+    }
+    if (filter.cdef && (
+        enc_bit_writer_write(&writer, 1U, 2U) != ENC_OK ||
+        enc_bit_writer_write(&writer, 0U, 3U) != ENC_OK ||
         enc_bit_writer_write(&writer, 1U, 1U) != ENC_OK ||
+        enc_bit_writer_write(&writer, 0U, 1U) != ENC_OK ||
+        enc_bit_writer_write(&writer, filter.cdef, 4U) != ENC_OK ||
+        enc_bit_writer_write(&writer, 0U, 2U) != ENC_OK)) {
+        return writer.status;
+    }
+    /* One enabled LR tool, no frame filter bank, 64x64 units. */
+    if (filter.restoration && enc_bit_writer_write(&writer, 16U, 5U) != ENC_OK) {
+        return writer.status;
+    }
+    if (enc_bit_writer_write(&writer, 1U, 1U) != ENC_OK ||
         enc_bit_writer_write(&writer, 0U, 2U) != ENC_OK) {
         return writer.status;
     }
@@ -746,7 +784,19 @@ EncStatus enc_m3_frame_header_q_for_size(
     void *data, size_t capacity, size_t *size,
     size_t width, size_t height, unsigned int qindex) {
     return write_frame_header_q(
-        data, capacity, size, width, height, qindex, 0, 0);
+        data, capacity, size, width, height, qindex, 0, 0, 0, (EncFilterParams){0});
+}
+
+EncStatus enc_m3_frame_header_filtered(
+    void *data, size_t capacity, size_t *size,
+    size_t width, size_t height, unsigned int qindex,
+    int color, EncFilterParams filter) {
+    if (filter.cdef > 15U || (color && (filter.cdef || filter.restoration)) ||
+        filter.mask > (color ? 15U : 3U) ||
+        (filter.mask && !(filter.mask & 3U)) ||
+        filter.delta < -4 || filter.delta > 3) return ENC_INVALID_ARGUMENT;
+    return write_frame_header_q(
+        data, capacity, size, width, height, qindex, 0, 0, color, filter);
 }
 
 EncStatus enc_m3_frame_header_qdelta_for_size(
@@ -755,7 +805,8 @@ EncStatus enc_m3_frame_header_qdelta_for_size(
     const EncQuantizerDeltaConfig *config,
     const EncFrameQuantizerDeltas *deltas) {
     return write_frame_header_q(
-        data, capacity, size, width, height, qindex, config, deltas);
+        data, capacity, size, width, height, qindex, config, deltas, 1,
+        (EncFilterParams){0});
 }
 
 EncStatus enc_m3_frame_header(void *data, size_t capacity, size_t *size) {
@@ -989,10 +1040,10 @@ static size_t ac8x8_br_context(
         return low && position != 0U ? context + 7U : context;
     }
 
-static EncStatus write_ac8x8_coeff(
+static EncStatus write_ac8x8_tx_coeff(
         EncRangeWriter *writer, EncSyntaxCdfs *cdfs, const int16_t *levels,
         size_t skip_context, size_t sign_context, size_t q_context,
-        uint16_t *secondary_tx_cdf) {
+        uint16_t *secondary_tx_cdf, unsigned int tx_token) {
         static const uint8_t group_start[9U] = {0U, 1U, 2U, 3U, 5U, 9U, 17U, 33U, 65U};
         static const uint8_t offset_bits[9U] = {0U, 0U, 0U, 1U, 2U, 3U, 4U, 5U, 6U};
         int last = -1;
@@ -1042,7 +1093,7 @@ static EncStatus write_ac8x8_coeff(
             }
             if (eob > 1U &&
                 enc_range_writer_symbol(
-                    writer, 0U,
+                    writer, tx_token,
                     enc_syntax_intra_tx_type_set1_cdf(cdfs, 1U),
                     7U, 1) != ENC_OK) {
                 return enc_range_writer_status(writer);
@@ -1196,6 +1247,14 @@ static EncStatus write_ac8x8_coeff(
         return ENC_OK;
 }
 
+static EncStatus write_ac8x8_coeff(
+    EncRangeWriter *writer, EncSyntaxCdfs *cdfs, const int16_t *levels,
+    size_t skip_context, size_t sign_context, size_t q_context,
+    uint16_t *secondary_tx_cdf) {
+    return write_ac8x8_tx_coeff(writer, cdfs, levels, skip_context,
+                                sign_context, q_context, secondary_tx_cdf, 0U);
+}
+
 static EncStatus write_ac16x16_dc_coeff(
     EncRangeWriter *writer, EncSyntaxCdfs *cdfs, const int16_t *levels,
     size_t skip_context, size_t sign_context, size_t q_context) {
@@ -1255,27 +1314,40 @@ static EncStatus write_ac16x16_dc_coeff(
         : ENC_OK;
 }
 
-EncStatus enc_ac8x8_coeff_rate(
-    const int16_t levels[64U], unsigned int qindex,
-    size_t skip_context, size_t sign_context, size_t *tell_bits) {
+EncStatus enc_ac8x8_trial_rate(
+    EncSyntaxCdfs *cdfs, const int16_t levels[64U], size_t q_context,
+    size_t skip_context, size_t sign_context, unsigned int tx_token, size_t *tell_bits) {
     uint8_t data[512U];
-    EncSyntaxCdfs cdfs;
+    /* At most base + BR per position, skip, EOB, extra, TX type and sign. */
+    EncCdfChange changes[2U * 64U + 5U];
     EncRangeWriter writer;
     EncStatus status;
-    if (levels == 0 || tell_bits == 0 || qindex == 0U || qindex > 255U ||
-        skip_context >= 10U || sign_context >= 3U) {
+    if (cdfs == 0 || levels == 0 || tell_bits == 0 || q_context >= 4U ||
+        skip_context >= 10U || sign_context >= 3U || tx_token > 1U) {
         return ENC_INVALID_ARGUMENT;
     }
-    status = enc_syntax_cdfs_init(&cdfs);
-    if (status != ENC_OK) return status;
     enc_range_writer_init(&writer, data, sizeof(data));
-    status = write_ac8x8_coeff(
-        &writer, &cdfs, levels, skip_context, sign_context,
-        qindex <= 90U ? 0U : qindex <= 140U ? 1U :
-        qindex <= 190U ? 2U : 3U, 0);
+    writer.changes = changes;
+    writer.change_capacity = sizeof(changes) / sizeof(changes[0U]);
+    status = write_ac8x8_tx_coeff(
+        &writer, cdfs, levels, skip_context, sign_context, q_context, 0, tx_token);
+    enc_range_writer_undo_cdfs(&writer);
     if (status != ENC_OK) return status;
     *tell_bits = enc_range_writer_tell(&writer);
     return ENC_OK;
+}
+
+EncStatus enc_ac8x8_coeff_rate(
+    const int16_t levels[64U], unsigned int qindex,
+    size_t skip_context, size_t sign_context, size_t *tell_bits) {
+    EncSyntaxCdfs cdfs;
+    EncStatus status;
+    if (qindex == 0U || qindex > 255U) return ENC_INVALID_ARGUMENT;
+    status = enc_syntax_cdfs_init(&cdfs);
+    if (status != ENC_OK) return status;
+    return enc_ac8x8_trial_rate(
+        &cdfs, levels, qindex <= 90U ? 0U : qindex <= 140U ? 1U :
+        qindex <= 190U ? 2U : 3U, skip_context, sign_context, 0U, tell_bits);
 }
 
 static EncStatus write_m3_chroma_dc_coeff(
@@ -1317,21 +1389,24 @@ static EncStatus write_m3_chroma_dc_coeff(
               writer, magnitude - 5U, 0U) : ENC_OK;
 }
 
-static size_t m3_chroma_scan(
-    size_t width, size_t height, size_t rank) {
+static int m3_chroma_scan(
+    size_t width, size_t height, const int16_t *levels, uint8_t scan[256U]) {
     size_t diagonal;
     size_t seen = 0U;
+    int last = -1;
     for (diagonal = 0U; diagonal < width + height - 1U; ++diagonal) {
         size_t row = diagonal < height ? diagonal : height - 1U;
         size_t minimum = diagonal >= width ? diagonal - width + 1U : 0U;
         for (;;) {
-            if (seen == rank) return row * width + diagonal - row;
+            size_t position = row * width + diagonal - row;
+            scan[seen] = (uint8_t)position;
+            if (levels[position] != 0) last = (int)seen;
             ++seen;
             if (row == minimum) break;
             --row;
         }
     }
-    return 0U;
+    return last;
 }
 
 static unsigned int m3_chroma_magnitude(
@@ -1394,6 +1469,7 @@ static EncStatus write_m3_chroma_coeff(
         0U, 0U, 0U, 1U, 2U, 3U, 4U, 5U, 6U, 7U
     };
     size_t capacity = width * height;
+    uint8_t scan[256U];
     int last = -1;
     int scan_index;
     int16_t base_levels[256U] = {0};
@@ -1403,13 +1479,7 @@ static EncStatus write_m3_chroma_coeff(
         : enc_syntax_txb_skip_cdf(
               cdfs, q_context, 0U, tx_size, skip_context);
     if (capacity > 256U) return ENC_INVALID_ARGUMENT;
-    for (scan_index = (int)capacity - 1; scan_index >= 0; --scan_index) {
-        if (levels[m3_chroma_scan(
-                width, height, (size_t)scan_index)] != 0) {
-            last = scan_index;
-            break;
-        }
-    }
+    last = m3_chroma_scan(width, height, levels, scan);
     if (last <= 0) {
         return write_m3_chroma_dc_coeff(
             writer, cdfs, levels[0U], tx_size, eob_class,
@@ -1459,8 +1529,7 @@ static EncStatus write_m3_chroma_coeff(
         }
     }
     for (scan_index = last; scan_index >= 0; --scan_index) {
-        size_t position = m3_chroma_scan(
-            width, height, (size_t)scan_index);
+        size_t position = scan[scan_index];
         unsigned int magnitude = m3_chroma_magnitude(
             levels, width, height,
             (int)(position / width), (int)(position % width));
@@ -1533,8 +1602,7 @@ static EncStatus write_m3_chroma_coeff(
         base_levels[position] = (int16_t)coded;
     }
     for (scan_index = last; scan_index >= 0; --scan_index) {
-        size_t position = m3_chroma_scan(
-            width, height, (size_t)scan_index);
+        size_t position = scan[scan_index];
         int level = levels[position];
         unsigned int magnitude =
             level < 0 ? (unsigned int)(-level) : (unsigned int)level;
@@ -1692,19 +1760,10 @@ static void m3_large_coeff_context(
     size_t columns = block_width / 4U;
     size_t rows = block_height / 4U;
     size_t global_row = y / 4U;
-    size_t top;
-    size_t side;
     int score = 0;
     size_t index;
-    static const uint8_t contexts[5U][5U] = {
-        {1U, 2U, 2U, 3U, 3U}, {2U, 2U, 3U, 3U, 4U},
-        {2U, 3U, 3U, 4U, 4U}, {3U, 3U, 4U, 4U, 5U},
-        {3U, 4U, 4U, 5U, 5U}
-    };
     if (column + columns > mi_columns) columns = mi_columns - column;
     if (global_row + rows > mi_rows) rows = mi_rows - global_row;
-    top = m3_or_low_levels(state->coeff_above + column, columns);
-    side = m3_or_low_levels(state->coeff_left + row, rows);
     for (index = 0U; index < columns; ++index) {
         uint8_t value = state->coeff_above[column + index];
         score += (value & 16U) != 0U ? 1 : (value & 8U) != 0U ? -1 : 0;
@@ -1713,7 +1772,8 @@ static void m3_large_coeff_context(
         uint8_t value = state->coeff_left[row + index];
         score += (value & 16U) != 0U ? 1 : (value & 8U) != 0U ? -1 : 0;
     }
-    *skip_context = contexts[top > 4U ? 4U : top][side > 4U ? 4U : side];
+    /* The unsplit transform covers the entire prediction block. */
+    *skip_context = 0U;
     *sign_context = score < 0 ? 1U : score > 0 ? 2U : 0U;
 }
 
@@ -2074,8 +2134,7 @@ typedef struct {
 typedef struct {
     EncAc8x8RdTile *tile;
     EncRangeWriter writer;
-    EncSyntaxCdfs cdfs;
-    uint16_t secondary_tx_cdf[8U];
+    EncCdfChange changes[4U * (2U * 64U + 6U) + 32U];
     EncM3TileState state;
     uint8_t bytes[ENC_AC8X8_RD_TRANSACTION_BYTES];
     size_t tail_offset;
@@ -2135,7 +2194,7 @@ static EncStatus m3_rd_write_leaf(
     int single_16 =
         shape == 1U && block_width == 16U && block_height == 16U;
     EncStatus status;
-    if ((shape != 0U && !single_16) ||
+    if ((shape != 0U && shape != ENC_RD_ADST8 && !single_16) ||
         transform_count != (block_width / 8U) * (block_height / 8U) ||
         transform_count == 0U || transform_count > 4U) {
         return ENC_INVALID_ARGUMENT;
@@ -2203,10 +2262,11 @@ static EncStatus m3_rd_write_leaf(
             m3_coeff_context(
                 state, block_x + tx_x, block_y + tx_y,
                 block_width, block_height, &skip_context, &sign_context);
-            status = write_ac8x8_coeff(
+            status = write_ac8x8_tx_coeff(
                 state->writer, state->cdfs, levels + tx * 64U, skip_context,
                 sign_context, state->q_context,
-                (packed_mode & 63U) == 4U ? 0 : state->secondary_tx_cdf);
+                (packed_mode & 63U) == 4U ? 0 : state->secondary_tx_cdf,
+                shape == ENC_RD_ADST8 ? 1U : 0U);
             if (status != ENC_OK) return status;
             m3_commit_coeff_context(
                 state, block_x + tx_x, block_y + tx_y,
@@ -2232,7 +2292,6 @@ static EncStatus m3_rd_transaction_trial(
     EncAc8x8RdTile *tile;
     size_t start;
     size_t available;
-    size_t index;
     EncStatus status;
     if (trial == 0 || trial->tile == 0 || levels == 0 || tell_bits == 0) {
         return ENC_INVALID_ARGUMENT;
@@ -2249,16 +2308,12 @@ static EncStatus m3_rd_transaction_trial(
         trial->byte_count);
     trial->writer = tile->writer;
     if (enc_memory_copy(
-            &trial->cdfs, sizeof(trial->cdfs),
-            &tile->cdfs, sizeof(tile->cdfs)) != ENC_OK ||
-        enc_memory_copy(
             &trial->state, sizeof(trial->state),
             &tile->state, sizeof(tile->state)) != ENC_OK) {
         return ENC_INVALID_ARGUMENT;
     }
-    for (index = 0U; index < 8U; ++index) {
-        trial->secondary_tx_cdf[index] = tile->secondary_tx_cdf[index];
-    }
+    tile->writer.changes = trial->changes;
+    tile->writer.change_capacity = sizeof(trial->changes) / sizeof(trial->changes[0U]);
     tile->writer.capacity = trial->byte_offset + trial->byte_count;
     trial->tail_saved = 0;
     status = m3_rd_write_leaf(
@@ -2299,17 +2354,12 @@ static EncStatus m3_rd_transaction_trial(
     if (trial->tail_saved) {
         tile->writer.data[trial->tail_offset] = trial->tail_byte;
     }
+    enc_range_writer_undo_cdfs(&tile->writer);
     tile->writer = trial->writer;
     if (enc_memory_copy(
-            &tile->cdfs, sizeof(tile->cdfs),
-            &trial->cdfs, sizeof(trial->cdfs)) != ENC_OK ||
-        enc_memory_copy(
             &tile->state, sizeof(tile->state),
             &trial->state, sizeof(trial->state)) != ENC_OK) {
         return ENC_INVALID_ARGUMENT;
-    }
-    for (index = 0U; index < 8U; ++index) {
-        tile->secondary_tx_cdf[index] = trial->secondary_tx_cdf[index];
     }
     tile->state.writer = &tile->writer;
     tile->state.cdfs = &tile->cdfs;
@@ -2367,7 +2417,7 @@ static EncStatus m3_rd_select_and_write(
               tile->opaque, &transaction, block_x, block_y,
               block_width, block_height, &mode, levels);
     if (status != ENC_OK) return status;
-    if (shape > 1U ||
+    if (shape > ENC_RD_ADST8 ||
         (shape == 1U && (block_width != 16U || block_height != 16U))) {
         return ENC_INVALID_ARGUMENT;
     }
@@ -2526,7 +2576,7 @@ static EncStatus m3_rd_grid_tile_q(
     void *data, size_t capacity, size_t *size,
     size_t width, size_t height, unsigned int qindex,
     EncAc8x8RdLeafSearch search,
-    EncPartitionRdLeafSearch partition_search, void *opaque) {
+    EncPartitionRdLeafSearch partition_search, void *opaque, const uint8_t *units) {
     EncAc8x8RdTile tile;
     size_t block_count;
     size_t index;
@@ -2600,6 +2650,15 @@ static EncStatus m3_rd_grid_tile_q(
             for (column = 0U;
                  column < mi_columns && status == ENC_OK;
                  column += 16U) {
+                if (units && row / 16U < (height + 32U) / 64U &&
+                    column / 16U < (width + 32U) / 64U) {
+                    unsigned int enabled = *units++;
+                    if (enc_range_writer_symbol(&tile.writer, enabled,
+                            tile.cdfs.use_wiener_ns[0], 2U, 1) != ENC_OK ||
+                        (enabled && enc_range_writer_bypass(&tile.writer, 1U) != ENC_OK)) {
+                        return enc_range_writer_status(&tile.writer);
+                    }
+                }
                 status = m3_rd_large_partition(
                     &tile, row, column, 16U, 16U);
             }
@@ -2620,7 +2679,16 @@ EncStatus enc_ac8x8_rd_grid_tile_q(
     EncAc8x8RdLeafSearch search, void *opaque) {
     return m3_rd_grid_tile_q(
         data, capacity, size, width, height, qindex,
-        search, 0, opaque);
+        search, 0, opaque, 0);
+}
+
+EncStatus enc_ac8x8_restored_tile(
+    void *data, size_t capacity, size_t *size,
+    size_t width, size_t height, unsigned int qindex,
+    EncAc8x8RdLeafSearch replay, void *opaque, const uint8_t *units) {
+    if (!units || width <= 64U || height <= 64U) return ENC_INVALID_ARGUMENT;
+    return m3_rd_grid_tile_q(data, capacity, size, width, height, qindex,
+                             replay, 0, opaque, units);
 }
 
 EncStatus enc_partition_rd_grid_tile_q(
@@ -2629,7 +2697,7 @@ EncStatus enc_partition_rd_grid_tile_q(
     EncPartitionRdLeafSearch search, void *opaque) {
     return m3_rd_grid_tile_q(
         data, capacity, size, width, height, qindex,
-        0, search, opaque);
+        0, search, opaque, 0);
 }
 
 static EncStatus write_m3_leaf_tail(
@@ -2975,6 +3043,7 @@ typedef struct {
     size_t chroma_level_index;
     size_t chroma_coefficient_offset[2U];
     int chroma_ac;
+    const EncUvMode *uv;
     const uint8_t *chroma_modes;
     size_t chroma_mode_count;
     size_t chroma_mode_index;
@@ -3090,6 +3159,38 @@ static void m3_commit_chroma_coeff_context(
     }
 }
 
+static int uses_cfl(const EncUvMode *uv) {
+    return uv->alpha[0] != 0 || uv->alpha[1] != 0;
+}
+
+static EncStatus write_cfl(EncRangeWriter *writer, EncSyntaxCdfs *cdfs,
+                           const EncUvMode *uv) {
+    unsigned int signs[2U];
+    size_t p;
+    for (p = 0U; p < 2U; ++p) {
+        int alpha = uv->alpha[p];
+        if (alpha < -8 || alpha > 8) return ENC_INVALID_ARGUMENT;
+        signs[p] = alpha < 0 ? 1U : alpha > 0 ? 2U : 0U;
+    }
+    if (enc_range_writer_symbol(writer, 0U, cdfs->cfl_mhccp[0], 2U, 1) != ENC_OK ||
+        enc_range_writer_symbol(writer, 0U, cdfs->cfl_index[0], 2U, 1) != ENC_OK ||
+        enc_range_writer_symbol(writer, signs[0] * 3U + signs[1] - 1U,
+                                cdfs->cfl_sign[0], 8U, 1) != ENC_OK) {
+        return enc_range_writer_status(writer);
+    }
+    for (p = 0U; p < 2U; ++p) {
+        if (signs[p]) {
+            int a = uv->alpha[p];
+            size_t context = (signs[p] - 1U) * 3U + signs[1U - p];
+            if (enc_range_writer_symbol(writer, (uint32_t)(a < 0 ? -a : a) - 1U,
+                                        cdfs->cfl_alpha[context], 8U, 1) != ENC_OK) {
+                return enc_range_writer_status(writer);
+            }
+        }
+    }
+    return ENC_OK;
+}
+
 static EncStatus write_m3_color_leaf(
     EncM3ColorTileState *state, size_t block_x, size_t block_y,
     size_t block_width, size_t block_height) {
@@ -3124,6 +3225,8 @@ static EncStatus write_m3_color_leaf(
         state->luma_mode_index < state->luma_mode_count
             ? state->luma_modes[state->luma_mode_index] : 255U;
     uint8_t chroma_mode;
+    const EncUvMode *uv = 0;
+    size_t cfl_context = 0U;
     EncStatus status;
     ++state->luma_mode_index;
     luma_mode = luma_mode == 3U
@@ -3135,20 +3238,29 @@ static EncStatus write_m3_color_leaf(
         state->chroma_mode_index < state->chroma_mode_count
             ? state->chroma_modes[state->chroma_mode_index] : 255U;
     ++state->chroma_mode_index;
+    if (state->uv != 0) {
+        size_t columns = state->base.width / 16U;
+        size_t position = block_y / 16U * columns + block_x / 16U;
+        if (block_width != 16U || block_height != 16U) return ENC_INVALID_ARGUMENT;
+        uv = &state->uv[position];
+        if (block_y) cfl_context += uses_cfl(&state->uv[position - columns]);
+        if (block_x) cfl_context += uses_cfl(&state->uv[position - 1U]);
+    }
     if (chroma_x == 0U || chroma_y == 0U) chroma_mode = 0U;
     if (!enc_directional_token_to_joint(luma_mode, &luma_mode) ||
         !enc_directional_token_to_joint(chroma_mode, &chroma_mode)) {
         return ENC_INVALID_ARGUMENT;
     }
     if (enc_range_writer_symbol(
-            state->base.writer, 0U,
-            enc_syntax_is_cfl_cdf(state->base.cdfs, 0U),
-            2U, 1) != ENC_OK ||
-        write_m3_uv_mode(
-            state->base.writer, state->base.cdfs,
-            luma_mode, chroma_mode) != ENC_OK) {
+            state->base.writer, uv && uses_cfl(uv),
+            enc_syntax_is_cfl_cdf(state->base.cdfs, cfl_context),
+            2U, 1) != ENC_OK) {
         return enc_range_writer_status(state->base.writer);
     }
+    status = uv && uses_cfl(uv)
+        ? write_cfl(state->base.writer, state->base.cdfs, uv)
+        : write_m3_uv_mode(state->base.writer, state->base.cdfs, luma_mode, chroma_mode);
+    if (status != ENC_OK) return status;
     m3_chroma_coeff_context(
         state, 0U, chroma_x, chroma_y,
         chroma_tx_width, chroma_tx_height,
@@ -3296,7 +3408,7 @@ static EncStatus enc_m3_yuv_grid_tile_q(
     const uint8_t *chroma_modes, size_t chroma_mode_count,
     unsigned int chroma_format_idc, unsigned int qindex,
     size_t luma_levels_per_block, int chroma_ac,
-    size_t chroma_level_count) {
+    size_t chroma_level_count, const EncUvMode *uv) {
     EncSyntaxCdfs cdfs;
     EncRangeWriter writer;
     EncM3ColorTileState state;
@@ -3427,6 +3539,7 @@ static EncStatus enc_m3_yuv_grid_tile_q(
     state.chroma_coefficient_offset[0U] = 0U;
     state.chroma_coefficient_offset[1U] = 0U;
     state.chroma_ac = chroma_ac;
+    state.uv = uv;
     state.chroma_modes = chroma_modes;
     state.chroma_mode_count = chroma_mode_count;
     state.chroma_mode_index = 0U;
@@ -3550,7 +3663,7 @@ EncStatus enc_m3_dc_yuv_grid_tile_q(
     return enc_m3_yuv_grid_tile_q(
         data, capacity, size, width, height,
         y_levels, u_levels, v_levels, level_count,
-        0, 0U, 0, 0U, chroma_format_idc, qindex, 1U, 0, 0U);
+        0, 0U, 0, 0U, chroma_format_idc, qindex, 1U, 0, 0U, 0);
 }
 
 EncStatus enc_ac8x8_yuv_grid_tile_q(
@@ -3562,7 +3675,7 @@ EncStatus enc_ac8x8_yuv_grid_tile_q(
     return enc_m3_yuv_grid_tile_q(
         data, capacity, size, width, height,
         y_levels, u_levels, v_levels, level_count,
-        0, 0U, 0, 0U, chroma_format_idc, qindex, 64U, 0, 0U);
+        0, 0U, 0, 0U, chroma_format_idc, qindex, 64U, 0, 0U, 0);
 }
 
 EncStatus enc_ac8x8_yuv_chroma_grid_tile_q(
@@ -3575,7 +3688,7 @@ EncStatus enc_ac8x8_yuv_chroma_grid_tile_q(
         data, capacity, size, width, height,
         y_levels, u_levels, v_levels, level_count,
         0, 0U, 0, 0U, chroma_format_idc, qindex,
-        64U, 1, chroma_level_count);
+        64U, 1, chroma_level_count, 0);
 }
 
 EncStatus enc_ac8x8_intra_yuv_chroma_grid_tile_q(
@@ -3584,12 +3697,13 @@ EncStatus enc_ac8x8_intra_yuv_chroma_grid_tile_q(
     const int16_t *y_levels, const int16_t *u_levels,
     const int16_t *v_levels, size_t level_count, size_t chroma_level_count,
     const uint8_t *luma_modes, size_t luma_mode_count,
-    unsigned int chroma_format_idc, unsigned int qindex) {
+    unsigned int chroma_format_idc, unsigned int qindex, const EncUvMode *uv) {
+    if (uv && (width % 16U || height % 16U)) return ENC_INVALID_ARGUMENT;
     return enc_m3_yuv_grid_tile_q(
         data, capacity, size, width, height,
         y_levels, u_levels, v_levels, level_count,
         luma_modes, luma_mode_count, 0, 0U, chroma_format_idc, qindex,
-        64U, 1, chroma_level_count);
+        64U, 1, chroma_level_count, uv);
 }
 
 /*
@@ -3714,6 +3828,7 @@ static EncStatus m3_rd_yuv_chroma_grid_tile_q(
     color.chroma_coefficient_offset[1U] = 0U;
     color.chroma_ac = 1;
     color.chroma_modes = 0;
+    color.uv = 0;
     color.chroma_mode_count = 0U;
     color.chroma_mode_index = 0U;
     color.luma_modes = luma_modes;
@@ -3822,7 +3937,7 @@ EncStatus enc_m3_intra_yuv_grid_tile_q(
         data, capacity, size, width, height,
         y_levels, u_levels, v_levels, level_count,
         luma_modes, luma_mode_count, chroma_modes, chroma_mode_count,
-        chroma_format_idc, qindex, 1U, 0, 0U);
+        chroma_format_idc, qindex, 1U, 0, 0U, 0);
 }
 
 EncStatus enc_m3_dc_i420_single_leaf_tile_q(

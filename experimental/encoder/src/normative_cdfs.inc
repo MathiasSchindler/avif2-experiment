@@ -2,6 +2,11 @@
 /* Source: hash-locked AV2 v1.0.0 normative attachments. */
 /* para_adjustment_list.h sha256: 0488e7e0a8d16a89f53ba8cf1ec8e449a9a3e74aa34ba2fa49e287159336ef80 */
 
+/* default_use_wiener_ns_cdf.h sha256: bdd0f4b3551b5c971433d64f464e78e9b563e99fa192320177a02dbbd81f3eab */
+static const uint16_t enc_norm_use_wiener_ns[1U][3U] = {
+    {9051U, 32U, 0U},
+};
+
 /* default_do_split_cdf.h sha256: bb40c072c47561c4742cb96cd6e91cb1ea18ba153862e3e6bd1f88ef19c0b692 */
 static const uint16_t enc_norm_do_split[128U][3U] = {
     {28084U, 3U, 0U},

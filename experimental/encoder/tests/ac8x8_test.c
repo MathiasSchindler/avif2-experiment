@@ -1,5 +1,7 @@
 #include "encoder/ac8x8.h"
+#include "encoder/syntax.h"
 #include <stdio.h>
+#include <string.h>
 
 static int equal_bytes(const uint8_t *a, const uint8_t *b, size_t size) {
     size_t index;
@@ -18,6 +20,33 @@ static uint64_t squared_error(
         error += (uint64_t)(difference * difference);
     }
     return error;
+}
+
+static int trial_rate_parity(void) {
+    static const unsigned int qindices[] = {90U, 140U, 190U, 255U};
+    EncSyntaxCdfs cdfs;
+    EncSyntaxCdfs before;
+    size_t q;
+    for (q = 0U; q < 4U; ++q) {
+        int16_t levels[64U] = {0};
+        size_t i;
+        memset(&cdfs, 0xff, sizeof(cdfs));
+        if (enc_syntax_ac8x8_cdfs_init(&cdfs, q) != ENC_OK) return 0;
+        before = cdfs;
+        for (i = 0U; i <= 64U; ++i) {
+            size_t rate;
+            size_t expected;
+            if (i) levels[i - 1U] = i % 2U ? 127 : -63;
+            if (enc_ac8x8_coeff_rate(levels, qindices[q], i % 10U, i % 3U,
+                                     &expected) != ENC_OK ||
+                enc_ac8x8_trial_rate(&cdfs, levels, q, i % 10U, i % 3U, 0U,
+                                     &rate) != ENC_OK ||
+                expected != rate || memcmp(&before, &cdfs, sizeof(cdfs)) != 0) {
+                return 0;
+            }
+        }
+    }
+    return 1;
 }
 
 int main(void) {
@@ -46,6 +75,7 @@ int main(void) {
     EncAc8x8Result proxy_repeat;
     EncAc8x8YuvResult yuv_result;
     size_t index;
+    if (!trial_rate_parity()) return 30;
     for (index = 0U; index < 64U; ++index) {
         input[index] = (uint8_t)(((index / 8U + index % 8U) & 1U)
             ? 32U : 224U);

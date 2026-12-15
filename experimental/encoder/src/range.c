@@ -134,6 +134,19 @@ void enc_range_writer_init(EncRangeWriter *writer, void *data, size_t capacity) 
     writer->status =
         (data == 0 && capacity != 0U) ? ENC_INVALID_ARGUMENT : ENC_OK;
     writer->finished = 0;
+    writer->changes = 0;
+    writer->change_count = 0U;
+    writer->change_capacity = 0U;
+}
+
+void enc_range_writer_undo_cdfs(EncRangeWriter *writer) {
+    while (writer->change_count != 0U) {
+        EncCdfChange *change = &writer->changes[--writer->change_count];
+        size_t index;
+        for (index = 0U; index < change->count; ++index) {
+            change->row[index] = change->saved[index];
+        }
+    }
 }
 
 EncStatus enc_range_writer_bypass(EncRangeWriter *writer, unsigned int bit) {
@@ -268,6 +281,21 @@ EncStatus enc_range_writer_symbol(EncRangeWriter *writer, uint32_t symbol,
     low = writer->low + writer->range - upper;
     range_normalize(writer, low, upper - lower);
     if (writer->status == ENC_OK && update_cdf) {
+        if (writer->changes != 0) {
+            EncCdfChange *change;
+            size_t index;
+            if (writer->change_count == writer->change_capacity) {
+                writer->status = ENC_OUT_OF_SPACE;
+                return writer->status;
+            }
+            change = &writer->changes[writer->change_count++];
+            change->row = inverse_cdf;
+            /* Adaptation changes thresholds and count, never the rates. */
+            change->count = (uint8_t)(symbol_count + 1U);
+            for (index = 0U; index <= symbol_count; ++index) {
+                change->saved[index] = inverse_cdf[index];
+            }
+        }
         writer->status =
             enc_range_cdf_update(inverse_cdf, symbol_count, symbol);
     }

@@ -39,7 +39,9 @@ image with no recognized suffix has `.obu` appended instead. `-o PATH` and
 form and defaults to 100, exactly like the legacy I400 form. Options may
 appear before or after the single input.
 
-Quality search defaults to `--search bounded`. It applies scalar DCT_DCT AC
+Quality search defaults to `--search rd`. This is one deterministic,
+quality-first search, not a speed preset. `--search bounded` explicitly
+selects the previous baseline. It applies scalar DCT_DCT AC
 search to luma and chroma transforms in I400, I420, and I444 through 1440
 pixels per axis. The production transform set is 4x4, 4x8, 8x4, 8x8, 8x16,
 16x8, and 16x16; each chroma transform searches eight low-frequency
@@ -69,7 +71,7 @@ DC+AC frame deltas `{0,-16,-8,8,16}`, then at most one independently best
 U/V pair. Candidates preserve Y exactly, may add at most two bytes relative
 to zero delta, and use stable chroma-SSE/rate/magnitude ordering. I400 rejects
 this color-only search explicitly.
-`--search rd` is the admitted M1 integration surface. It uses live
+`--search rd` starts with the M1 integration surface. It uses live
 block-local writer/CDF/context transactions to combine DC, vertical,
 horizontal, Smooth-family, and Paeth luma prediction with skip, DC-only, and
 bounded DCT_DCT AC residuals. Color keeps the selected Y decisions while
@@ -78,29 +80,43 @@ covers odd dimensions, all formats, the 1440 ceiling, Baya Weaver, and all 14
 selected full prepared images; it is deterministic and exact against both
 decoders, saves 6,206 aggregate bytes and 31,503,407 aggregate Y SSE, and has
 six strict full-image Pareto wins. See `metrics/blocky-m1-gate.json`.
-`--search partition-rd` is the additive M4 experiment. It preserves the
-admitted `rd` fixed tree as the first candidate and trials a bounded 16x16
-no-transform-split alternative against the existing four-8x8 leaf at selected
-I400 positions. Prediction, residual, exact live writer/CDF/context rate,
-active SSE, reconstruction, and reconstructed-cell availability are
-transacted together; ties keep the fixed tree. I420/I444 currently execute
-the exact fixed-tree candidate only because changing the luma transform tree
-without a proven matching chroma derivation corrupted full color streams.
-Telemetry is candidate telemetry: `rd_candidate_partition_split8`,
-`rd_candidate_partition_keep16`, `rd_candidate_transform_8x8`, and
-`rd_candidate_transform_16x16`. The locked synthetic suite exercises both
-candidate shapes, but every final Baya q100 stream matches admitted `rd`
-byte-for-byte. M4 admission is blocked pending a validator-exact emitted 16x16
-objective win; see `metrics/blocky-m4-partition-gate.json`.
-Search-off hashes remain locked. Directional and intra prediction searches
-remain explicit modes and are not combined with the default AC search.
+
+For images larger than 64 pixels on either axis, with both axes above 8,
+the main path additionally trials a wider residual search against the
+complete incumbent. It retains the original output on ties. Eligible
+fixed-tree candidates can use deblocking, explicit chroma-from-luma (CfL),
+and, for grayscale, primary CDEF and merged Wiener restoration. I400 also
+trials 16x16 skip/DC against four 8x8 transforms, with an additional
+ADST_ADST pass when the prior broad and mixed-tree passes did not win.
+`--search partition-rd` remains available for the small partition probes.
+Color keeps its fixed transform tree; tiny color inputs with an axis of
+8 pixels or less use the bounded syntax path. `--search off` remains DC-only.
+
+`rd_broad_selected`, `rd_partition_selected`, `adst_blocks`, `deblock_mask`,
+`cdef_strength`, `restoration_units`, and `cfl_blocks` describe emitted tools
+where applicable. `rd_candidate_*` counts are trial diagnostics, not proof
+of emission. See [blocky.md](blocky.md) for the bounded tool surfaces.
+
+Run the current real-image gate with:
+
+```sh
+make -C experimental/encoder blocky-quality-gate \
+  AVMDEC="$PWD/build/reference/avm-current/avmdec" \
+  PROJECT_DECODER="$PWD/build/host-debug/av2heif-decoder"
+```
+
+The [quality report](metrics/blocky-quality-gate.json) compares default CLI
+output with a separate core encode and checks the actual local pixels
+against both decoders. The eight-qindex Baya budget is aggregate, **not**
+a per-image byte cap. The 17 q100 comparisons also enforce individual
+M1 byte and per-plane SSE ceilings.
 
 M1 validation is split into
 `make blocky-m1-transaction-test`, `blocky-m1-oracle-test`,
 `blocky-m1-parity-test`, `blocky-m1-diagnostic`,
 `blocky-m1-corpus-frontier`, and the admission target
 `blocky-m1-full-gate` (`blocky-m1-gate` is its compatibility alias).
-`make blocky-m4-partition-gate` reruns the Baya-focused M4 comparison.
+`make blocky-m4-partition-gate` is the historical Baya-only comparison.
 
 `make chroma-ac-gate` reproduces the frozen production report in
 `metrics/chroma-ac-gate.json`. It requires deterministic output, no per-plane

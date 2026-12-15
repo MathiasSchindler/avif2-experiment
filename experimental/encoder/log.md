@@ -1843,3 +1843,31 @@ prepared images begin at 896x424, so all remain explicit unsupported cases.
 - M3 remains scaffold-only: no AV2-normative loop-filter kernel, no syntax
   integration, no filtered reconstruction in encode path, no AVM/project
   post-filter parity.
+
+## 2026-12-15 — Quality-first production search, P0-P7
+
+- **P0/P1:** Materialize only the relevant Y coefficient rows once per
+  transform search. Undo adaptive writes in reverse order for each exact
+  rate trial and live leaf transaction. Cache only identical predictor
+  samples at the same transform position. Factor the forward transform,
+  evaluate only searched UV terms, and stop losing candidates on proven
+  distortion bounds. The pre-M2 pass reproduced all 17 full M1 hashes.
+- **Performance:** three-run median on the locked 64x64 Scarlet crop,
+  q100, original versus final executables: bounded 110.1 to 5.3 ms, RD
+  1321.3 to 55.4 ms. All corresponding stream bytes matched. These crop
+  ratios do not predict the cost of extra full-image passes.
+- **P2/P3:** Corrected the missing live M2 flag and removed unreachable
+  I400 search. Restored M0 color acceptance rather than silently falling
+  back to DC at high qindices. Corrected MI-padded prediction and rectangular
+  chroma DC rounding. The earlier le896 spot evidence was not an M2 win.
+  [M2 gate](metrics/blocky-m2-gate.json): 38/38 three-way exact.
+- **P4/P5:** Verified fixed-grid deblocking, then corrected full-transform
+  skip context and enabled 16x16 skip/DC alternatives on I400.
+- **P6:** Explicit CfL admitted; mixing in non-DC UV predictors caused
+  project-versus-AVM pixel differences and was removed.
+- **P7:** I400 primary CDEF, merged Wiener and ADST_ADST trials admitted
+  within the bounds recorded in [blocky.md](blocky.md). All 56 center-crop
+  checks (14 photos, q60/80/100/120) were exact; 12 improved with ADST.
+- **Final gate:** [38 cases](metrics/blocky-quality-gate.json), default CLI
+  versus independent core encode, local/AVM/project pixels equal, peak
+  caller workspace 34,691,392 bytes. No decoder changes or new presets.

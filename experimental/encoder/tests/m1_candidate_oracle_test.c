@@ -799,6 +799,7 @@ static int run_no_nonregressing_fallback(void) {
     search.incumbent_reconstruction = oracle_input;
     search.incumbent_stride = ORACLE_MAX_WIDTH;
     search.replay = 0;
+    search.broad = 0;
     for (index = 0U; index < 7U; ++index) search.mode_counts[index] = 0U;
     for (index = 0U; index < 3U; ++index) search.residual_counts[index] = 0U;
     if (enc_ac8x8_rd_grid_tile_q(
@@ -864,7 +865,7 @@ static int run_qdelta_luma_freeze(void) {
             oracle_workspace.bytes, sizeof(oracle_workspace.bytes),
             oracle_local_stream, sizeof(oracle_local_stream),
             &reconstruction, &baseline, 0, 0, 0, 0,
-            &luma_error) != ENC_OK) {
+            &luma_error, 0) != ENC_OK) {
         return 0;
     }
     coded_y = oracle_workspace.bytes + layout.coded_reconstruction_offset;
@@ -881,7 +882,7 @@ static int run_qdelta_luma_freeze(void) {
                 oracle_local_stream, sizeof(oracle_local_stream),
                 &reconstruction, &trial, 1,
                 deltas[index][0U], deltas[index][1U], 1,
-                &luma_error) != ENC_OK ||
+                &luma_error, 0) != ENC_OK ||
             trial.candidate_squared_error[0U] != luma_error) {
             return 0;
         }

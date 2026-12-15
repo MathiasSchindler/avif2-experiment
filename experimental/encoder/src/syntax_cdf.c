@@ -4,10 +4,10 @@
 #include "normative_cdfs.inc"
 #include "normative_chroma_cdfs.inc"
 
-#define MATERIALIZE_TABLE(member, source, rows, symbols)                     \
+#define MATERIALIZE_ROWS(member, source, start, rows, step, symbols)         \
     do {                                                                      \
         size_t row_;                                                          \
-        for (row_ = 0U; row_ < (rows); ++row_) {                             \
+        for (row_ = (start); row_ < (start) + (rows); row_ += (step)) {      \
             EncStatus status_ = enc_cdf_materialize(                          \
                 cdfs->member[row_], sizeof(cdfs->member[row_]) /              \
                     sizeof(cdfs->member[row_][0]),                            \
@@ -16,6 +16,27 @@
             if (status_ != ENC_OK) return status_;                            \
         }                                                                     \
     } while (0)
+
+#define MATERIALIZE_TABLE(member, source, rows, symbols) \
+    MATERIALIZE_ROWS(member, source, 0U, rows, 1U, symbols)
+
+/* Only rows reachable by write_ac8x8_coeff: Y, tx_size=1, TCQ state 0. */
+EncStatus enc_syntax_ac8x8_cdfs_init(EncSyntaxCdfs *cdfs, size_t q) {
+    size_t tx = q * 5U + 1U;
+    if (cdfs == 0 || q >= 4U) return ENC_INVALID_ARGUMENT;
+    MATERIALIZE_ROWS(txb_skip, enc_norm_txb_skip, q * 100U + 10U, 10U, 1U, 2U);
+    MATERIALIZE_ROWS(eob_pt_64, enc_norm_eob_pt_64, q * 3U, 1U, 1U, 7U);
+    MATERIALIZE_ROWS(eob_extra, enc_norm_eob_extra, q, 1U, 1U, 2U);
+    MATERIALIZE_ROWS(intra_tx_type_set1, enc_norm_intra_tx_type_set1, 1U, 1U, 1U, 7U);
+    MATERIALIZE_ROWS(coeff_base_eob, enc_norm_coeff_base_eob, tx * 4U, 4U, 1U, 3U);
+    MATERIALIZE_ROWS(coeff_base_lf_eob, enc_norm_coeff_base_lf_eob, tx * 4U, 4U, 1U, 5U);
+    MATERIALIZE_ROWS(coeff_base_lf, enc_norm_coeff_base_lf, tx * 66U, 66U, 2U, 6U);
+    MATERIALIZE_ROWS(coeff_base, enc_norm_coeff_base, tx * 40U, 40U, 2U, 4U);
+    MATERIALIZE_ROWS(coeff_br_lf, enc_norm_coeff_br_lf, q * 14U, 14U, 1U, 4U);
+    MATERIALIZE_ROWS(coeff_br, enc_norm_coeff_br, q * 7U, 7U, 1U, 4U);
+    MATERIALIZE_ROWS(dc_sign, enc_norm_dc_sign, q * 12U, 3U, 1U, 2U);
+    return ENC_OK;
+}
 
 EncStatus enc_syntax_cdfs_init(EncSyntaxCdfs *cdfs) {
     if (cdfs == 0) {
@@ -35,6 +56,11 @@ EncStatus enc_syntax_cdfs_init(EncSyntaxCdfs *cdfs) {
     MATERIALIZE_TABLE(
         mrl_index, enc_norm_mrl_index, ENC_MRL_INDEX_ROWS, 4U);
     MATERIALIZE_TABLE(is_cfl, enc_norm_is_cfl, ENC_IS_CFL_ROWS, 2U);
+    MATERIALIZE_TABLE(cfl_mhccp, enc_norm_cfl_mhccp, 1U, 2U);
+    MATERIALIZE_TABLE(cfl_index, enc_norm_cfl_index, 1U, 2U);
+    MATERIALIZE_TABLE(cfl_sign, enc_norm_cfl_sign, 1U, 8U);
+    MATERIALIZE_TABLE(cfl_alpha, enc_norm_cfl_alpha, 6U, 8U);
+    MATERIALIZE_TABLE(use_wiener_ns, enc_norm_use_wiener_ns, 1U, 2U);
     MATERIALIZE_TABLE(uv_mode, enc_norm_uv_mode, ENC_UV_MODE_ROWS, 8U);
     MATERIALIZE_TABLE(fsc_mode, enc_norm_fsc_mode, ENC_FSC_MODE_ROWS, 2U);
     MATERIALIZE_TABLE(
@@ -111,6 +137,7 @@ EncStatus enc_syntax_cdfs_init(EncSyntaxCdfs *cdfs) {
 }
 
 #undef MATERIALIZE_TABLE
+#undef MATERIALIZE_ROWS
 
 uint16_t *enc_syntax_do_split_cdf(
     EncSyntaxCdfs *cdfs, size_t partition_structure, size_t context) {

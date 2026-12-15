@@ -11,8 +11,9 @@ ROOT = Path(__file__).resolve().parents[3]
 ENCODER = ROOT / "experimental/encoder"
 BUILD = ENCODER / "build"
 ENCODER_BIN = BUILD / "av2-encoder-experiment"
-AVMDEC = ROOT / "build/reference/avm-current/avmdec"
-PROJECT_DECODER = ROOT / "build/host-cmake/av2heif-decoder"
+AVMDEC = Path(os.environ.get("AVMDEC", ROOT / "build/reference/avm-current/avmdec"))
+PROJECT_DECODER = Path(os.environ.get(
+    "PROJECT_DECODER", ROOT / "build/host-cmake/av2heif-decoder"))
 
 
 def run(command: list[str]) -> subprocess.CompletedProcess[bytes]:

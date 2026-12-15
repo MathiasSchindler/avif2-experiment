@@ -7,6 +7,7 @@ import argparse
 import hashlib
 import importlib.util
 import json
+import os
 import re
 import subprocess
 import time
@@ -81,9 +82,9 @@ def main() -> int:
     parser.add_argument("--encoder", type=Path,
                         default=ENCODER_ROOT / "build/av2-encoder-experiment")
     parser.add_argument("--avmdec", type=Path,
-                        default=ROOT / "build/reference/avm-current/avmdec")
+                        default=os.getenv("AVMDEC", ROOT / "build/reference/avm-current/avmdec"))
     parser.add_argument("--project-decoder", type=Path,
-                        default=ROOT / "build/host-cmake/av2heif-decoder")
+                        default=os.getenv("PROJECT_DECODER", ROOT / "build/host-cmake/av2heif-decoder"))
     parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)
     parser.add_argument("--work-dir", type=Path, default=DEFAULT_WORK)
     args = parser.parse_args()

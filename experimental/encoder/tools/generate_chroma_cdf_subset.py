@@ -10,6 +10,18 @@ from generate_cdf_subset import Table, parse_table
 
 
 TABLES = (
+    Table("cfl_mhccp", "default_cfl_mhccp_cdf.h",
+          "a3e3f617c1dece2358ff575f51340b404fe9bfdc337ec5a6729e74e7c6bc933d",
+          2, 1),
+    Table("cfl_index", "default_cfl_index_cdf.h",
+          "db717ecbb700a119ca9f467679b47c00aac674614af0ebb8d30466d8fdeb7923",
+          2, 1),
+    Table("cfl_sign", "default_cfl_sign_cdf.h",
+          "9bb4d719108ce1e61ba1bc371a5aa90fb14bd46df0e79e45aea8f62fc7253708",
+          8, 1),
+    Table("cfl_alpha", "default_cfl_alpha_cdf.h",
+          "6600ed03f4da60c5c175c5d8872fc81968ff87603e48913968536b260dc41c2e",
+          8, 6),
     Table("is_cfl", "default_is_cfl_cdf.h",
           "ad9a994a9e00791516eac75cbf18df0d49c9c2437cc6fdecb8d58d3048ab8ea7",
           2, 3),

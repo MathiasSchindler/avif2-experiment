@@ -4,6 +4,7 @@
 #include "encoder/obu.h"
 #include "encoder/syntax.h"
 #include "encoder/writer.h"
+#include "quant.h"
 
 #define ENC_M3_FULL_DIRECTIONAL_SHORTLIST 29U
 
@@ -21,20 +22,9 @@ static int clip_int(int low, int high, int value) {
     return value;
 }
 
-static const uint16_t ac_qlookup[25U] = {
-    64U, 40U, 41U, 43U, 44U, 45U, 47U, 48U, 49U, 51U, 52U, 54U, 55U,
-    57U, 59U, 60U, 62U, 64U, 66U, 68U, 70U, 72U, 74U, 76U, 78U
-};
-
-static uint32_t qlookup(unsigned int qindex) {
-    if (qindex < 25U) return ac_qlookup[qindex];
-    return (uint32_t)ac_qlookup[((qindex - 1U) % 24U) + 1U]
-        << ((qindex - 1U) / 24U);
-}
-
 static uint32_t qlookup_delta(unsigned int qindex, int delta) {
     int effective = (int)qindex + delta;
-    if (qindex == 0U && delta <= 0) return ac_qlookup[0U];
+    if (qindex == 0U && delta <= 0) return qlookup(0U);
     effective = clip_int(1, 255, effective);
     return qlookup((unsigned int)effective);
 }
@@ -108,10 +98,35 @@ static uint8_t reconstructed_chroma_rect_value(
     return (uint8_t)clip_int(0, 255, (int)prediction + residual);
 }
 
-static uint64_t block_error(
+/* With constant prediction, minimizing SSE is equivalent to finding the
+ * reconstructed sample nearest the padded mean. Walk outwards to retain the
+ * smallest magnitude even when several levels round to the same sample. */
+static int nearest_dc_level(
+    int difference_sum, int count, uint8_t prediction, uint32_t q,
+    unsigned int shift, int rectangular, int max_level) {
+    int sign = difference_sum < 0 ? -1 : 1;
+    int target = sign * difference_sum;
+    int distance = target;
+    int best = 0;
+    int level;
+    for (level = 1; level <= max_level && distance != 0; ++level) {
+        int sample = reconstructed_chroma_rect_value(
+            sign * level, prediction, q, shift, rectangular);
+        int delta = target - sign * (sample - prediction) * count;
+        int magnitude = delta < 0 ? -delta : delta;
+        if (magnitude < distance) {
+            distance = magnitude;
+            best = sign * level;
+        }
+        if (delta <= 0 || (sign > 0 ? sample == 255 : sample == 0)) break;
+    }
+    return best;
+}
+
+static int block_difference_sum(
     const uint8_t *input, size_t width, size_t height, size_t stride,
     size_t block_x, size_t block_y, uint8_t reconstructed) {
-    uint64_t error = 0U;
+    int sum = 0;
     size_t y;
     size_t x;
     for (y = 0U; y < 8U; ++y) {
@@ -123,10 +138,10 @@ static uint64_t block_error(
             int difference =
                 (int)input[source_y * stride + source_x] -
                 (int)reconstructed;
-            error += (uint64_t)(difference * difference);
+            sum += difference;
         }
     }
-    return error;
+    return sum;
 }
 
 static uint64_t active_block_error(
@@ -1255,6 +1270,11 @@ static void search_color_prediction(
     }
     low = -(int)max_level;
     high = (int)max_level;
+    if (!optimize) {
+        low = high = nearest_dc_level(
+            (int)difference_sum, (int)(width * height), prediction[0U],
+            q, shift, rectangular, (int)max_level);
+    }
     while (optimize && low + 1 < high) {
         int middle = low + (high - low) / 2;
         int residual = (int)reconstructed_chroma_rect_value(
@@ -1575,7 +1595,7 @@ static EncStatus encode_even_chroma_multileaf(
         EncM3MutableImage8 *reconstruction,
         EncM3ChromaResult *result,
         int16_t *saved_u_levels, int16_t *saved_v_levels,
-        size_t saved_level_capacity) {
+        size_t saved_level_capacity, const EncM3ChromaResult *incumbent) {
         EncM3ChromaWorkspaceLayout layout;
         EncM3ChromaResult candidate;
         uint8_t sequence[16U];
@@ -1730,6 +1750,10 @@ static EncStatus encode_even_chroma_multileaf(
                     }
                     search_luma_partition(
                         &search, row, column, 16U, 16U);
+                    if (incumbent && candidate.squared_error[0] > incumbent->squared_error[0]) {
+                        *result = *incumbent;
+                        return ENC_OK;
+                    }
                     if (chroma_columns - column > 8U &&
                         chroma_rows - row > 8U) {
                         search_chroma_partition(
@@ -1833,6 +1857,17 @@ static EncStatus encode_even_chroma_multileaf(
                 &writer, 4U, frame_payload, payload_writer.position) != ENC_OK) {
             return writer.status;
         }
+        if (incumbent && (writer.position > incumbent->stream_size ||
+            candidate.squared_error[0] > incumbent->squared_error[0] ||
+            candidate.squared_error[1] > incumbent->squared_error[1] ||
+            candidate.squared_error[2] > incumbent->squared_error[2] ||
+            (writer.position == incumbent->stream_size &&
+             candidate.squared_error[0] == incumbent->squared_error[0] &&
+             candidate.squared_error[1] == incumbent->squared_error[1] &&
+             candidate.squared_error[2] == incumbent->squared_error[2]))) {
+            *result = *incumbent;
+            return ENC_OK;
+        }
         if (writer.position > stream_capacity) return ENC_OUT_OF_SPACE;
         for (plane = 0U; plane < 3U; ++plane) {
             size_t y;
@@ -1914,7 +1949,7 @@ static EncStatus encode_yuv_qdelta(
                 qdelta_enabled, u_qdelta, v_qdelta,
                 workspace, workspace_capacity,
                 stream, stream_capacity, reconstruction, result,
-                0, 0, 0U);
+                0, 0, 0U, 0);
         }
         status = enc_m3_query_chroma_workspace(
             input->format, input->width, input->height, &layout);
@@ -2130,7 +2165,7 @@ EncStatus enc_m3_dc_yuv8_q_workspace_levels(
     return encode_even_chroma_multileaf(
         input, qindex, 0U, 0U, 0, 0, 0,
         workspace, workspace_capacity, stream, stream_capacity,
-        reconstruction, result, u_levels, v_levels, level_capacity);
+        reconstruction, result, u_levels, v_levels, level_capacity, 0);
 }
 
 EncStatus enc_m3_intra_yuv8_q_workspace(
@@ -2332,8 +2367,13 @@ EncStatus enc_m3_intra_yuv8_q_workspace(
                 input, qindex, luma, chroma,
                 0, 0, 0,
                 workspace, workspace_capacity, stream, stream_capacity,
-                reconstruction, &trial, 0, 0, 0U);
+                reconstruction, &trial, 0, 0, 0U,
+                search == ENC_M3_INTRA_SEARCH_INTRA ? &best : 0);
             if (status != ENC_OK) return status;
+            if (search == ENC_M3_INTRA_SEARCH_INTRA) {
+                best = trial;
+                continue;
+            }
             if (((search != ENC_M3_INTRA_SEARCH_DIRECTIONAL_FULL &&
                   search != ENC_M3_INTRA_SEARCH_DIRECTIONAL_FULL_EXACT) &&
                  trial.stream_size > best.stream_size) ||
@@ -2396,7 +2436,7 @@ EncStatus enc_m3_intra_yuv8_q_workspace(
                 input, qindex, best_luma, chroma,
                 0, 0, 0,
                 workspace, workspace_capacity, stream, stream_capacity,
-                reconstruction, &trial, 0, 0, 0U);
+                reconstruction, &trial, 0, 0, 0U, 0);
             if (status != ENC_OK) return status;
             if (trial.squared_error[0U] > best.squared_error[0U] ||
                 trial.squared_error[1U] > best.squared_error[1U] ||
@@ -2417,6 +2457,10 @@ EncStatus enc_m3_intra_yuv8_q_workspace(
             }
         }
     }
+    if (search == ENC_M3_INTRA_SEARCH_INTRA) {
+        *result = best;
+        return ENC_OK;
+    }
     if (best_luma == 0U && best_chroma == 0U) {
         return enc_m3_dc_yuv8_q_workspace(
             input, qindex, workspace, workspace_capacity,
@@ -2426,7 +2470,7 @@ EncStatus enc_m3_intra_yuv8_q_workspace(
         input, qindex, best_luma, best_chroma,
         0, 0, 0,
         workspace, workspace_capacity, stream, stream_capacity,
-        reconstruction, result, 0, 0, 0U);
+        reconstruction, result, 0, 0, 0U, 0);
 }
 EncStatus enc_m3_query_workspace(
     size_t width, size_t height, EncM3WorkspaceLayout *layout) {
@@ -2590,32 +2634,14 @@ static void search_predicted_transform(
                     best_reconstruction);
             }
         }
-    } else for (level = 1;
-         best_error != 0U && level <= (int)state->max_level; ++level) {
-        int residual = dc_residual(level, state->q);
-        uint64_t error = predictive_block_error(
+    } else if (best_error != 0U) {
+        int sum = block_difference_sum(
             state->input, state->width, state->height, state->stride,
-            block_x, block_y, prediction, residual, 0, 0);
-        if (error < best_error) {
-            best_error = error;
-            best_level = level;
-            (void)predictive_block_error(
-                state->input, state->width, state->height, state->stride,
-                block_x, block_y, prediction, residual, 0,
-                best_reconstruction);
-        }
-        residual = dc_residual(-level, state->q);
-        error = predictive_block_error(
-            state->input, state->width, state->height, state->stride,
-            block_x, block_y, prediction, residual, 0, 0);
-        if (error < best_error) {
-            best_error = error;
-            best_level = -level;
-            (void)predictive_block_error(
-                state->input, state->width, state->height, state->stride,
-                block_x, block_y, prediction, residual, 0,
-                best_reconstruction);
-        }
+            block_x, block_y, prediction[0U]);
+        best_level = nearest_dc_level(
+            sum, 64, prediction[0U], state->q, 11U, 0, (int)state->max_level);
+        enc_memory_fill(best_reconstruction,
+            reconstructed_value(best_level, prediction[0U], state->q), 64U);
     }
     state->levels[state->level_count++] = (int16_t)best_level;
     state->error += predictive_block_error(
@@ -2771,7 +2797,7 @@ static void search_large_partition(
     }
 }
 
-static void search_tile_superblocks(EncM3SearchState *state) {
+static void search_tile_superblocks(EncM3SearchState *state, uint64_t ceiling) {
     size_t mi_columns = ((state->width + 7U) / 8U) * 2U;
     size_t mi_rows = ((state->height + 7U) / 8U) * 2U;
     size_t row;
@@ -2785,6 +2811,7 @@ static void search_tile_superblocks(EncM3SearchState *state) {
                 state->reconstructed_cells[index] = 0U;
             }
             search_large_partition(state, row, column, 16U, 16U);
+            if (state->error > ceiling) return;
         }
     }
 }
@@ -2795,7 +2822,7 @@ static EncStatus encode_i400_mode(
     void *workspace, size_t workspace_capacity,
     void *stream, size_t stream_capacity,
     uint8_t *reconstruction, size_t reconstruction_capacity,
-    EncM3Result *result) {
+    EncM3Result *result, const EncM3Result *incumbent) {
     uint8_t sequence[16U];
     uint8_t frame_header[8U];
     uint8_t legacy_tile[224U];
@@ -2904,7 +2931,11 @@ static EncStatus encode_i400_mode(
         search.level_count = 0U;
         search.error = 0U;
         search.mode = mode;
-        search_tile_superblocks(&search);
+        search_tile_superblocks(&search, incumbent ? incumbent->squared_error : UINT64_MAX);
+        if (incumbent && search.error > incumbent->squared_error) {
+            *result = *incumbent;
+            return ENC_OK;
+        }
         if (search.level_count != block_count) return ENC_INVALID_ARGUMENT;
         total_error = search.error;
     } else if (mode != 0U) {
@@ -2946,8 +2977,6 @@ static EncStatus encode_i400_mode(
         uint8_t prediction;
         int best_level = 0;
         uint8_t best_value;
-        uint64_t best_error;
-        int level;
         size_t edge;
         size_t y;
         size_t x;
@@ -2970,27 +2999,11 @@ static EncStatus encode_i400_mode(
             left_edge = left;
         }
         prediction = enc_m3_dc_prediction(above_edge, left_edge, 8U);
-        best_value = prediction;
-        best_error = block_error(
-            input, width, height, stride, block_x, block_y, best_value);
-        for (level = 1; level <= (int)max_level; ++level) {
-            uint8_t value = reconstructed_value(level, prediction, q);
-            uint64_t error = block_error(
-                input, width, height, stride, block_x, block_y, value);
-            if (error < best_error) {
-                best_error = error;
-                best_level = level;
-                best_value = value;
-            }
-            value = reconstructed_value(-level, prediction, q);
-            error = block_error(
-                input, width, height, stride, block_x, block_y, value);
-            if (error < best_error) {
-                best_error = error;
-                best_level = -level;
-                best_value = value;
-            }
-        }
+        best_level = nearest_dc_level(
+            block_difference_sum(input, width, height, stride, block_x, block_y,
+                                 prediction),
+            64, prediction, q, 11U, 0, (int)max_level);
+        best_value = reconstructed_value(best_level, prediction, q);
         levels[block] = (int16_t)best_level;
         total_error += active_block_error(
             input, width, height, stride, block_x, block_y, best_value);
@@ -3040,6 +3053,12 @@ static EncStatus encode_i400_mode(
             &writer, 4U, frame_payload, payload_writer.position) != ENC_OK) {
         return writer.status;
     }
+    if (incumbent && (writer.position > incumbent->stream_size ||
+        total_error > incumbent->squared_error ||
+        (writer.position == incumbent->stream_size && total_error == incumbent->squared_error))) {
+        *result = *incumbent;
+        return ENC_OK;
+    }
     if (writer.position > stream_capacity) return ENC_OUT_OF_SPACE;
     status = enc_memory_copy(
         stream, stream_capacity, staged_stream, writer.position);
@@ -3072,7 +3091,7 @@ EncStatus enc_m3_dc_i400_q_workspace(
     return encode_i400_mode(
         input, width, height, stride, qindex, 0U,
         workspace, workspace_capacity, stream, stream_capacity,
-        reconstruction, reconstruction_capacity, result);
+        reconstruction, reconstruction_capacity, result, 0);
 }
 
 EncStatus enc_m3_intra_i400_q_workspace(
@@ -3101,7 +3120,7 @@ EncStatus enc_m3_intra_i400_q_workspace(
     status = encode_i400_mode(
         input, width, height, stride, qindex, 0U,
         workspace, workspace_capacity, stream, stream_capacity,
-        reconstruction, reconstruction_capacity, &best);
+        reconstruction, reconstruction_capacity, &best, 0);
     if (status != ENC_OK || search == ENC_M3_INTRA_SEARCH_OFF) {
         if (status == ENC_OK) *result = best;
         return status;
@@ -3133,8 +3152,13 @@ EncStatus enc_m3_intra_i400_q_workspace(
         status = encode_i400_mode(
             input, width, height, stride, qindex, mode,
             workspace, workspace_capacity, stream, stream_capacity,
-            reconstruction, reconstruction_capacity, &trial);
+            reconstruction, reconstruction_capacity, &trial,
+            search == ENC_M3_INTRA_SEARCH_INTRA ? &best : 0);
         if (status != ENC_OK) return status;
+        if (search == ENC_M3_INTRA_SEARCH_INTRA) {
+            best = trial;
+            continue;
+        }
         if (((search != ENC_M3_INTRA_SEARCH_DIRECTIONAL_FULL &&
               search != ENC_M3_INTRA_SEARCH_DIRECTIONAL_FULL_EXACT) &&
              trial.stream_size > best.stream_size) ||
@@ -3153,10 +3177,14 @@ EncStatus enc_m3_intra_i400_q_workspace(
             best_mode = mode;
         }
     }
+    if (search == ENC_M3_INTRA_SEARCH_INTRA) {
+        *result = best;
+        return ENC_OK;
+    }
     status = encode_i400_mode(
         input, width, height, stride, qindex, best_mode,
         workspace, workspace_capacity, stream, stream_capacity,
-        reconstruction, reconstruction_capacity, result);
+        reconstruction, reconstruction_capacity, result, 0);
     return status;
 }
 

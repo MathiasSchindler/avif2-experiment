@@ -4,7 +4,9 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import math
+import re
 from pathlib import Path
 
 
@@ -25,6 +27,16 @@ def matrix() -> list[list[int]]:
 
 
 def render() -> str:
+    path = ROOT.parents[1] / "docs/spec/av2-v1.0.0/attachments/adst_kernel8.h"
+    data = path.read_bytes()
+    digest = hashlib.sha256(data).hexdigest()
+    if digest != "3844dbe5dd96926dbdf905eaae7ee33b84214283e9b9712616a6a12072046e58":
+        raise ValueError(f"{path}: unexpected 8-point ADST attachment")
+    values = re.findall(r"-?\d+", data.decode("ascii").split("=")[1])
+    if len(values) != 64:
+        raise ValueError("expected 8x8 ADST basis")
+    adst = ",\n".join("    {" + ", ".join(values[i:i + 8]) + "}"
+                      for i in range(0, 64, 8))
     body = ",\n".join(
         "    {" + ", ".join(str(value) for value in row) + "}"
         for row in matrix())
@@ -33,6 +45,10 @@ def render() -> str:
         " * 16-point DCT-II cosine definition, scaled by 64. CC0-1.0. */\n"
         "static const int16_t dct16[16U][16U] = {\n"
         f"{body}\n"
+        "};\n"
+        f"\n/* AV2 v1.0.0 adst_kernel8.h sha256: {digest} */\n"
+        "static const int16_t adst8[8U][8U] = {\n"
+        f"{adst}\n"
         "};\n"
     )
 

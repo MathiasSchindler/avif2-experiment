@@ -49,7 +49,7 @@ static EncStatus private_color_ac_tile(
     unsigned int chroma_format_idc, unsigned int qindex) {
     EncSyntaxCdfs cdfs;
     EncRangeWriter writer;
-    EncM3ColorTileState state;
+    EncM3ColorTileState state = {0};
     EncM3TileState luma;
     size_t block_count = ((width + 7U) / 8U) * ((height + 7U) / 8U);
     size_t index;
