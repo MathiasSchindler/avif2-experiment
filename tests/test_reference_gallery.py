@@ -39,11 +39,11 @@ class ReferenceGalleryTests(unittest.TestCase):
         manifest = self.manifest
         self.assertEqual(manifest["schema"], "av2h-reference-gallery-v1")
         self.assertEqual(manifest["source_count"], 14)
-        self.assertEqual(manifest["variant_count"], 88)
+        self.assertEqual(manifest["variant_count"], 130)
         self.assertEqual(len(manifest["sources"]), 14)
         self.assertEqual(
             sum(len(source["variants"]) for source in manifest["sources"]),
-            88,
+            manifest["variant_count"],
         )
         self.assertEqual(
             len({source["id"] for source in manifest["sources"]}), 14
@@ -66,8 +66,8 @@ class ReferenceGalleryTests(unittest.TestCase):
                 self.assertEqual(sha256(stream), variant["sha256"])
                 self.assertGreater(variant["decoded_bytes"], 0)
                 self.assertEqual(len(variant["decoded_sha256"]), 64)
-        self.assertEqual(len(variant_ids), 88)
-        self.assertEqual(len(list((REFERENCE / "streams").glob("*.obu"))), 88)
+        self.assertEqual(len(variant_ids), self.manifest["variant_count"])
+        self.assertEqual(len(list((REFERENCE / "streams").glob("*.obu"))), len(variant_ids))
 
     def test_gallery_variants_keep_reference_profiles(self) -> None:
         lock_path = ROOT / "images" / "recipes" / "reference-lock.json"
@@ -86,8 +86,36 @@ class ReferenceGalleryTests(unittest.TestCase):
             )
             for source in self.manifest["sources"]
             for variant in source["variants"]
+            if not variant.get("preview")
         }
         self.assertEqual(actual, expected)
+
+    def test_previews_cover_all_sources_at_three_sizes(self) -> None:
+        for source in self.manifest["sources"]:
+            with self.subTest(source=source["id"]):
+                previews = [v for v in source["variants"] if v.get("preview")]
+                self.assertCountEqual([v["preparation"] for v in previews], ["le320", "le896", "le1440"])
+                baseline = {
+                    v["preparation"]: v for v in source["variants"]
+                    if v["qp"] == 152 and v["pixel_format"] == "i420"
+                }
+                for preview in previews:
+                    preparation = preview["preparation"]
+                    width, height = preview["width"], preview["height"]
+                    self.assertEqual((preview["pixel_format"], preview["qp"]), ("i420", 170))
+                    self.assertEqual(max(width, height), int(preparation.removeprefix("le")))
+                    self.assertEqual((width % 2, height % 2), (0, 0))
+                    self.assertEqual(preview["decoded_bytes"], width * height * 3 // 2)
+                    if preparation == "le320":
+                        parent = baseline["le896"]
+                        self.assertLessEqual(
+                            abs(width * parent["height"] - height * parent["width"]),
+                            896,
+                        )
+                    else:
+                        parent = baseline[preparation]
+                        self.assertEqual((width, height), (parent["width"], parent["height"]))
+                        self.assertLess(preview["bytes"], parent["bytes"])
 
 
 if __name__ == "__main__":

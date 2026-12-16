@@ -48,7 +48,22 @@ function formatBytes(bytes) {
 function formatVariant(variant) {
   const format = variant.pixel_format === "i400"
     ? "mono" : variant.pixel_format.toUpperCase();
-  return `${variant.preparation.slice(2)} edge · ${format} · QP ${variant.qp}`;
+  const label = `${variant.preparation.slice(2)} edge · ${format} · QP ${variant.qp}`;
+  return variant.preview ? `Preview · ${label}` : label;
+}
+
+function formatDetailSize(source, variant) {
+  const size = formatBytes(variant.bytes);
+  if (!variant.preview) return size;
+  const baseline = source.variants.find(entry =>
+    entry.preparation === variant.preparation &&
+    entry.width === variant.width && entry.height === variant.height &&
+    entry.pixel_format === variant.pixel_format &&
+    entry.qp === 152
+  );
+  if (!baseline || variant.bytes >= baseline.bytes) return size;
+  const saving = Math.round(100 * (1 - variant.bytes / baseline.bytes));
+  return `${size} · ${saving}% smaller than QP 152`;
 }
 
 function copyCanvas(source, destination) {
@@ -269,7 +284,7 @@ async function updateDetail() {
   elements.detailLoading.textContent = "Decoding AV2";
   elements.detailLoading.hidden = false;
   elements.detailSpec.textContent = `${variant.width} × ${variant.height} · ${formatVariant(variant)}`;
-  elements.detailSize.textContent = formatBytes(variant.bytes);
+  elements.detailSize.textContent = formatDetailSize(source, variant);
   try {
     const result = await decodeVariant(source, variant);
     if (source !== detailSource || variant.id !== elements.detailVariant.value) return;

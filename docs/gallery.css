@@ -59,6 +59,7 @@ h3 { margin-bottom: 0; font: 500 18px/1.15 "Archivo", sans-serif; letter-spacing
   padding: 20px 0;
   border-top: 1px solid var(--line);
 }
+.preview-note { margin: 8px 0 0; color: var(--muted); font-size: 12px; }
 .gallery-controls label, .detail-toolbar label { display: grid; gap: 7px; min-width: 0; }
 .gallery-controls label { width: min(100%, 300px); }
 .gallery-controls label span, .detail-toolbar label span {

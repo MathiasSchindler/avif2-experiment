@@ -468,7 +468,8 @@ unsupported status propagation and unchanged caller output.
 ### Browser gallery
 
 The [published gallery manifest](../docs/reference/manifest.json) keeps the
-original 88 variants and marks replacements with `refresh_cpu_used`.
+original 88 variants and marks streams from the newer encoder with
+`refresh_cpu_used`.
 Unmarked streams retain the baseline `avm_revision`; marked streams use the
 revision and binary hashes in `refresh_encoder`. The refresh uses
 `--good`, fixed QP, two encoder threads, row multithreading and AVM's
@@ -477,6 +478,17 @@ published reconstructions against the same locked prepared input.
 A replacement must not increase size or materially regress PSNR, SSIM
 or XPSNR, and must preserve dimensions, chroma format and base quantizer
 and match AVM pixel-for-pixel in the project decoders.
+
+The gallery also offers opt-in **QP 170 previews** for all 14 images:
+8-bit I420 at 320, 896, and 1440 pixels on the long edge. They favor small
+downloads over fine detail; the default remains 896-pixel I420 at QP 152.
+The larger previews reuse the locked I420 inputs, and the 320-pixel
+thumbnails are downscaled from the 896-pixel I420 inputs using full-range
+Lanczos resampling with the short edge rounded to the nearest even pixel.
+All use `--good --cpu-used=9` with the same encoder as the refresh. Two
+streams record encoder tool overrides in `encoder_overrides` for decoder
+compatibility. The detail view shows the size savings against QP 152
+where the dimensions and chroma match.
 
 To stage the original gallery bundle from the local reference corpus:
 
@@ -488,7 +500,7 @@ python3 tools/publish_reference_gallery.py --output build/gallery-baseline/refer
 This verifies and copies all 88 encoded OBUs, the 14 reviewed `source.json`
 records, and their three legal-code files, then writes the aggregate manifest
 consumed by `docs/gallery.html`. `make reference-gallery` instead writes that
-original bundle into `docs/reference/`, overwriting the selected refresh;
+original bundle into `docs/reference/`, overwriting the refresh and previews;
 use the staged command for comparisons. Decoded planes and PNG previews
 are not published because the gallery renders the streams through
 `docs/decoder.wasm`.
