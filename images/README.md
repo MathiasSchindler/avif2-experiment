@@ -467,18 +467,31 @@ unsupported status propagation and unchanged caller output.
 
 ### Browser gallery
 
-Publish the reference gallery bundle after generating or updating the local
-reference corpus with:
+The [published gallery manifest](../docs/reference/manifest.json) keeps the
+original 88 variants and marks replacements with `refresh_cpu_used`.
+Unmarked streams retain the baseline `avm_revision`; marked streams use the
+revision and binary hashes in `refresh_encoder`. The refresh uses
+`--good`, fixed QP, two encoder threads, row multithreading and AVM's
+default still-picture coding tools. Candidates are compared with the
+published reconstructions against the same locked prepared input.
+A replacement must not increase size or materially regress PSNR, SSIM
+or XPSNR, and must preserve dimensions, chroma format and base quantizer
+and match AVM pixel-for-pixel in the project decoders.
+
+To stage the original gallery bundle from the local reference corpus:
 
 ```sh
-make reference-gallery
+mkdir -p build/gallery-baseline
+python3 tools/publish_reference_gallery.py --output build/gallery-baseline/reference
 ```
 
 This verifies and copies all 88 encoded OBUs, the 14 reviewed `source.json`
-records, and their three legal-code files into `docs/reference/`, then writes
-the aggregate manifest consumed by `docs/gallery.html`. The published OBU
-payload is 4.91 MiB; decoded planes and PNG previews are not duplicated because
-the gallery renders the streams through `docs/decoder.wasm`.
+records, and their three legal-code files, then writes the aggregate manifest
+consumed by `docs/gallery.html`. `make reference-gallery` instead writes that
+original bundle into `docs/reference/`, overwriting the selected refresh;
+use the staged command for comparisons. Decoded planes and PNG previews
+are not published because the gallery renders the streams through
+`docs/decoder.wasm`.
 
 To stage the full high-effort refresh from current AVM, generate the
 [gallery recipe](recipes/encodings-gallery.json) separately from the

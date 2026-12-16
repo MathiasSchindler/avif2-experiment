@@ -95,7 +95,7 @@ async function decodeVariant(source, variant) {
     return cached;
   }
   const operation = async () => {
-    const response = await fetch(`reference/${variant.file}`);
+    const response = await fetch(`reference/${variant.file}?v=${variant.sha256}`);
     if (!response.ok) throw new Error(`Could not load ${variant.id}.`);
     const input = new Uint8Array(await response.arrayBuffer());
     wasm.av2h_reset();
@@ -334,7 +334,13 @@ async function initialize() {
     wasm = instance.instance.exports;
     installPresets();
     elements.gallery.replaceChildren(...manifest.sources.map(createCard));
-    elements.revision.textContent = `AVM ${manifest.avm_revision.slice(0, 12)} · ${manifest.source_count} sources · ${manifest.variant_count} variants`;
+    const revisions = new Set(manifest.sources.flatMap(source =>
+      source.variants.map(variant =>
+        (variant.refresh_cpu_used === undefined
+          ? manifest.avm_revision : manifest.refresh_encoder.revision).slice(0, 12)
+      )
+    ));
+    elements.revision.textContent = `AVM ${[...revisions].join(" / ")} · ${manifest.source_count} sources · ${manifest.variant_count} variants`;
     elements.status.textContent = `${manifest.source_count} images ready`;
     elements.status.className = "runtime-status ready";
     installLazyDecoding();

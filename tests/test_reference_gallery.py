@@ -69,6 +69,26 @@ class ReferenceGalleryTests(unittest.TestCase):
         self.assertEqual(len(variant_ids), 88)
         self.assertEqual(len(list((REFERENCE / "streams").glob("*.obu"))), 88)
 
+    def test_gallery_variants_keep_reference_profiles(self) -> None:
+        lock_path = ROOT / "images" / "recipes" / "reference-lock.json"
+        lock = json.loads(lock_path.read_text(encoding="utf-8"))
+        expected = {
+            entry["case_id"]: (
+                entry["source_id"], entry["preparation_id"], entry["pixel_format"],
+                entry["qp"], entry["dimensions"],
+            )
+            for entry in lock["references"]
+        }
+        actual = {
+            variant["id"]: (
+                source["id"], variant["preparation"], variant["pixel_format"],
+                variant["qp"], [variant["width"], variant["height"]],
+            )
+            for source in self.manifest["sources"]
+            for variant in source["variants"]
+        }
+        self.assertEqual(actual, expected)
+
 
 if __name__ == "__main__":
     unittest.main()

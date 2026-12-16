@@ -1,6 +1,14 @@
 {
   "schema": "av2h-reference-gallery-v1",
   "avm_revision": "966a7d7cd6fcf60360caf5dc413b2aeeb65e144d",
+  "refresh_encoder": {
+    "revision": "b400d743d006a907a6bbbb6a49b0d0cde5c873c9",
+    "encoder_sha256": "40918bdac4d6267cda68cfa434f9f26114f518466d2086c9c077027cec150fda",
+    "decoder_sha256": "e6f5b59d3fc1d56f5cde97f604375a8827e98f6a455393db0f2eb8477fc9c1b3",
+    "threads": 2,
+    "row_mt": true,
+    "deadline": "good"
+  },
   "source_count": 14,
   "variant_count": 88,
   "sources": [
@@ -33,10 +41,11 @@
           "qp": 96,
           "width": 1440,
           "height": 960,
-          "bytes": 63699,
-          "sha256": "6cda9e993c2302a3f1a84c2edfbb9c42d3f1e4905e245dbec6977afc4a795a85",
+          "bytes": 62062,
+          "sha256": "2bc7956308d718858a94693b15785faef295cf7654ffecfd011d5906e9314c2c",
           "decoded_bytes": 2073600,
-          "decoded_sha256": "4d82a5bd2c99f8a3816501851b7c67676059b96e1722438abdb61d92681ca290"
+          "decoded_sha256": "21d688e94d229b7895edb09f565afb21215e520c8ccb7cc3b8a4b769e3db1759",
+          "refresh_cpu_used": 9
         },
         {
           "id": "baya-weaver-le1440-i420-qp152",
@@ -46,10 +55,11 @@
           "qp": 152,
           "width": 1440,
           "height": 960,
-          "bytes": 12118,
-          "sha256": "35526375afc8c9c7e8b014895b256f2d3464b68d107457ada30c9a5912653053",
+          "bytes": 10936,
+          "sha256": "80418b39b77c704914ec1d63c1b89ca31263a1c3afef905a0fa33913ea3ddf02",
           "decoded_bytes": 2073600,
-          "decoded_sha256": "4b59e358eea45da0941a04b88d210c468d20c0a1fc56a100d2c27e20b720b83d"
+          "decoded_sha256": "0287e4ab6cf28aeed2afd8a96954b581935123857da238bb19b359c067fea6a6",
+          "refresh_cpu_used": 9
         },
         {
           "id": "baya-weaver-le896-i400-qp152",
@@ -59,10 +69,11 @@
           "qp": 152,
           "width": 896,
           "height": 598,
-          "bytes": 4857,
-          "sha256": "0fe9bda978b5658e60e64b9371cb1cd5fff8dd20dbafa4b62a3997db2866995e",
+          "bytes": 4437,
+          "sha256": "24948d6de4767c48015ee44f50796aa728dee1541329aa72af7e47ed8e16651e",
           "decoded_bytes": 535808,
-          "decoded_sha256": "3baa650985799411ce91f9f6d465845eff130ef806984ee9419986ec90ec5cd8"
+          "decoded_sha256": "d5c41ff99131a9d70f69b0a6e35e8d09b6c57d11bb99add020af3bfbe8e2fa15",
+          "refresh_cpu_used": 9
         },
         {
           "id": "baya-weaver-le896-i420-qp096",
@@ -72,10 +83,11 @@
           "qp": 96,
           "width": 896,
           "height": 598,
-          "bytes": 27884,
-          "sha256": "3fe7dec887b8ab0a868cc5bce6dfd64fc1cb8583f4376b135a6a943a95bc08dc",
+          "bytes": 27290,
+          "sha256": "da22161af765b14dbed8e537846efc790372b2717855299c7e35250650b3577a",
           "decoded_bytes": 803712,
-          "decoded_sha256": "aa896423b225d1112bbec97531ee70ace7d61141f9e60eae8bc4b870e6160542"
+          "decoded_sha256": "96004430560671158e77387a055ef5f7b9554c3f9e25c7256071cd5e30a29ac1",
+          "refresh_cpu_used": 9
         },
         {
           "id": "baya-weaver-le896-i420-qp152",
@@ -85,10 +97,11 @@
           "qp": 152,
           "width": 896,
           "height": 598,
-          "bytes": 5454,
-          "sha256": "8c8cfc9297a60d643e6f6503c8e9fb3bdf39a0820202a3326888c164b2d81ed0",
+          "bytes": 4902,
+          "sha256": "bff2817d2a79c19553313455cc7e3e1e3ff798205013b6d2cdaaf4069807879d",
           "decoded_bytes": 803712,
-          "decoded_sha256": "5b89b2b6a57c90ebe39f4c09d56f819a6bd33374ddfff8f83acada77f27af968"
+          "decoded_sha256": "e93fbc9d1e867a2df05c2581b47aa5231f9c60863b9212b28f675e9cd95332f0",
+          "refresh_cpu_used": 9
         },
         {
           "id": "baya-weaver-le896-i444-qp152",
@@ -98,10 +111,11 @@
           "qp": 152,
           "width": 896,
           "height": 598,
-          "bytes": 6043,
-          "sha256": "920c138df682a64767c8333f102af680de53086a72065c5ceaf73499b5ac7023",
+          "bytes": 5502,
+          "sha256": "5d978dd596ff673ced87374e9c2c683743cdbc07de9859e873841da44e02ca23",
           "decoded_bytes": 1607424,
-          "decoded_sha256": "858c749fcf62b88c2aaa18e59fbc8ed5a654fb7c9254f866617e15af3a7746f6"
+          "decoded_sha256": "9d9e39ba77fb30911046aac0392b4f8c9a11ecadf72d3741b1d74ce5e8bb4e60",
+          "refresh_cpu_used": 9
         }
       ]
     },
@@ -134,10 +148,11 @@
           "qp": 96,
           "width": 1440,
           "height": 1440,
-          "bytes": 190608,
-          "sha256": "e8a2499375f871b1b20a62752b0521a4f987ff6db729fedfc16330edb682e0c0",
+          "bytes": 189688,
+          "sha256": "f1369fe25ae16a8f3addc68639a36b12b56b53041cf379336d13a6abc29c414f",
           "decoded_bytes": 3110400,
-          "decoded_sha256": "a5eec3a14a5ac7e08ddca7b5a3f5bc55a6747c1903a0b54bb90bf4205d067c4e"
+          "decoded_sha256": "17d99204c46de3c53608bf2410ca89e5c67b024a0aafc947d1d25bd709f9da84",
+          "refresh_cpu_used": 9
         },
         {
           "id": "chinnathurai-church-le1440-i420-qp152",
@@ -147,10 +162,11 @@
           "qp": 152,
           "width": 1440,
           "height": 1440,
-          "bytes": 35740,
-          "sha256": "33636d54d6a82745ea83cf8cb37da4cc17f82ab0d2ce8c0fe49abee6c66cd304",
+          "bytes": 35596,
+          "sha256": "faefd72df74c100423634f18eba84c446ee4f624a98d13ffeb3b626b640c44ce",
           "decoded_bytes": 3110400,
-          "decoded_sha256": "25bcbd6004a6464d5c5f0e26facd68da99d8afd49c7d126b2cbc83dd2eb67ef1"
+          "decoded_sha256": "7c97b96d77b32763418ed1bc7c4fb96ff15947432c56a568617c38a299528c75",
+          "refresh_cpu_used": 9
         },
         {
           "id": "chinnathurai-church-le896-i400-qp152",
@@ -160,10 +176,11 @@
           "qp": 152,
           "width": 896,
           "height": 896,
-          "bytes": 13951,
-          "sha256": "5dfb4034806669a00715b0b1532fe1c513a8c4631bf4a55a2f1eae19c2b7d2a8",
+          "bytes": 13588,
+          "sha256": "cf79ebf17d30c4137f6e75bbfc57e7b0683a5521a08c9488342a4088a7236293",
           "decoded_bytes": 802816,
-          "decoded_sha256": "11cc533324a344db6ea3b58f101a13a077197b7039bea86822ba0fabc358c769"
+          "decoded_sha256": "6c73241103282a0c3e9d78548cadb5b87175831d2b83d4b2060eea7985050c94",
+          "refresh_cpu_used": 9
         },
         {
           "id": "chinnathurai-church-le896-i420-qp096",
@@ -173,10 +190,11 @@
           "qp": 96,
           "width": 896,
           "height": 896,
-          "bytes": 74834,
-          "sha256": "4b39c70b14e1dc12f8651a8c352dc1df9ae0c4dc2300cd9e164226d4b761f564",
+          "bytes": 73143,
+          "sha256": "0bea32cf81d33299ee625f19f9c372a8484ece89956831803b12e364ee13258c",
           "decoded_bytes": 1204224,
-          "decoded_sha256": "e68df5801f38ca5923b9b92e5d000d62d1d5ac1b10e1de4ea819dd095cec846e"
+          "decoded_sha256": "47bfa94ea867b4181c218efc1013050b114c2359353a280cab4965390cf466c5",
+          "refresh_cpu_used": 9
         },
         {
           "id": "chinnathurai-church-le896-i420-qp152",
@@ -186,10 +204,11 @@
           "qp": 152,
           "width": 896,
           "height": 896,
-          "bytes": 15019,
-          "sha256": "2e0e47321490a62a93f00ae42437c56db3d1bab584d8a614c6d48c0a8763c0b8",
+          "bytes": 14479,
+          "sha256": "9f2a34aee4c171b9a685dc49713353f7ec47c623ea5e5d32969a4664d13bc26a",
           "decoded_bytes": 1204224,
-          "decoded_sha256": "51f521f6846d965bb0ecb1abbb56f6d97f7de1a50c088660ae6b42d86dc9bc9f"
+          "decoded_sha256": "c588ab36665f3fc863879cb26ba112c3166421ad15095da3510f5b6f4e0e167e",
+          "refresh_cpu_used": 9
         },
         {
           "id": "chinnathurai-church-le896-i444-qp152",
@@ -199,10 +218,11 @@
           "qp": 152,
           "width": 896,
           "height": 896,
-          "bytes": 16344,
-          "sha256": "9d1562e4729f9bb3a5422523c071862b9cc95fabd8c2ab0d79d94fc93dde7818",
+          "bytes": 15879,
+          "sha256": "a9533de6dc0cb0b58bc72a462f358aecc8dfd5b5d757be392d1f8cf78c74504d",
           "decoded_bytes": 2408448,
-          "decoded_sha256": "d189d3f3e180877937075d8d56e0695950a95469488040cdd4749a12f708cd56"
+          "decoded_sha256": "eef15c7d5b12c045466173749704e1cbb8290bfcff9774ea187e79e8fc5b7707",
+          "refresh_cpu_used": 9
         }
       ]
     },
@@ -248,10 +268,11 @@
           "qp": 152,
           "width": 960,
           "height": 1440,
-          "bytes": 27499,
-          "sha256": "cbabc9040af97cc55b16d7f122a74f39c35bedd8a771df643bf725ce4dd070ef",
+          "bytes": 26628,
+          "sha256": "1d7f580c1c8df596177dd57d8a98ce10831dfcae45e3907f5f4bc2910d827b11",
           "decoded_bytes": 2073600,
-          "decoded_sha256": "5bbe75490c33445c9f649c79c4f20911703adc98440d9372a2af0eac358908e7"
+          "decoded_sha256": "d10ece957a230dbc709ea2a847272e2de63523fe87829d939bc779f5ed5f7e3a",
+          "refresh_cpu_used": 9
         },
         {
           "id": "elbrus-milky-way-le896-i400-qp152",
@@ -261,10 +282,11 @@
           "qp": 152,
           "width": 598,
           "height": 896,
-          "bytes": 9044,
-          "sha256": "8f6c896b59c63efeabaee94b0d9e5fed043c70fb4427d87458f953c16c4b4c01",
+          "bytes": 8791,
+          "sha256": "404a1ff167da112308345eda95acce4c68ff0121a48202cfd0cf2c3abe1107b4",
           "decoded_bytes": 535808,
-          "decoded_sha256": "17a7b56c218e13464ed4f0dc38459e4501e08ed2f8f7039c401025561d918eb4"
+          "decoded_sha256": "eab6c2167eefb462ba4972943b8d9f76bb2db7c204c17294f5ed7c2dcbdc9d33",
+          "refresh_cpu_used": 9
         },
         {
           "id": "elbrus-milky-way-le896-i420-qp096",
@@ -287,10 +309,11 @@
           "qp": 152,
           "width": 598,
           "height": 896,
-          "bytes": 9259,
-          "sha256": "15e6a269a7fdf6d12cdaba3163e24df465dcc7fbf46035145a5fd509a458f8f9",
+          "bytes": 8847,
+          "sha256": "45718fcbb186dae2bb206252f95b71843b96ff99ae6cb381ade3ced3be1597e2",
           "decoded_bytes": 803712,
-          "decoded_sha256": "0f7bc0f50575113ed8c3ecdf8b9d74e2acb55e1fcf15b56d7f2e62c38a1b2389"
+          "decoded_sha256": "ba63b4e1ca9d5e6f1019c8121d23c1d87da005cce16a4447eff8e39568a15a85",
+          "refresh_cpu_used": 9
         },
         {
           "id": "elbrus-milky-way-le896-i444-qp152",
@@ -300,10 +323,11 @@
           "qp": 152,
           "width": 598,
           "height": 896,
-          "bytes": 9489,
-          "sha256": "3f7d3ab8623e551c2dd2f0aa615b632cc90e02443c6473bf75e68567346515e1",
+          "bytes": 9073,
+          "sha256": "5557d07d2e9b6cbc95cc0b9230927622cf2e84dd4f2b237e670ae8d8d6720a6c",
           "decoded_bytes": 1607424,
-          "decoded_sha256": "d498c578e7cfba7d73f1eb424ec65396b8b48d6ae7cbf86f95a4771cc76aaac0"
+          "decoded_sha256": "261b96316eb413249110d444114b86571e4d1fa42fb6023894bb42ab2cc1d1c8",
+          "refresh_cpu_used": 9
         }
       ]
     },
@@ -336,10 +360,11 @@
           "qp": 96,
           "width": 1440,
           "height": 720,
-          "bytes": 250316,
-          "sha256": "dae35798774cd73859b68a9dc4db33ae3abf957cfe020f50e8573350aa60d582",
+          "bytes": 244457,
+          "sha256": "0f3383c29d9f7cb12c5944367351a0df7d6ff0851b1a946369f19ffc12aba0c2",
           "decoded_bytes": 1555200,
-          "decoded_sha256": "f5e568f69be70b5452e9ed5fc6ad9c2cd3bd320acd3a67c41150268d7cb84329"
+          "decoded_sha256": "11d68580636d86ceaeeb5a998d7e05b071e52f24bef2d25112fc67d22a6dc97c",
+          "refresh_cpu_used": 9
         },
         {
           "id": "emerald-swift-le1440-i420-qp152",
@@ -349,10 +374,11 @@
           "qp": 152,
           "width": 1440,
           "height": 720,
-          "bytes": 82758,
-          "sha256": "9cd885f14d5704a25e6ac82f8dac3b4eeca32c04ededa174499c996318e51867",
+          "bytes": 79970,
+          "sha256": "cc20ab58f4bb3ffd743816471ca9b70d64cbb15e8c976f4f1d6f6ea022e4a5e7",
           "decoded_bytes": 1555200,
-          "decoded_sha256": "225ba5e4bc508c2cfff29aae4ca13eaa2bc174fd4765cfd8f9f1ec73abe8d479"
+          "decoded_sha256": "d96663e81e97111212d86da5119e83fe788c92d7b0debb225f8ba553ff969225",
+          "refresh_cpu_used": 9
         },
         {
           "id": "emerald-swift-le896-i400-qp152",
@@ -362,10 +388,11 @@
           "qp": 152,
           "width": 896,
           "height": 448,
-          "bytes": 32168,
-          "sha256": "ee019306bf480b33c45fb7f33b5fbb485797c89b6f32edfafac874a0c030f1c2",
+          "bytes": 31147,
+          "sha256": "5f55c02f6e054202de92cbefc4d8bfe79b83760d200ee140531b48811d1984e9",
           "decoded_bytes": 401408,
-          "decoded_sha256": "64ec43f8bb7ba5db1d0418dd9e03897198592b2cf6209e3d6fa6b4b24fdc85db"
+          "decoded_sha256": "be117f0ca3f4e56bbeb50ded985823c89bd9ac48e2b9125d7b6c48598c6c6598",
+          "refresh_cpu_used": 9
         },
         {
           "id": "emerald-swift-le896-i420-qp096",
@@ -375,10 +402,11 @@
           "qp": 96,
           "width": 896,
           "height": 448,
-          "bytes": 101908,
-          "sha256": "f705bd3f8c5f83153ee5ae006366314abae06beb49fe72a46d37a6696fb046f9",
+          "bytes": 98221,
+          "sha256": "98cb577751bd7f744539a0d312a5bd6853a457b8219d3993592a73686a8d2195",
           "decoded_bytes": 602112,
-          "decoded_sha256": "63001fe548db122f517777bca69c2ab6d36e55cd9eb60e4ef7ceeb3644bca031"
+          "decoded_sha256": "9d4e7aa3071d3790715785a9eba11b589197bd52bd8aec804c8fb42b501b4c05",
+          "refresh_cpu_used": 9
         },
         {
           "id": "emerald-swift-le896-i420-qp152",
@@ -388,10 +416,11 @@
           "qp": 152,
           "width": 896,
           "height": 448,
-          "bytes": 32814,
-          "sha256": "72219c08c38db8d9b37333a1d31c442c9549504184a9e8b635cfefe4006bb3d1",
+          "bytes": 31917,
+          "sha256": "0b27ff400a599253f74c872e9b33cf78377b4351b6e751b3ae8f237c84a11f8d",
           "decoded_bytes": 602112,
-          "decoded_sha256": "66d3bc528092b520433d50636c0782cebb1c6da8b8f4aa7287bc1c434c87b77d"
+          "decoded_sha256": "5e853164c459c0a7154c1d59b5a5c13acae184a065b950b75275a96554b8894d",
+          "refresh_cpu_used": 9
         },
         {
           "id": "emerald-swift-le896-i444-qp152",
@@ -401,10 +430,11 @@
           "qp": 152,
           "width": 896,
           "height": 448,
-          "bytes": 34013,
-          "sha256": "f180acf7dfd21ee31135a028fb17218f97570036430a6313b2aebbcd62370fbc",
+          "bytes": 32981,
+          "sha256": "da729d8310b799b3c6ea64a475bba052f6d972a56885c940b7dab733d126c631",
           "decoded_bytes": 1204224,
-          "decoded_sha256": "99063994c32050d71668566905d155bf245f5867f804d0d87843b946d0f417d7"
+          "decoded_sha256": "9ec279046531593393ae317923354294c58a6eba159d71c6ad6dca4744110819",
+          "refresh_cpu_used": 9
         }
       ]
     },
@@ -437,10 +467,11 @@
           "qp": 96,
           "width": 1440,
           "height": 810,
-          "bytes": 69060,
-          "sha256": "7134a6829749ed24ea42726165d2f51a363898da7734616d04818fbea5cb84fc",
+          "bytes": 66833,
+          "sha256": "4574282339a6b2dd312ebae64b6d6a55acd7786b0e551d4a5b3e8282ba7d0917",
           "decoded_bytes": 1749600,
-          "decoded_sha256": "786afad82e7dbf64010cc8bbdd7a021cf2c777d907a9cc6834953b4e3c943f64"
+          "decoded_sha256": "90539256368f39cd93083f0f9e674d8b3412bccce86519aa42a7617a9cf19f9c",
+          "refresh_cpu_used": 9
         },
         {
           "id": "finland-warbirds-le1440-i420-qp152",
@@ -450,10 +481,11 @@
           "qp": 152,
           "width": 1440,
           "height": 810,
-          "bytes": 13621,
-          "sha256": "ad8f61c7efdaf442d5ad93d59b41d2927ffdf9e299e12affd448cdb15561f1b5",
+          "bytes": 13240,
+          "sha256": "bb048f232e24d0f4c7eef468b34847e8aa2b6539977b2df944bd49a851df800e",
           "decoded_bytes": 1749600,
-          "decoded_sha256": "f559fa85a2324ee21714e7d9ad867a6dad1c50f779535f0b0cb949c891c848c5"
+          "decoded_sha256": "25b73e361337d317f8200325309b8695d4c7e7693f0c537e5199b1387246d0a4",
+          "refresh_cpu_used": 9
         },
         {
           "id": "finland-warbirds-le896-i400-qp152",
@@ -463,10 +495,11 @@
           "qp": 152,
           "width": 896,
           "height": 504,
-          "bytes": 6996,
-          "sha256": "5bf696ea567180dbcd3b772ba38eaf4b93a87e39ff6bf0db0cafa0bb9e68cd1d",
+          "bytes": 6654,
+          "sha256": "cd5843dbb1ab8d8ba40142c837a92b7185b5498acc7713db71937c19ac714134",
           "decoded_bytes": 451584,
-          "decoded_sha256": "f6c047ea6b65e7d295615007ac1e6e9c8045212a86ee07c79744526533525e6a"
+          "decoded_sha256": "2488ad172559d4766cf2709187edd1a1599ab3e112bd3eaa96bdd6a908988b3a",
+          "refresh_cpu_used": 9
         },
         {
           "id": "finland-warbirds-le896-i420-qp096",
@@ -476,10 +509,11 @@
           "qp": 96,
           "width": 896,
           "height": 504,
-          "bytes": 35413,
-          "sha256": "aae331790fc42fec7e6bf61a3a24fb133a95518d6a18afe4f375f5b099abf939",
+          "bytes": 34299,
+          "sha256": "05a8f893e2a41ebe8470636ce497c42c25a21233c8b6d08668b0539e92d28f6a",
           "decoded_bytes": 677376,
-          "decoded_sha256": "6c4b8e97dc14cf5aa115a26c076cdca6f705ac23537be25e52acc86e378b778e"
+          "decoded_sha256": "e67eee0cf54fd899984f2362741557b1c44466e142b923db457d8bde55f5fb44",
+          "refresh_cpu_used": 9
         },
         {
           "id": "finland-warbirds-le896-i420-qp152",
@@ -489,10 +523,11 @@
           "qp": 152,
           "width": 896,
           "height": 504,
-          "bytes": 7824,
-          "sha256": "252691b0c97cb4a6ae066c9835fe050a8868c66ccf567cc0b612fed535a8cf2c",
+          "bytes": 7515,
+          "sha256": "5f3c37384f14c58af49b007569f69124a1dd9935f8d01dc4abf90a69d35cc0ce",
           "decoded_bytes": 677376,
-          "decoded_sha256": "f60bd143a967c3f56bd6fd8cd1533431ead4a100b84584388ef4256c39a088fa"
+          "decoded_sha256": "3b51bcbdd372010f13cfce54ccabf6bf0d04c19ad0927f9e6631c0687ea0a515",
+          "refresh_cpu_used": 9
         },
         {
           "id": "finland-warbirds-le896-i444-qp152",
@@ -502,10 +537,11 @@
           "qp": 152,
           "width": 896,
           "height": 504,
-          "bytes": 9089,
-          "sha256": "b0a1156fdddfc22e29f8893c786dc2af11f7146600e4a4593d552f144ba6134a",
+          "bytes": 8732,
+          "sha256": "61c9e3989c9c71fb68311d1e10aed9821268e132614a4a75880ee8ebb1ad140a",
           "decoded_bytes": 1354752,
-          "decoded_sha256": "57697e060421d4538e0faa900fdddf52f34d7e84b24af24b683ff19902c84cd6"
+          "decoded_sha256": "9363d84710fed305e02efcc9a2af690d8f02f8000acf9bf20acb26e18fa35ca6",
+          "refresh_cpu_used": 9
         }
       ]
     },
@@ -538,10 +574,11 @@
           "qp": 96,
           "width": 960,
           "height": 1440,
-          "bytes": 94421,
-          "sha256": "aba11515f0acb542d476b369c0825b58677945b3128ebe4f1b5c9de43c6b191b",
+          "bytes": 91628,
+          "sha256": "d3965ad3898a4e340c037850bb2f0c56dfd89e8db2e07a8c93787b274edfcfb6",
           "decoded_bytes": 2073600,
-          "decoded_sha256": "bd23382661b8e159c1e5443ab0cb8e4d7be542136395baf9333955b89b2ab5f3"
+          "decoded_sha256": "b7e1e79a6204c63abd5332f9d088a9e1f9e724d955f25daf58b948144c110c87",
+          "refresh_cpu_used": 9
         },
         {
           "id": "freiburg-minster-columns-le1440-i420-qp152",
@@ -551,10 +588,11 @@
           "qp": 152,
           "width": 960,
           "height": 1440,
-          "bytes": 22810,
-          "sha256": "6213ca8609241e16a7da812a7315cc7bc6fa6e88f8b9f52626c9f49f84eaeb09",
+          "bytes": 21183,
+          "sha256": "f5b3cfd74b69e50147e51566a1db6628884a0a2d200bf26312c524c17f279732",
           "decoded_bytes": 2073600,
-          "decoded_sha256": "bc098cddeb3ecb3e4567b42c8ed83978c9cdd4d63691eed3edd36d6dc95d5004"
+          "decoded_sha256": "b5119ae961fb5cdff57a64bfdabf63984a2c9268e7ec29ead4f67e6e44516fb8",
+          "refresh_cpu_used": 9
         },
         {
           "id": "freiburg-minster-columns-le896-i400-qp152",
@@ -564,10 +602,11 @@
           "qp": 152,
           "width": 598,
           "height": 896,
-          "bytes": 9873,
-          "sha256": "ebf229509424455302f0f6f61121d8ae35e17e1d4a13decc8440ba0a6d65c48f",
+          "bytes": 9220,
+          "sha256": "afa8f0a6b38f6df477499f836aa0b5ef03579026a026b01750de93cf2519f7fc",
           "decoded_bytes": 535808,
-          "decoded_sha256": "4bedbe0b2b47c4f9e3c09d08f8a91e1219eb37135a0268806f1896181b9a77a8"
+          "decoded_sha256": "8527c3629643266b438aa33abd859fc8bedf56cbf90fbcaf1ac4478f47a8d822",
+          "refresh_cpu_used": 9
         },
         {
           "id": "freiburg-minster-columns-le896-i420-qp096",
@@ -577,10 +616,11 @@
           "qp": 96,
           "width": 598,
           "height": 896,
-          "bytes": 55790,
-          "sha256": "287b8cedc03b664e580af84b0147caf0af454bd35ea1b7e829e87587fb951519",
+          "bytes": 53913,
+          "sha256": "c22b853753d07a60e4c372a91196bf6325e75246c2feb8a520396768ce11f456",
           "decoded_bytes": 803712,
-          "decoded_sha256": "67b4b5a99636f2dfe78e429673a300094e31462e000f4eaa9b83f0852ea9e695"
+          "decoded_sha256": "343b3352506724bec310b87231c39b00c6d967bf46c1dae2c31c6ea26b4f8a49",
+          "refresh_cpu_used": 9
         },
         {
           "id": "freiburg-minster-columns-le896-i420-qp152",
@@ -590,10 +630,11 @@
           "qp": 152,
           "width": 598,
           "height": 896,
-          "bytes": 14822,
-          "sha256": "1b6d1b2ad0eef400ad2b9cf4661bf6b5cd5e4e7f3015566516ca265abf0f1331",
+          "bytes": 13942,
+          "sha256": "3275fb87a262642e3d2087f7eb1d8f6b198fb85b7540d0ed46023a67add82abe",
           "decoded_bytes": 803712,
-          "decoded_sha256": "fc5b5ad857b83d216b38f15f6bca7043efc5fad3b395ea7c59ad3b535cce3b0c"
+          "decoded_sha256": "8fa840b4fb318d0a1f0ed36b2d08e31aef73a43eaa08693974ba509daadaf7db",
+          "refresh_cpu_used": 9
         },
         {
           "id": "freiburg-minster-columns-le896-i444-qp152",
@@ -603,10 +644,11 @@
           "qp": 152,
           "width": 598,
           "height": 896,
-          "bytes": 20068,
-          "sha256": "d971cacab072dc81c3436d7c59d320149e28cd07377385a5ba397e8727e96030",
+          "bytes": 18786,
+          "sha256": "ddaa2c6009509cea36bbf930b444547c23c463a6cb9be8755e972071dc18b498",
           "decoded_bytes": 1607424,
-          "decoded_sha256": "af1f8d9594a6a69b10563d9ef8e825819b8e8899dae5c0869e6c0fb345748c98"
+          "decoded_sha256": "32f1ccb6ac14404ce31910479e34c0cfc1f73c3ef7bdb4c83de7ab49e606c895",
+          "refresh_cpu_used": 9
         }
       ]
     },
@@ -639,10 +681,11 @@
           "qp": 96,
           "width": 1440,
           "height": 680,
-          "bytes": 244039,
-          "sha256": "f3c4115d8d84664f4c70f6e45d404be0751c0dc6c744e14042862a4fc3cf7bdb",
+          "bytes": 232341,
+          "sha256": "63872054a012ff6d2b5ee8d8bbdc1d38f7fd77f7728c3ddcc6717227641fd70f",
           "decoded_bytes": 1468800,
-          "decoded_sha256": "6e8616d7a7c89029f280de389bf47a42c52e922a51b124deb5ac8ce7afbe03cd"
+          "decoded_sha256": "7452ad47ba08f53213aaa64c2d43e154da5ca2f0daff0dab78f0a073b64b025f",
+          "refresh_cpu_used": 9
         },
         {
           "id": "hong-kong-harbour-night-le1440-i420-qp152",
@@ -652,10 +695,11 @@
           "qp": 152,
           "width": 1440,
           "height": 680,
-          "bytes": 56338,
-          "sha256": "4fbe8792240c871599962ea556495bbd1210b245b415bdc0fd84fed8515f8a34",
+          "bytes": 54002,
+          "sha256": "cb202491ae68fe12f32a58f29e9a3806da8aebf31f2386ee95b591d5b87defcb",
           "decoded_bytes": 1468800,
-          "decoded_sha256": "ed2282c14c0b477c488cdc8076f19a88c9dcd3fe501c01687356053a6302c8c3"
+          "decoded_sha256": "8496043bcba97cb79bfd8dbd5dc534140c71b5e472e5312a27f4a8149b1117a4",
+          "refresh_cpu_used": 9
         },
         {
           "id": "hong-kong-harbour-night-le896-i400-qp152",
@@ -665,10 +709,11 @@
           "qp": 152,
           "width": 896,
           "height": 424,
-          "bytes": 22698,
-          "sha256": "e6047ececaca2fa9d084011434b3a4549529580f5cb46cc19636d419610e8e9b",
+          "bytes": 22238,
+          "sha256": "e7d546b74265e5d8737dd6a0a07aa765615ee53b23314159fdb24dd363086917",
           "decoded_bytes": 379904,
-          "decoded_sha256": "c634218edf826b18b7c658a6449bdb14883e31627493b901ec4674998d1889a2"
+          "decoded_sha256": "9a773be2948873b906b11d54ae3a4c8be296ffebff4f0eebec4074a606c5f668",
+          "refresh_cpu_used": 9
         },
         {
           "id": "hong-kong-harbour-night-le896-i420-qp096",
@@ -678,10 +723,11 @@
           "qp": 96,
           "width": 896,
           "height": 424,
-          "bytes": 107968,
-          "sha256": "d7cac85266fcfd42c4ade1bdb1971b2eca5750b07f8aa89bc904ab423c2e50c8",
+          "bytes": 100655,
+          "sha256": "fdbf50368e3d421dcc0c6f1c16c2ba5c97217d67fff6db9e80e52d79ed74f07e",
           "decoded_bytes": 569856,
-          "decoded_sha256": "a355c322192d30a156d89a0bdfb500ca9f38efdcac314f9aa233d9cf91e9f463"
+          "decoded_sha256": "543cad4dec7e8a62da12e414a14a95966d871d3010643d8269a302ac0b2c5dda",
+          "refresh_cpu_used": 9
         },
         {
           "id": "hong-kong-harbour-night-le896-i420-qp152",
@@ -691,10 +737,11 @@
           "qp": 152,
           "width": 896,
           "height": 424,
-          "bytes": 24179,
-          "sha256": "8bb2c913451c31b5e0058bd83cfdd391a22d3b11bcb64092c4cf6da33b31a942",
+          "bytes": 23509,
+          "sha256": "aa025a7d2769d033375db5af6e3755db00c319e7a22a5bbbae96078c8d675f28",
           "decoded_bytes": 569856,
-          "decoded_sha256": "705a4260cf3a3cb54432ae30bdabdcc3454988c90e777cbba9206fb5e7f35e64"
+          "decoded_sha256": "4512432722f38d743579eac0594fe2a06d64790fc66440da8a866db39ce4398a",
+          "refresh_cpu_used": 9
         },
         {
           "id": "hong-kong-harbour-night-le896-i444-qp152",
@@ -704,10 +751,11 @@
           "qp": 152,
           "width": 896,
           "height": 424,
-          "bytes": 27463,
-          "sha256": "a1ca3718ce5e6bf08d5d57718d2b8b7503dd52a039264386060b47a56d15e60d",
+          "bytes": 26560,
+          "sha256": "037d85259aaf044ca1a029eff1685fc2653646bb4da4c394a514c2b061903d5b",
           "decoded_bytes": 1139712,
-          "decoded_sha256": "31bb904e999adab31a017891f7c493bff2c19363ce02269d54d1221196f0c8f9"
+          "decoded_sha256": "342828c6057f21267e89bd5e86036ce5f953430735904a52bf2895edb30c6e56",
+          "refresh_cpu_used": 9
         }
       ]
     },
@@ -740,10 +788,11 @@
           "qp": 96,
           "width": 1440,
           "height": 1080,
-          "bytes": 196400,
-          "sha256": "159dab0e18193584005217b5e5fb1f322dafb127fe27c2fbd3a109ff07aa3e10",
+          "bytes": 189483,
+          "sha256": "8d0eb7cdad0306cbc41bbb2df62cb18293a370968d9b6558fea3ae3b9e06064f",
           "decoded_bytes": 2332800,
-          "decoded_sha256": "b70f2284f25cdcc2006959b16c1366f3b14e009bb7bb6b8f6b948dcc30ba0e38"
+          "decoded_sha256": "176b1b7308f9a567ad57c4084ad16d0e8567fb8c52313057f86863c8ba178143",
+          "refresh_cpu_used": 9
         },
         {
           "id": "jinan-grand-theater-le1440-i420-qp152",
@@ -753,10 +802,11 @@
           "qp": 152,
           "width": 1440,
           "height": 1080,
-          "bytes": 41222,
-          "sha256": "1624ca3c6dd24f90978fc70e6ea6c583ab21d03d676f2dc14fe3b878ae05e552",
+          "bytes": 35654,
+          "sha256": "e90f762b02be84a85deb3bcf94a0514ce38c0a8c347247884134116b3a5cc629",
           "decoded_bytes": 2332800,
-          "decoded_sha256": "64cad6d4b7337b2f8ba300ea9a5c53c6240a359bedef0a33f846efe0c1772c77"
+          "decoded_sha256": "c6c11cf36a82bd0bf5939297e08dbe4fab5acbdbc2171f1e9e8e6ed9d0c808ce",
+          "refresh_cpu_used": 9
         },
         {
           "id": "jinan-grand-theater-le896-i400-qp152",
@@ -766,10 +816,11 @@
           "qp": 152,
           "width": 896,
           "height": 672,
-          "bytes": 19185,
-          "sha256": "9c7587004c6d1767f484fdfb226a8125fbf564af6c643c355b7bd75c7eb5e988",
+          "bytes": 16959,
+          "sha256": "c33916bc6cea9bc3583d554d5aacada85867b2d829b18221e9ef11373724673f",
           "decoded_bytes": 602112,
-          "decoded_sha256": "bf27dedb1d9706500a715fe9f4ce5f12576f72d3d6c275ae2f42952b852f9ecc"
+          "decoded_sha256": "2173817bd495c0b41dd381d9f00777db2ea4210e365e5caf76759fc71727175e",
+          "refresh_cpu_used": 9
         },
         {
           "id": "jinan-grand-theater-le896-i420-qp096",
@@ -779,10 +830,11 @@
           "qp": 96,
           "width": 896,
           "height": 672,
-          "bytes": 86837,
-          "sha256": "c3121fe42ef78f962f1617fe75e8322e85f2718995578b46fb3b00aaff522003",
+          "bytes": 81918,
+          "sha256": "8496e884bc6db879b1abfb4370b912e9a8a8613b459ef077167a8b4dd9b184ba",
           "decoded_bytes": 903168,
-          "decoded_sha256": "ef343162f77e9d2efd8214311ae72a6ae0a4a29cf8fd1b079c985401fd9a2b8d"
+          "decoded_sha256": "798388ea5dd03de980a3aecbf4042f9bd8e560b3f5048b723d05871c4c915777",
+          "refresh_cpu_used": 9
         },
         {
           "id": "jinan-grand-theater-le896-i420-qp152",
@@ -792,10 +844,11 @@
           "qp": 152,
           "width": 896,
           "height": 672,
-          "bytes": 19590,
-          "sha256": "6b01ae2a0c4f3e4ff8ef8c41ad88315bd210289a27dbea33d0dc0c0bc2e6795b",
+          "bytes": 17457,
+          "sha256": "8dad4d50e58ada69ec2b26a0bfdd0b0fb43580737bd29135aba78ea8678a6a87",
           "decoded_bytes": 903168,
-          "decoded_sha256": "a75e5c8e05a25c7e746d5cbf09ff286bb7aea6364951859780b1fcab1f350272"
+          "decoded_sha256": "d8e0f44c015724377eb47b357e67508f89dc9f372441fe5052645ff9d36d95b9",
+          "refresh_cpu_used": 9
         },
         {
           "id": "jinan-grand-theater-le896-i444-qp152",
@@ -805,10 +858,11 @@
           "qp": 152,
           "width": 896,
           "height": 672,
-          "bytes": 20461,
-          "sha256": "88d8a94232a3af7c7c1ff13bfc5ae5f3d8e8e7962b3708c9677414c996e368a2",
+          "bytes": 18342,
+          "sha256": "aacdc9792cbbe8eeba93248f7eab3b43447a1d68edea837b2e1e220f81b1d24a",
           "decoded_bytes": 1806336,
-          "decoded_sha256": "fd2c08f3f4ece8e0c915d23dccae3f53bbcfcbb27c66d4495eea9a2ff6ff6aa5"
+          "decoded_sha256": "1117bd47f27d900435cfbe5cf0330eaabdb041640bbaee7c099d45dce2afa94a",
+          "refresh_cpu_used": 9
         }
       ]
     },
@@ -841,10 +895,11 @@
           "qp": 96,
           "width": 1440,
           "height": 960,
-          "bytes": 61357,
-          "sha256": "b2f45c4bba75aba31de8e816d9b480c237102e296fee088c4854816ada1d566d",
+          "bytes": 58797,
+          "sha256": "fb59928fb70a7ce986e02a75d77b23b08a10227521be5a34d0c1b146961840ab",
           "decoded_bytes": 2073600,
-          "decoded_sha256": "73d83ec05d8ea77a2f96a3c566e452b38d248229e79692e19fa84bb3b88269cf"
+          "decoded_sha256": "e4fe07728da1493a700f9a9ddd819e73b1776975da35fab1f5061427e45b69eb",
+          "refresh_cpu_used": 9
         },
         {
           "id": "pastel-chalks-le1440-i420-qp152",
@@ -854,10 +909,11 @@
           "qp": 152,
           "width": 1440,
           "height": 960,
-          "bytes": 12154,
-          "sha256": "958f5c11055456e49a9ede035717479318df4836937c3301f79d2992afc61156",
+          "bytes": 11378,
+          "sha256": "e592143a8cb43d5944c6697b80c507504ac64ae5abbb88e9cda2cdbabc58fef2",
           "decoded_bytes": 2073600,
-          "decoded_sha256": "d30c30b4b92f297e62f7ad98e98f5a042f815b651be15eba6cdc4b00d7009915"
+          "decoded_sha256": "5393338ef590199e01a75dea517d6815f36e28e44a874200f20cad74d47def60",
+          "refresh_cpu_used": 9
         },
         {
           "id": "pastel-chalks-le896-i400-qp152",
@@ -867,10 +923,11 @@
           "qp": 152,
           "width": 896,
           "height": 598,
-          "bytes": 4049,
-          "sha256": "525df9b1ed6e5f4e8f9b2dc0dca9fdde2063139c552cf8f1500485688d1bd11b",
+          "bytes": 3734,
+          "sha256": "180340d9f9d6f33a048c6144261e55b60494e7dbfa3b7256bd996d6248721b46",
           "decoded_bytes": 535808,
-          "decoded_sha256": "5582989d05fabc7d3314c6f60ed4490d373dc835a7bb957ac759cd02e47e5238"
+          "decoded_sha256": "c672b749e13a9c3f42c7c63616b98000470c3efd49a947404fb95f10fec57cf3",
+          "refresh_cpu_used": 9
         },
         {
           "id": "pastel-chalks-le896-i420-qp000",
@@ -880,10 +937,11 @@
           "qp": 0,
           "width": 896,
           "height": 598,
-          "bytes": 290150,
-          "sha256": "c814a7853651f512469882d492049c8bd40618d5a5c550969fdd9851f49d0ed5",
+          "bytes": 289063,
+          "sha256": "370988471fe604519b92df12ce3d146c98f409553bff0b47082d166bffc454aa",
           "decoded_bytes": 803712,
-          "decoded_sha256": "0eaffab5a62adfb211e7fb8d68bccd5ed3c5ff818225f73093224e4506929869"
+          "decoded_sha256": "0eaffab5a62adfb211e7fb8d68bccd5ed3c5ff818225f73093224e4506929869",
+          "refresh_cpu_used": 9
         },
         {
           "id": "pastel-chalks-le896-i420-qp048",
@@ -893,10 +951,11 @@
           "qp": 48,
           "width": 896,
           "height": 598,
-          "bytes": 141939,
-          "sha256": "24093b8e48f9a18aaa290925c32cec04c06364df19c86d7cd812dd0c0a35f1be",
+          "bytes": 138337,
+          "sha256": "f0201a102f0e6588050f2d86f0bc5d245a6c02be0502e9aca99f7b83bb0baed4",
           "decoded_bytes": 803712,
-          "decoded_sha256": "12b738192fc91954131617b600d921eebf24d8a4aa790051bf2e386bcc2bc457"
+          "decoded_sha256": "f209ccb4437c1067197adaafb58dab69597da0930abf0a857b8704e85abe9f4e",
+          "refresh_cpu_used": 9
         },
         {
           "id": "pastel-chalks-le896-i420-qp096",
@@ -906,10 +965,11 @@
           "qp": 96,
           "width": 896,
           "height": 598,
-          "bytes": 34368,
-          "sha256": "1a7a4694b35dff2fe125228ea30b82f24a01129b321c68ca1f63a6a3767fa7c3",
+          "bytes": 33012,
+          "sha256": "da5b9a310ce41173ad207f89805aeea06f62f6dc4b6cd7ffff99a45326d32285",
           "decoded_bytes": 803712,
-          "decoded_sha256": "f39323d7be205098ff0813b009d7f1b59ed0d86f7eb5d70a634782cd60442515"
+          "decoded_sha256": "3fc729b34d5503b5dacd3e86d8f44e22626fa040478dab2debacb12e7ba4dcf6",
+          "refresh_cpu_used": 9
         },
         {
           "id": "pastel-chalks-le896-i420-qp152",
@@ -919,10 +979,11 @@
           "qp": 152,
           "width": 896,
           "height": 598,
-          "bytes": 7657,
-          "sha256": "c9ba2b49d7711a76db8b45fa6a124e6eb9b7edfb35b17d704c64393d0b1cc75b",
+          "bytes": 7259,
+          "sha256": "575daae3b2acf1af43c810dfd805e3bb12a99d3f574b842644262a3de17e6045",
           "decoded_bytes": 803712,
-          "decoded_sha256": "b016722061a91eff8310519db55663b169e091d4e8486de1f69dc4625367e52f"
+          "decoded_sha256": "4a444cdf5c09132a473e0c91979b84b2149b3f62696db4354f378383051bb8dd",
+          "refresh_cpu_used": 9
         },
         {
           "id": "pastel-chalks-le896-i420-qp208",
@@ -945,10 +1006,11 @@
           "qp": 255,
           "width": 896,
           "height": 598,
-          "bytes": 459,
-          "sha256": "01612cc960c8555285f2b762c7283ffa007bad6c9cb18dfc0752c4a322a5c8e0",
+          "bytes": 419,
+          "sha256": "1c0737a322e163f76e4008996aba4f2d463122d59bfd44b63bf0694218dd8ab5",
           "decoded_bytes": 803712,
-          "decoded_sha256": "63c06a3b7542eb1d8c5a80a27ea2fd999648b748eef9eae1ab433c4b1fe06130"
+          "decoded_sha256": "be09b7eef3c63b34cac8351648b150ba3c92e5d986c56fd7ad952713665d5fc0",
+          "refresh_cpu_used": 9
         },
         {
           "id": "pastel-chalks-le896-i444-qp152",
@@ -958,10 +1020,11 @@
           "qp": 152,
           "width": 896,
           "height": 598,
-          "bytes": 11701,
-          "sha256": "a8a3a16c9add4afd4cddbeff61592b1b9a1dc290e6e11af8379e77d3f130b38d",
+          "bytes": 10861,
+          "sha256": "dee1bc023557a6be1c1ed657e5265ea44e52aa478565216b1cda3a6489e153a8",
           "decoded_bytes": 1607424,
-          "decoded_sha256": "db5cc166548dad8f04f3f4980613a551f652a88591c108a9297379686eae7c8d"
+          "decoded_sha256": "3dc6699626b1d6008e6ff04e05d32d7003f281b3c28d9469162751b2514ec6c3",
+          "refresh_cpu_used": 9
         }
       ]
     },
@@ -994,10 +1057,11 @@
           "qp": 96,
           "width": 1440,
           "height": 1440,
-          "bytes": 580667,
-          "sha256": "32bade5e00341a63c816cf30c2c954bdaddd6b0bd83be1c6e663f237325eb514",
+          "bytes": 574028,
+          "sha256": "bd69a32422479e7274df33121a3ce0f030c323df420565a3d1a919b67e2c5f29",
           "decoded_bytes": 3110400,
-          "decoded_sha256": "9b05911a2a90a8e5654896cfac875a9f2651f27d6f0d3203606d513e83da30d6"
+          "decoded_sha256": "3bb49ba8b89b15429701c6c843cd37cf154716fd56304fa3b38e244126f04c71",
+          "refresh_cpu_used": 9
         },
         {
           "id": "pitti-ceiling-le1440-i420-qp152",
@@ -1007,10 +1071,11 @@
           "qp": 152,
           "width": 1440,
           "height": 1440,
-          "bytes": 124427,
-          "sha256": "e6d4ef8fff820a1baf83d1e3599c1fd6fe3cad0aa9c5842453f68f8331549076",
+          "bytes": 121835,
+          "sha256": "3d819cea65448cb065f15aded176783115eb8bdb7346dc451305364d4776c72e",
           "decoded_bytes": 3110400,
-          "decoded_sha256": "a6da2a11a10b60f58f3835fd8b890e2ca12122a724003c5a8765be82f9b5589b"
+          "decoded_sha256": "f950625886e7aa6da1cc7f28f609e04e45685ec172c54fb72e1ebb53da49719a",
+          "refresh_cpu_used": 9
         },
         {
           "id": "pitti-ceiling-le896-i400-qp152",
@@ -1020,10 +1085,11 @@
           "qp": 152,
           "width": 896,
           "height": 896,
-          "bytes": 51256,
-          "sha256": "45ba23c265c73040b791cb7cde49b20f3af5e2175e81641e312388e62694e12e",
+          "bytes": 48431,
+          "sha256": "b383b55953505fdf49e031e5ea69797a90317edbd7788e615eacfa214c66b09e",
           "decoded_bytes": 802816,
-          "decoded_sha256": "0fbe21d6d5c7429f88aced2a5c1db7c18b6c82428738f0ee727a44f266cf6aec"
+          "decoded_sha256": "faec583180df027273ffd017c2ae92072c4f070ec220cdc3ce5e9deb566150b7",
+          "refresh_cpu_used": 9
         },
         {
           "id": "pitti-ceiling-le896-i420-qp096",
@@ -1033,10 +1099,11 @@
           "qp": 96,
           "width": 896,
           "height": 896,
-          "bytes": 245119,
-          "sha256": "7fc99972785d4f94d8775bac015a12adfdea990ef3c620163e890bd343fc8c3d",
+          "bytes": 238090,
+          "sha256": "248840f2c57783c527247db905328306915d6d77ccee64e532564ad587019785",
           "decoded_bytes": 1204224,
-          "decoded_sha256": "1a6cc952e1d91037651324cf26f87a1dfc4cca6188ff30c712800be36c0a551c"
+          "decoded_sha256": "a5482f5dd77370d33abee8a34060d55e6f517f4b556d22c545c9d9fdb0c9e8c9",
+          "refresh_cpu_used": 9
         },
         {
           "id": "pitti-ceiling-le896-i420-qp152",
@@ -1046,10 +1113,11 @@
           "qp": 152,
           "width": 896,
           "height": 896,
-          "bytes": 55021,
-          "sha256": "2afe214ff11f5cc806106608a07407e9e6e8319b56c7abe64707f859184eba8c",
+          "bytes": 51773,
+          "sha256": "a68ed8265db8da5b7d989c513315798566eda239098a1242c9671904523d6778",
           "decoded_bytes": 1204224,
-          "decoded_sha256": "898a12cfdafeabdf7d06930be7ba91effefcca822e8057c035aa001f05aa74e4"
+          "decoded_sha256": "a2e5b1384b7f321189d401a09727897a4f72d02f5eca01f4c6f533c7417d28b4",
+          "refresh_cpu_used": 9
         },
         {
           "id": "pitti-ceiling-le896-i444-qp152",
@@ -1059,10 +1127,11 @@
           "qp": 152,
           "width": 896,
           "height": 896,
-          "bytes": 60313,
-          "sha256": "9fe21586fc9b6814490e55d2bdf488f56cabe8010c47ce37617d8600363b871d",
+          "bytes": 57116,
+          "sha256": "8f6a4a0c780c7342e594aab3d9bdaf390eddcd3fa09e1d907a06e7e1d5c159f8",
           "decoded_bytes": 2408448,
-          "decoded_sha256": "5d58edf02a7fda03f538e05b8c8ba0818f4ce0c97717b45126c3fd5bdbf943a4"
+          "decoded_sha256": "bfe1b14ac2b349b193bbd41256d167eef16319bb7ecc54882a3bde5ceec6a5af",
+          "refresh_cpu_used": 9
         }
       ]
     },
@@ -1095,10 +1164,11 @@
           "qp": 96,
           "width": 1440,
           "height": 960,
-          "bytes": 113631,
-          "sha256": "8dec9f2c8459935af9768375f202705c448a902471043cf874b36f9f514df5f5",
+          "bytes": 110856,
+          "sha256": "caf7c8083acb5c7cc8b9381b2664968791162a6878162fcf37163cb1d246df9a",
           "decoded_bytes": 2073600,
-          "decoded_sha256": "d43f6b6f18624a4260e25f518b304082c0adb6bbdfd8336b0b8024168b3c3160"
+          "decoded_sha256": "f71f8636dbadb5c0984bf775e67d4ff19cabe64f238fb4e8c8dc457a1c43a739",
+          "refresh_cpu_used": 9
         },
         {
           "id": "rome-ponte-blue-hour-le1440-i420-qp152",
@@ -1108,10 +1178,11 @@
           "qp": 152,
           "width": 1440,
           "height": 960,
-          "bytes": 21934,
-          "sha256": "9be127285c5cd17afa4a580921309c0d98c3714ae5a2aa37be141c234246dbdb",
+          "bytes": 21325,
+          "sha256": "05e56878b3c0a51b89dfa484d55a147a1610b6ec6d7223c05a9a2d17876adbfe",
           "decoded_bytes": 2073600,
-          "decoded_sha256": "cb869fdfd32b9f3c167c32d149f4251633670d9091f04d08850b26d03074a81b"
+          "decoded_sha256": "fb92ce8cf029497a4b7bc885fd0016be892d0cd42d7fb81ae9cd85c1f3d5743d",
+          "refresh_cpu_used": 9
         },
         {
           "id": "rome-ponte-blue-hour-le896-i400-qp152",
@@ -1121,10 +1192,11 @@
           "qp": 152,
           "width": 896,
           "height": 598,
-          "bytes": 9545,
-          "sha256": "6a2a3c518fb88174a65998c41c045be860c8b3cae171c2f699982d1f4948eea8",
+          "bytes": 9221,
+          "sha256": "126963b67fc1f4b8e48fa56c36e4e31af2ee03a8ec34db6193482324073c808a",
           "decoded_bytes": 535808,
-          "decoded_sha256": "5a878ce9116389cd5767e70038788076310973e1033ddde46c23a3d56a18ed95"
+          "decoded_sha256": "ddb5592f3e78c9443ac137cd4b276bbe3ab7b0be79f7a557e44a977c89b7fe1b",
+          "refresh_cpu_used": 9
         },
         {
           "id": "rome-ponte-blue-hour-le896-i420-qp096",
@@ -1134,10 +1206,11 @@
           "qp": 96,
           "width": 896,
           "height": 598,
-          "bytes": 50966,
-          "sha256": "4eef9ea345ad1273a628f41661d26c573bfabb9f6ae4e88071d7a94b714e814b",
+          "bytes": 49501,
+          "sha256": "8474e986a20de275284922dea87b72cab0a14da66763ec86720ece6446193fdb",
           "decoded_bytes": 803712,
-          "decoded_sha256": "397f7d4d664d85868232930fde3c9f50c83ef720bd1c061289f4d22948387f59"
+          "decoded_sha256": "d06c03b429b22701a82bee038ad793343e7c7af51338d05e641990120b3b478b",
+          "refresh_cpu_used": 9
         },
         {
           "id": "rome-ponte-blue-hour-le896-i420-qp152",
@@ -1147,10 +1220,11 @@
           "qp": 152,
           "width": 896,
           "height": 598,
-          "bytes": 10325,
-          "sha256": "1cba5e294dd047a2e7538b3b3a0538f07878506eb275dcb6361db0b225c8b164",
+          "bytes": 10008,
+          "sha256": "0f81bef24049eff614fd1b1d5efb165c4c1d0ade88428108516e5f167c07f6b8",
           "decoded_bytes": 803712,
-          "decoded_sha256": "e2f667b65ea602dc85d27800241fded1e050f003fce12b3f7c4a8418b65f2bdc"
+          "decoded_sha256": "e444a4f65c7d5af0c4e90931df38d62f929371769f9d2bf259d9c4d14b2e2d85",
+          "refresh_cpu_used": 9
         },
         {
           "id": "rome-ponte-blue-hour-le896-i444-qp152",
@@ -1160,10 +1234,11 @@
           "qp": 152,
           "width": 896,
           "height": 598,
-          "bytes": 11614,
-          "sha256": "19c4991e53bb521331f607d8270a2d6b7e0b000a98cd0f8dffeaeade605d1a67",
+          "bytes": 11255,
+          "sha256": "cdc66f7db543834a8fe6d244526e8dbd95d62676dadc99b900d3ac40deb82341",
           "decoded_bytes": 1607424,
-          "decoded_sha256": "88b3bc1ac9b0d66230f7d3b259139bfdf6abcb6f63425d4a5b32378ebb6c9f3a"
+          "decoded_sha256": "2402e9b899bc4aa866d399c0706e366344b313646875d6090b9ed1ed3614cc35",
+          "refresh_cpu_used": 9
         }
       ]
     },
@@ -1196,10 +1271,11 @@
           "qp": 96,
           "width": 1440,
           "height": 960,
-          "bytes": 75578,
-          "sha256": "a4e6efaf3671746d5c429952902669fea1291940688a0faa686a278d893c533d",
+          "bytes": 73955,
+          "sha256": "5c060b11c82604e30c2de4125b60951d2821fbf1475495e320a737494b9900f1",
           "decoded_bytes": 2073600,
-          "decoded_sha256": "45997aef758da76b87bed1266fc4628797c0617a9c71f09b0c29d88d1250b3a5"
+          "decoded_sha256": "1982364339417f8b3ec5cb640f7e130e753b1de7e369c41b8c137d7e7e93883b",
+          "refresh_cpu_used": 9
         },
         {
           "id": "scarlet-flycatcher-le1440-i420-qp152",
@@ -1209,10 +1285,11 @@
           "qp": 152,
           "width": 1440,
           "height": 960,
-          "bytes": 15791,
-          "sha256": "278ec7a5e583a66bfe9585bdbd77484d905929ac3d89b1ff4dc96471ae464077",
+          "bytes": 14633,
+          "sha256": "13b9055f514a51b055d6e7dea9b81f1f60fcc83648588a1cd645dbec94dec154",
           "decoded_bytes": 2073600,
-          "decoded_sha256": "e72c6c46ff341680f944fe4089859f9a96a2c72447ebccab86405103c9816a6a"
+          "decoded_sha256": "d5b0ce229d72d2b2969ce489bb6d41a3705f16add99f4491e36d7f0d3ddb43f3",
+          "refresh_cpu_used": 9
         },
         {
           "id": "scarlet-flycatcher-le896-i400-qp152",
@@ -1222,10 +1299,11 @@
           "qp": 152,
           "width": 896,
           "height": 598,
-          "bytes": 5810,
-          "sha256": "dcfe8ef92c9e092066ab6be64500fd37f3f5b59f55121195b5876a2ed3e48e45",
+          "bytes": 5438,
+          "sha256": "f0c001eeec7fd724f91d2f17c950d945e7a1f55db313733b991e7071dce050ba",
           "decoded_bytes": 535808,
-          "decoded_sha256": "13479bd1bb7a643af3a118554604eb22ae7ee7344529513f7a06b422128dce19"
+          "decoded_sha256": "540ebd7b302cf3e1690ec15977ba6f7e8143bcf2f44bd665a61f0ee422dd27ec",
+          "refresh_cpu_used": 9
         },
         {
           "id": "scarlet-flycatcher-le896-i420-qp096",
@@ -1235,10 +1313,11 @@
           "qp": 96,
           "width": 896,
           "height": 598,
-          "bytes": 33271,
-          "sha256": "12eb6a641000b18f241d41b809a1760061e4fe78ec7e2c9f2c8b5312328311d5",
+          "bytes": 32594,
+          "sha256": "d8467cb402dd8ce816acddab6dc842a020adf36c6670943f02df9a867249b6dd",
           "decoded_bytes": 803712,
-          "decoded_sha256": "938bc8618cd4ccf6245685849d4a60aabcf56e53693694590a8050a9f635b951"
+          "decoded_sha256": "c3bd29a4ef5741d0cb2f3aa147cdba12ae89116e4a211e6c5361e18d1cca2636",
+          "refresh_cpu_used": 9
         },
         {
           "id": "scarlet-flycatcher-le896-i420-qp152",
@@ -1248,10 +1327,11 @@
           "qp": 152,
           "width": 896,
           "height": 598,
-          "bytes": 6799,
-          "sha256": "003d555ed32a37479958ec62dc8a6a2012b82df29c78aa9602059934cecf2a3d",
+          "bytes": 6263,
+          "sha256": "f7d9368a9e37e29554eeb2c0ff830423b7eebefdb181f590f8159b1b89306526",
           "decoded_bytes": 803712,
-          "decoded_sha256": "9d51236cf0a09d57541f581671a7a2d33c4bb9164cb75c9b96476ec312749ef0"
+          "decoded_sha256": "8bf12224afb44cb6c160291388460fd3a03a0a9b9e566074df02f1b89126d129",
+          "refresh_cpu_used": 9
         },
         {
           "id": "scarlet-flycatcher-le896-i444-qp152",
@@ -1261,10 +1341,11 @@
           "qp": 152,
           "width": 896,
           "height": 598,
-          "bytes": 7859,
-          "sha256": "2e317a5f73fc6776ea28fb3262f33bf42d36dced2918ffcc104aba9b5072f8fc",
+          "bytes": 7240,
+          "sha256": "649df5ac46e2519ee02d30e57b48998bbc4fe47e17dba1c0e35e9dd2a91452dd",
           "decoded_bytes": 1607424,
-          "decoded_sha256": "06191e71f780521c1d86d1da56eeb7fb9135861e95abc1e8e05056289bd370c1"
+          "decoded_sha256": "6518e500365784606745538df774b54e320a6282550e5a71fa542d13313ca3ac",
+          "refresh_cpu_used": 9
         }
       ]
     },
@@ -1297,10 +1378,11 @@
           "qp": 96,
           "width": 1440,
           "height": 1440,
-          "bytes": 139426,
-          "sha256": "a6ef723d408c93e634df8adb21555e993e86ec892ae3548b3b0d190412b89687",
+          "bytes": 138294,
+          "sha256": "81622c13b0d926a564120c12bcb66509a337bdb1f3be01da3040c517b79fecc3",
           "decoded_bytes": 3110400,
-          "decoded_sha256": "fc918ccdafad5a57e582fd80e9d281ab12a0456e2aaa951e0506e5ec5b001926"
+          "decoded_sha256": "401a9282fe16d1753ad3cd74707508bbec7d8ca50c4507185357ae87a99677b1",
+          "refresh_cpu_used": 9
         },
         {
           "id": "succisa-flower-bud-le1440-i420-qp152",
@@ -1310,10 +1392,11 @@
           "qp": 152,
           "width": 1440,
           "height": 1440,
-          "bytes": 26798,
-          "sha256": "f418323371696cc2f192d13433e252889bf1f64bd3518d53ee980b40365098f8",
+          "bytes": 26789,
+          "sha256": "809518f1cb9e540d8b31268c53509fc64041654e9f63a185e9fa214cbbddafd5",
           "decoded_bytes": 3110400,
-          "decoded_sha256": "80d3a8a4b65e74c6b54b349e1d68352906dd7434c92ea60620b9687843984664"
+          "decoded_sha256": "9c944ed0ba56e07c3ad36f51d6c529f3644a51f295afcecbf69071a25dbaf533",
+          "refresh_cpu_used": 9
         },
         {
           "id": "succisa-flower-bud-le896-i400-qp152",
@@ -1323,10 +1406,11 @@
           "qp": 152,
           "width": 896,
           "height": 896,
-          "bytes": 8813,
-          "sha256": "ab1d170931d59f17aa23660b04189a67bd7e5a0355d99b77f0449bcf2c291f87",
+          "bytes": 8400,
+          "sha256": "ecd9086892ca1fd5edb14a937601bb003d92f706956a094001a50e82df37e9ca",
           "decoded_bytes": 802816,
-          "decoded_sha256": "3d309911d21c290edb0f08ec00edaf73c3cb3bf0d563b9631475947f079107d2"
+          "decoded_sha256": "e0873ccb7c6c7f885dc51d92d6d81aeb815b8922f280b2af46d75decada09b7a",
+          "refresh_cpu_used": 9
         },
         {
           "id": "succisa-flower-bud-le896-i420-qp096",
@@ -1336,10 +1420,11 @@
           "qp": 96,
           "width": 896,
           "height": 896,
-          "bytes": 56962,
-          "sha256": "cd748fc3265becd695b969680c8043c21a3b58f4741229fdc2bfafa6b9732bdf",
+          "bytes": 55488,
+          "sha256": "a7e3b0aab3d8bb302181f2c2fd7d2655935cf556c19295fbbdf3d6346243d635",
           "decoded_bytes": 1204224,
-          "decoded_sha256": "fad0e8df6b8a87b2f3ff2ec1524c023f679fc2b70abe22ed7403b7761321dd09"
+          "decoded_sha256": "ea3a90225c12a6f65bf63e5d6a2bb23b5815bfe997b98a4dbc95d79ab03e3a04",
+          "refresh_cpu_used": 9
         },
         {
           "id": "succisa-flower-bud-le896-i420-qp152",
@@ -1349,10 +1434,11 @@
           "qp": 152,
           "width": 896,
           "height": 896,
-          "bytes": 10406,
-          "sha256": "5db9af456474b41fcc970f2a56150af5a761c3063f9a9dcea7e9a5a29cfd043b",
+          "bytes": 9978,
+          "sha256": "c18098deb82aa7c7600dcc39326f5730b3c3778baba6d04109fbedd367afa1e7",
           "decoded_bytes": 1204224,
-          "decoded_sha256": "63a8f776305011457b318492938106f3037dcd18fbd7d78ca5f8cb87205fa55b"
+          "decoded_sha256": "132e9c05f34f7ddf5c7a0f0867ee82a7e044fb9e42a5b27af799c14bbd847e59",
+          "refresh_cpu_used": 9
         },
         {
           "id": "succisa-flower-bud-le896-i444-qp152",
@@ -1362,10 +1448,11 @@
           "qp": 152,
           "width": 896,
           "height": 896,
-          "bytes": 12158,
-          "sha256": "251d137065240c427ebae05cbab1e06b0e59bcd29f3c299bf4892215e8c86103",
+          "bytes": 11457,
+          "sha256": "fbd8a1d96bfb3219874400a95aad75277a21723c8d17254b975098a37f1747af",
           "decoded_bytes": 2408448,
-          "decoded_sha256": "2033faae4e67e4a024f5650f08e25f758c70088478994ac6e7a9a25666747913"
+          "decoded_sha256": "669faea57de0a934801876ed39991d0942f532bc4f13daa807a64bc6565f0e85",
+          "refresh_cpu_used": 9
         }
       ]
     },
@@ -1398,10 +1485,11 @@
           "qp": 96,
           "width": 1440,
           "height": 960,
-          "bytes": 90027,
-          "sha256": "09d68630b70fcd55ecf2b2be15a61b337e1e8fe3fedc439a17a691e98d3fadf7",
+          "bytes": 87145,
+          "sha256": "0ecf768d002d19ab8dd4758ad60bac2bab541a397cb34249e083d962b8dcded6",
           "decoded_bytes": 2073600,
-          "decoded_sha256": "7f57253d40f5d0dec56773268bf06740091643ca33d32da6eaf813183b80027b"
+          "decoded_sha256": "9ef2a2bd0edd33b2696317060b3b840934b950972dad9a679f3281b6edf3d6b1",
+          "refresh_cpu_used": 9
         },
         {
           "id": "toco-toucan-le1440-i420-qp152",
@@ -1411,10 +1499,11 @@
           "qp": 152,
           "width": 1440,
           "height": 960,
-          "bytes": 16303,
-          "sha256": "34c00601a727eb2173a499144018e69bb112126df165d297a8ea70f53b3c7fcf",
+          "bytes": 15471,
+          "sha256": "be202e1798c47537579d43a8842428df29925e04d75c929e7ee91d413a97ff30",
           "decoded_bytes": 2073600,
-          "decoded_sha256": "74da76f8af0ada6dcafa3d139f13f0d5080d06ea99c57950b321ea7fedd36221"
+          "decoded_sha256": "3ad3a82c6b085d045b6534b6f08b82e5ea91d6ea5631f39e88fd02a510a15f41",
+          "refresh_cpu_used": 9
         },
         {
           "id": "toco-toucan-le896-i400-qp152",
@@ -1424,10 +1513,11 @@
           "qp": 152,
           "width": 896,
           "height": 598,
-          "bytes": 7546,
-          "sha256": "b8522c1889026f9fef40f639690e544bb844ba6812a86f064a83ab6d197b00c6",
+          "bytes": 7111,
+          "sha256": "f07a48e575fb54ece17737931a0d1e532bc50de463e367f0823c17a4ad4cfd56",
           "decoded_bytes": 535808,
-          "decoded_sha256": "ab7424c146986c908f7d797589522bf3f4e0a3414337da12545100daad811b94"
+          "decoded_sha256": "38334ff8ab0903a6ed6c265e337869b26300e3550d6c7068713d5ca097297c77",
+          "refresh_cpu_used": 9
         },
         {
           "id": "toco-toucan-le896-i420-qp096",
@@ -1437,10 +1527,11 @@
           "qp": 96,
           "width": 896,
           "height": 598,
-          "bytes": 41946,
-          "sha256": "9d8fd95da27b2106ff43a1ae8cafd15caeb33886f90e38a7b835747da89da288",
+          "bytes": 40375,
+          "sha256": "f6a5e99d0f526168ba6fdc6751c4100128c9e651596fe32f4d464a1a075e9bc8",
           "decoded_bytes": 803712,
-          "decoded_sha256": "b70f62e78aca876477532e953e099c66bf3f58c6bb08804eda6993a08dc9759b"
+          "decoded_sha256": "6a0343bc24e8ca7fad7c7528d212787f09af7139753b5f6951a1def9aba4482e",
+          "refresh_cpu_used": 9
         },
         {
           "id": "toco-toucan-le896-i420-qp152",
@@ -1450,10 +1541,11 @@
           "qp": 152,
           "width": 896,
           "height": 598,
-          "bytes": 8828,
-          "sha256": "4fec2fcd0b39071f02ed9350ffc2e9c73d9fa44325ed074cf4944de8c161f1e0",
+          "bytes": 8248,
+          "sha256": "9732f387cd7ed651bcc1b79a697f689ec22831b347320adaccbf977a96fb8df7",
           "decoded_bytes": 803712,
-          "decoded_sha256": "d414211009d9eae5f365528c027ee50bbd3a3234f173550f66f189073387f2bd"
+          "decoded_sha256": "31d6005a48b1576f7bd5116c5f46511f6b2d6a66ec6321c52b73597b98751fe5",
+          "refresh_cpu_used": 9
         },
         {
           "id": "toco-toucan-le896-i444-qp152",
@@ -1463,10 +1555,11 @@
           "qp": 152,
           "width": 896,
           "height": 598,
-          "bytes": 10084,
-          "sha256": "25a3413a1d89343ba6330ee61787dbaba5764a9d1e255e28258057906ff5b988",
+          "bytes": 9434,
+          "sha256": "e399e9664eed65503666780129c428210f85fe4fef3e402433fc411ea87baf68",
           "decoded_bytes": 1607424,
-          "decoded_sha256": "5a28aaeb427bef0affc8a1c16f9a4d3c6cb0b21ec11983124cb5095a6ac84a9c"
+          "decoded_sha256": "30db6ed53082ebfb1c39b6672701abd997e6d8f39b045cde779c1d57360cadbe",
+          "refresh_cpu_used": 9
         }
       ]
     }
