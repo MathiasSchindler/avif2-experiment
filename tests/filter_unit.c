@@ -1646,6 +1646,56 @@ static void test_gdf_frame_u16(void) {
           AV2H_INVALID_ARGUMENT);
 }
 
+static void test_gdf_8bit_matches_scalar_wide(void) {
+    enum { width = 20, height = 12, stride = 23 };
+    static const uint16_t base_q[] = {128U, 152U, 200U};
+    uint8_t cdef8[stride * height];
+    uint8_t deblocked8[stride * height];
+    uint8_t output8[stride * height];
+    uint16_t cdef16[stride * height];
+    uint16_t deblocked16[stride * height];
+    uint16_t output16[stride * height];
+    Av2hFilterPlane cdef = {cdef8, stride, width, height};
+    Av2hFilterPlane deblocked = {deblocked8, stride, width, height};
+    Av2hFilterPlane destination = {output8, stride, width, height};
+    Av2hFilterPlaneU16 cdef_wide = {cdef16, stride, width, height};
+    Av2hFilterPlaneU16 deblocked_wide = {deblocked16, stride, width, height};
+    Av2hFilterPlaneU16 destination_wide = {output16, stride, width, height};
+    Av2hFrameState frame = {0};
+    frame.width = width;
+    frame.height = height;
+    frame.gdf_mode = 1U;
+    for (size_t y = 0U; y < height; ++y) {
+        for (size_t x = 0U; x < stride; ++x) {
+            size_t i = y * stride + x;
+            cdef16[i] = cdef8[i] =
+                (uint8_t)(((x + y) % 3U == 0U) ? 255U : (x * 53U + y * 29U + x * y * 7U));
+            deblocked16[i] = deblocked8[i] = (uint8_t)(x * 13U + y * 41U);
+        }
+    }
+    /* Wide storage can use the same 8-bit sample domain and independent scalar math. */
+    for (size_t q = 0U; q < sizeof(base_q) / sizeof(base_q[0]); ++q) {
+        frame.base_q_index = base_q[q];
+        for (uint8_t offset = 0U; offset <= 3U; offset += 3U) {
+            frame.gdf_qp_index = offset;
+            frame.gdf_scale_index = offset;
+            memset(output8, 0xa5, sizeof(output8));
+            CHECK(av2h_gdf_filter_frame(
+                      &destination, &cdef, &cdef, &deblocked, NULL, &frame, NULL) == AV2H_OK);
+            CHECK(av2h_gdf_filter_frame_u16(
+                      &destination_wide, &cdef_wide, &deblocked_wide, NULL, &frame, NULL,
+                      &av2h_sample_domain_8bit) == AV2H_OK);
+            for (size_t y = 0U; y < height; ++y) {
+                for (size_t x = 0U; x < width; ++x) {
+                    size_t i = y * stride + x;
+                    CHECK(output8[i] == output16[i]);
+                }
+                CHECK(buffer_is_value(output8 + y * stride + width, stride - width, 0xa5U));
+            }
+        }
+    }
+}
+
 static void test_gdf_u16_tile_stripe_corner(void) {
     /* Scalar output inside the enabled tile and at its right edge, just below the stripe. */
     static const uint16_t interior[4][4] = {
@@ -2430,6 +2480,64 @@ static void test_restoration_format_and_switchable_dispatch(void) {
               &frame, &controls, 0U, SIZE_MAX) == AV2H_OK);
 }
 
+static void test_wienerns_i444_stripe_and_frame_edges(void) {
+    enum { width = 13, height = 60, stride = 17 };
+    static const uint8_t flags[] = {AV2H_RESTORE_WIENER_NONSEP};
+    static const int16_t luma_taps[AV2H_WIENER_NONSEP_MAX_TAPS] = {[12] = 32};
+    static const int16_t chroma_taps[AV2H_WIENER_NONSEP_MAX_TAPS] = {[5] = 32, [14] = 32};
+    static const struct {
+        size_t row, column;
+        uint8_t luma, chroma;
+    } expected[] = {
+        {0U, 0U, 81U, 32U}, {0U, 4U, 85U, 43U},
+        {55U, 0U, 125U, 22U}, {55U, 4U, 129U, 33U}, {55U, 12U, 137U, 55U},
+        {56U, 0U, 126U, 32U}, {56U, 4U, 130U, 43U}, {56U, 12U, 138U, 65U},
+        {59U, 4U, 132U, 42U}, {59U, 12U, 140U, 65U},
+    };
+    uint8_t source_data[2][stride * height];
+    uint8_t deblocked_data[2][stride * height];
+    uint8_t output_data[2][stride * height];
+    Av2hFilterPlanes source = {0};
+    Av2hFilterPlanes deblocked = {0};
+    Av2hFilterPlanes destination = {0};
+    Av2hRestorationControlMap controls = {0};
+    Av2hSequenceState sequence = {0};
+    Av2hFrameState frame = {0};
+    frame.chroma_format_idc = 2U;
+    memset(output_data, 0xa5, sizeof(output_data));
+    for (size_t y = 0U; y < height; ++y) {
+        for (size_t x = 0U; x < stride; ++x) {
+            size_t index = y * stride + x;
+            source_data[0][index] = (uint8_t)(80U + y + x);
+            deblocked_data[0][index] = (uint8_t)(40U + y + x);
+            source_data[1][index] = deblocked_data[1][index] = (uint8_t)(30U + 3U * x);
+        }
+    }
+    for (unsigned int plane = 0U; plane < 2U; ++plane) {
+        source.plane[plane] = (Av2hFilterPlane){source_data[plane], stride, width, height};
+        deblocked.plane[plane] = (Av2hFilterPlane){deblocked_data[plane], stride, width, height};
+        destination.plane[plane] = (Av2hFilterPlane){output_data[plane], stride, width, height};
+        controls.unit_flags[plane] = flags;
+        controls.unit_taps[plane] = plane == 0U ? luma_taps : chroma_taps;
+        controls.unit_columns[plane] = 1U;
+        controls.unit_rows[plane] = 1U;
+        controls.unit_size[plane] = 64U;
+        frame.restoration_type[plane] = AV2H_RESTORE_WIENER_NONSEP;
+        frame.restoration_num_filter_classes[plane] = 1U;
+    }
+    CHECK(av2h_wiener_nonsep_filter_rows(&destination, &source, &deblocked, &sequence, &frame,
+                                        &controls, 0U, SIZE_MAX) == AV2H_OK);
+    for (size_t i = 0U; i < sizeof(expected) / sizeof(expected[0]); ++i) {
+        size_t index = expected[i].row * stride + expected[i].column;
+        CHECK(output_data[0][index] == expected[i].luma);
+        CHECK(output_data[1][index] == expected[i].chroma);
+    }
+    for (unsigned int plane = 0U; plane < 2U; ++plane) {
+        for (size_t y = 0U; y < height; ++y)
+            CHECK(buffer_is_value(output_data[plane] + y * stride + width, stride - width, 0xa5U));
+    }
+}
+
 static int reference_rows_overlap(uintptr_t left, size_t left_stride, size_t left_width,
                                   size_t left_height, uintptr_t right, size_t right_stride,
                                   size_t right_width, size_t right_height, size_t sample_bytes) {
@@ -2868,6 +2976,7 @@ int main(void) {
     test_cdef_frame();
     test_gdf_frame();
     test_gdf_frame_u16();
+    test_gdf_8bit_matches_scalar_wide();
     test_gdf_u16_tile_stripe_corner();
     test_gdf_stripe_boundary_sources();
     test_gdf_control_row_offset();
@@ -2882,6 +2991,7 @@ int main(void) {
     test_wienerns_class_map();
     test_restoration_tx_skip_requirement();
     test_restoration_format_and_switchable_dispatch();
+    test_wienerns_i444_stripe_and_frame_edges();
     if (failures != 0) {
         fprintf(stderr, "%d filter checks failed\n", failures);
         return 1;

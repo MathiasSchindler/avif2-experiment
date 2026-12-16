@@ -1,5 +1,6 @@
 #include "decoder/filter.h"
 
+#include "arch/aarch64/gdf_neon.h"
 #include "arch/simd.h"
 #include "decoder/internal/filter_common.h"
 #include "decoder/internal/filter_modules.h"

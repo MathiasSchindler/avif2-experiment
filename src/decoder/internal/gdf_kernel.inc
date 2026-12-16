@@ -103,7 +103,14 @@ static AV2H_MULTIVERSION_INLINE void AV2H_KERNEL_NAME(gdf_filter_block, gdf_filt
         for (column = 0U; column < 4U; column += 2U) {
             unsigned int class_index = classes[row >> 1U][column >> 1U];
             unsigned int origin = (row + 6U) * GDF_WINDOW_STRIDE + column + 6U;
+#if AV2H_GDF_NEON && !AV2H_KERNEL_WIDE
+            const uint8_t *top = samples + origin;
+            const uint8_t *bottom = top + GDF_WINDOW_STRIDE;
+            Av2hGdfNeonSamples center = av2h_gdf_neon_samples(top, bottom);
+            Av2hGdfNeonSum spatial[3] = {{0}, {0}, {0}};
+#else
             int spatial[3][4] = {{0}};
+#endif
             int shared[3] = {0, 0, 0};
             unsigned int kernel_index;
             unsigned int output_index;
@@ -112,6 +119,13 @@ static AV2H_MULTIVERSION_INLINE void AV2H_KERNEL_NAME(gdf_filter_block, gdf_filt
                 unsigned int alpha =
                     gdf_alpha[gdf_alpha_index(qp_index, kernel_index, class_index)];
                 unsigned int offset = gdf_offsets[kernel_index];
+#if AV2H_GDF_NEON && !AV2H_KERNEL_WIDE
+                av2h_gdf_neon_accumulate(
+                    spatial, top, bottom, center, (int)offset, (int16_t)alpha,
+                    gdf_weight[gdf_weight_index(qp_index, 0U, kernel_index, class_index)],
+                    gdf_weight[gdf_weight_index(qp_index, 1U, kernel_index, class_index)],
+                    gdf_weight[gdf_weight_index(qp_index, 2U, kernel_index, class_index)]);
+#else
                 for (lane = 0U; lane < 4U; ++lane) {
                     unsigned int index = origin + (lane >> 1U) * GDF_WINDOW_STRIDE + (lane & 1U);
                     int center = samples[index];
@@ -141,6 +155,7 @@ static AV2H_MULTIVERSION_INLINE void AV2H_KERNEL_NAME(gdf_filter_block, gdf_filt
                                                                       kernel_index, class_index)];
                     }
                 }
+#endif
             }
             for (kernel_index = 18U; kernel_index < 22U; ++kernel_index) {
                 unsigned int alpha =

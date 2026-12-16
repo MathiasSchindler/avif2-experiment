@@ -566,3 +566,62 @@ these data do not establish a universal corpus or cross-platform speedup.
 Deblocking stays serial; conservative tile fallbacks and existing platform
 backend limitations are documented in the
 [A5 architecture results](../improve-architecture.md#a5-implementation-and-verification-complete).
+
+## AArch64 8-bit GDF
+
+On 16 December 2026, samples of the current prepared-image corpus on an
+Apple M4 Max showed GDF and Wiener restoration as recurring hot spots. The
+[NEON GDF path](../../src/arch/aarch64/gdf_neon.h) accumulates the spatial
+taps for a 2x2 pixel group together. It uses the same source neighborhood,
+clipping, signed rounding, and correction lookup as the scalar path.
+AArch64 wide-sample GDF and non-AArch64 builds keep their previous paths.
+
+The comparison uses the same `-O2` hosted build flags and Homebrew Clang
+23.1.7 on macOS 27.3. It times CPU time inside the CLI decode pipeline with
+the input already in memory, excluding startup and output writes. The two
+builds ran serially in three shuffled, interleaved passes over all 84
+QP 152 references from AVM `b400d743d006`.
+
+| Format | Cases | Before, ms | NEON, ms | Median paired time reduction |
+|---|---:|---:|---:|---:|
+| I400 | 28 | 99.86 | 93.01 | 12.4% |
+| I420 | 28 | 120.27 | 111.54 | 8.8% |
+| I444 | 28 | 186.07 | 174.86 | 5.7% |
+| All | 84 | 119.61 | 109.66 | 8.4% |
+
+The millisecond columns are medians of per-case medians; the last column is
+the median of the per-case percentage reductions. All 84 case medians
+improved (1.0-13.5%). The 1440x1440 Pitti ceiling I444 case went from
+464.31 ms to 438.74 ms. This is a local ARM64 result, not a cross-platform
+or `avmdec` throughput comparison.
+
+Exact AVM parity passed for the 84 current and 116 pinned 8-bit references
+and 46 retained 10-bit references. The sanitizer filter unit also
+compares the byte path against the wide scalar path in the 8-bit domain,
+including edge blocks and row padding.
+
+## Nonseparable Wiener row setup
+
+The [nonseparable Wiener kernels](../../src/decoder/internal/restoration_kernel.inc)
+now select CDEF or deblocked input rows once per output row. Luma and
+full-resolution chroma use direct indexing where the taps fit inside the
+picture; edge columns and subsampled luma taps keep their original coordinate
+clamping and resampling. The change uses portable C for both sample widths.
+
+On the same M4 Max and 84-case corpus, the previous NEON GDF build and the
+Wiener build ran in shuffled, interleaved CLI pairs: one warmup pass and
+three measured passes. Unlike the preceding GDF measurements, these
+wall-clock times include process startup, input reads, and raw output writes.
+
+| Format | Cases | Before, ms | Row setup, ms | Median paired time reduction |
+|---|---:|---:|---:|---:|
+| I400 | 28 | 99.60 | 79.31 | 16.9% |
+| I420 | 28 | 117.81 | 101.46 | 15.6% |
+| I444 | 28 | 182.68 | 119.66 | 39.9% |
+| All | 84 | 116.29 | 90.73 | 17.7% |
+
+All 84 case medians improved (10.8-46.9%); the 1440x1440 Pitti ceiling I444
+case went from 445.77 ms to 294.26 ms. All 200 checked 8-bit photographic
+and 46 retained 10-bit AVM references remained exact. The sanitizer filter
+suite covers stripe transitions, picture edges, and untouched row padding
+with nonzero luma and chroma taps.

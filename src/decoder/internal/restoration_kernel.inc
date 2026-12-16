@@ -5,11 +5,10 @@ typedef struct {
     int stripe_end;
 } AV2H_KERNEL_NAME(Av2hPcWienerSource, Av2hPcWienerSourceU16);
 
-static AV2H_KERNEL_TYPE(uint8_t, uint16_t) AV2H_KERNEL_NAME(
-    pc_wiener_source_sample,
-    pc_wiener_source_sample_u16)(const AV2H_KERNEL_NAME(Av2hPcWienerSource, Av2hPcWienerSourceU16) *context, int row, int column) {
+static const AV2H_KERNEL_TYPE(uint8_t, uint16_t) *AV2H_KERNEL_NAME(
+    pc_wiener_source_row, pc_wiener_source_row_u16)(
+    const AV2H_KERNEL_NAME(Av2hPcWienerSource, Av2hPcWienerSourceU16) *context, int row) {
     int source_row = row;
-    int source_column = av2h_sample_clamp(column, 0, context->source->width - 1);
     if (row < context->stripe_start) {
         if (context->stripe_start == 0) {
             source_row = 0;
@@ -17,9 +16,7 @@ static AV2H_KERNEL_TYPE(uint8_t, uint16_t) AV2H_KERNEL_NAME(
             source_row = row < context->stripe_start - 1 ? context->stripe_start - 2
                                                          : context->stripe_start - 1;
             source_row = av2h_sample_clamp(source_row, 0, context->deblocked->height - 1);
-            return context->deblocked
-                ->data[(size_t)source_row * context->deblocked->stride_samples +
-                       (size_t)source_column];
+            return context->deblocked->data + (size_t)source_row * context->deblocked->stride_samples;
         }
     } else if (row >= context->stripe_end) {
         if (context->stripe_end >= context->source->height) {
@@ -27,14 +24,18 @@ static AV2H_KERNEL_TYPE(uint8_t, uint16_t) AV2H_KERNEL_NAME(
         } else {
             source_row = row == context->stripe_end ? context->stripe_end : context->stripe_end + 1;
             source_row = av2h_sample_clamp(source_row, 0, context->deblocked->height - 1);
-            return context->deblocked
-                ->data[(size_t)source_row * context->deblocked->stride_samples +
-                       (size_t)source_column];
+            return context->deblocked->data + (size_t)source_row * context->deblocked->stride_samples;
         }
     }
     source_row = av2h_sample_clamp(source_row, 0, context->source->height - 1);
-    return context->source
-        ->data[(size_t)source_row * context->source->stride_samples + (size_t)source_column];
+    return context->source->data + (size_t)source_row * context->source->stride_samples;
+}
+
+static AV2H_KERNEL_TYPE(uint8_t, uint16_t) AV2H_KERNEL_NAME(
+    pc_wiener_source_sample, pc_wiener_source_sample_u16)(
+    const AV2H_KERNEL_NAME(Av2hPcWienerSource, Av2hPcWienerSourceU16) *context, int row, int column) {
+    return AV2H_KERNEL_NAME(pc_wiener_source_row, pc_wiener_source_row_u16)(context, row)
+        [av2h_sample_clamp(column, 0, context->source->width - 1)];
 }
 
 static uint8_t AV2H_KERNEL_NAME(
@@ -281,26 +282,35 @@ static void AV2H_KERNEL_NAME(wiener_nonsep_filter_luma_region,
                                              const Av2hSampleDomain *domain) {
     static const int8_t tap_row[16] = {1, 0, 2, 0, 1, -1, 2, 2, 1, 1, 3, 0, 4, 0, 3, 3};
     static const int8_t tap_column[16] = {0, 1, 0, 2, 1, 1, 1, -1, 2, -2, 0, 3, 0, 4, 3, -3};
+    int last_column = source->source->width - 1;
     int row;
     for (row = y0; row < y1; ++row) {
+        const AV2H_KERNEL_TYPE(uint8_t, uint16_t) *rows[9];
+        for (int dy = -4; dy <= 4; ++dy)
+            rows[4 + dy] = AV2H_KERNEL_NAME(pc_wiener_source_row, pc_wiener_source_row_u16)(
+                source, row + dy);
+        AV2H_KERNEL_TYPE(uint8_t, uint16_t) *out =
+            destination->data + (size_t)row * destination->stride_samples;
         int column;
         for (column = x0; column < x1; ++column) {
-            int center = AV2H_KERNEL_NAME(pc_wiener_source_sample,
-                                          pc_wiener_source_sample_u16)(source, row, column);
+            int interior = column >= 4 && column <= last_column - 4;
+            int center = rows[4][interior ? column : av2h_sample_clamp(column, 0, last_column)];
             int64_t value = (int64_t)center << 7U;
-            unsigned int tap;
-            for (tap = 0U; tap < 16U; ++tap) {
-                value +=
-                    (int64_t)taps[tap] *
-                    ((int)AV2H_KERNEL_NAME(pc_wiener_source_sample,
-                                           pc_wiener_source_sample_u16)(source, row + tap_row[tap],
-                                                  column + tap_column[tap]) +
-                     AV2H_KERNEL_NAME(
-                         pc_wiener_source_sample,
-                         pc_wiener_source_sample_u16)(source, row - tap_row[tap], column - tap_column[tap]) -
-                     2 * center);
+            if (interior) {
+                for (unsigned int tap = 0U; tap < 16U; ++tap)
+                    value += (int64_t)taps[tap] *
+                             ((int)rows[4 + tap_row[tap]][column + tap_column[tap]] +
+                              rows[4 - tap_row[tap]][column - tap_column[tap]] - 2 * center);
+            } else {
+                for (unsigned int tap = 0U; tap < 16U; ++tap)
+                    value += (int64_t)taps[tap] *
+                             ((int)rows[4 + tap_row[tap]]
+                                       [av2h_sample_clamp(column + tap_column[tap], 0, last_column)] +
+                              rows[4 - tap_row[tap]]
+                                  [av2h_sample_clamp(column - tap_column[tap], 0, last_column)] -
+                              2 * center);
             }
-            destination->data[(size_t)row * destination->stride_samples + (size_t)column] =
+            out[column] =
                 (AV2H_KERNEL_TYPE(
                     uint8_t,
                     uint16_t))av2h_sample_clip_to_domain(av2h_sample_round_pow2_signed(value, 7),
@@ -321,12 +331,42 @@ static void AV2H_KERNEL_NAME(wiener_nonsep_filter_chroma_region,
     static const int8_t uv_column[6] = {0, 1, 1, 1, 0, 2};
     static const int8_t luma_row[12] = {1, -1, 0, 0, 1, -1, -1, 1, 2, -2, 0, 0};
     static const int8_t luma_column[12] = {0, 0, 1, -1, 1, -1, 1, -1, 0, 0, 2, -2};
+    int full_resolution = chroma_shift == 0U && luma->source->width == source->source->width &&
+                          luma->source->height == source->source->height;
+    int last_column = source->source->width - 1;
     int row;
     for (row = y0; row < y1; ++row) {
+        const AV2H_KERNEL_TYPE(uint8_t, uint16_t) *uv[5];
+        const AV2H_KERNEL_TYPE(uint8_t, uint16_t) *y[5];
+        for (int dy = -2; dy <= 2; ++dy) {
+            uv[2 + dy] = AV2H_KERNEL_NAME(pc_wiener_source_row, pc_wiener_source_row_u16)(
+                source, row + dy);
+            if (full_resolution) {
+                /* Cross-plane taps clamp to the picture before selecting a stripe row. */
+                y[2 + dy] = AV2H_KERNEL_NAME(pc_wiener_source_row, pc_wiener_source_row_u16)(
+                    luma, av2h_sample_clamp(row + dy, 0, luma->source->height - 1));
+            }
+        }
+        AV2H_KERNEL_TYPE(uint8_t, uint16_t) *out =
+            destination->data + (size_t)row * destination->stride_samples;
         int column;
         for (column = x0; column < x1; ++column) {
-            int center = AV2H_KERNEL_NAME(pc_wiener_source_sample,
-                                          pc_wiener_source_sample_u16)(source, row, column);
+            if (full_resolution && column >= 2 && column <= last_column - 2) {
+                int center = uv[2][column];
+                int luma_center = y[2][column];
+                int64_t value = (int64_t)center << 7U;
+                for (unsigned int tap = 0U; tap < 6U; ++tap)
+                    value += (int64_t)taps[tap] *
+                             ((int)uv[2 + uv_row[tap]][column + uv_column[tap]] +
+                              uv[2 - uv_row[tap]][column - uv_column[tap]] - 2 * center);
+                for (unsigned int tap = 0U; tap < 12U; ++tap)
+                    value += (int64_t)taps[tap + 6U] *
+                             ((int)y[2 + luma_row[tap]][column + luma_column[tap]] - luma_center);
+                out[column] = (AV2H_KERNEL_TYPE(uint8_t, uint16_t))av2h_sample_clip_to_domain(
+                    av2h_sample_round_pow2_signed(value, 7), domain);
+                continue;
+            }
+            int center = uv[2][av2h_sample_clamp(column, 0, last_column)];
             int luma_center = AV2H_KERNEL_NAME(
                 wiener_nonsep_luma_sample,
                 wiener_nonsep_luma_sample_u16)(luma, luma_filter_index, chroma_shift, row, column);
@@ -335,12 +375,8 @@ static void AV2H_KERNEL_NAME(wiener_nonsep_filter_chroma_region,
             for (tap = 0U; tap < 6U; ++tap) {
                 value +=
                     (int64_t)taps[tap] *
-                    ((int)AV2H_KERNEL_NAME(pc_wiener_source_sample,
-                                           pc_wiener_source_sample_u16)(source, row + uv_row[tap],
-                                                  column + uv_column[tap]) +
-                     AV2H_KERNEL_NAME(
-                         pc_wiener_source_sample,
-                         pc_wiener_source_sample_u16)(source, row - uv_row[tap], column - uv_column[tap]) -
+                    ((int)uv[2 + uv_row[tap]][av2h_sample_clamp(column + uv_column[tap], 0, last_column)] +
+                     uv[2 - uv_row[tap]][av2h_sample_clamp(column - uv_column[tap], 0, last_column)] -
                      2 * center);
             }
             for (tap = 0U; tap < 12U; ++tap) {
@@ -352,7 +388,7 @@ static void AV2H_KERNEL_NAME(wiener_nonsep_filter_chroma_region,
                                                          column + luma_column[tap]) -
                           luma_center);
             }
-            destination->data[(size_t)row * destination->stride_samples + (size_t)column] =
+            out[column] =
                 (AV2H_KERNEL_TYPE(
                     uint8_t,
                     uint16_t))av2h_sample_clip_to_domain(av2h_sample_round_pow2_signed(value, 7),

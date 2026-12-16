@@ -97,7 +97,9 @@ objects from another toolchain.
 ### Native SIMD
 
 Clang and GCC 9+ use a shared 128-bit CDEF kernel on x86-64 with SSE2 and
-AArch64 with NEON. On x86-64 the decoder also checks CPU and OS support
+AArch64 with NEON. AArch64 also uses NEON to accumulate 8-bit GDF spatial
+taps for four pixels at a time; wide-sample GDF keeps its scalar path there.
+On x86-64 the decoder checks CPU and OS support
 before selecting AVX2 kernels for GDF, CDEF and inverse transforms.
 No global `-mavx2` or `-march=native` flag is needed. Other targets, including
 the default WebAssembly build, keep the scalar paths.
