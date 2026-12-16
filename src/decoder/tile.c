@@ -390,6 +390,65 @@ static Av2hStatus tile_reset_traversal_roots(Av2hTileDecoder *decoder) {
     return AV2H_OK;
 }
 
+int av2h_tile_filter_grid_aligned(const Av2hFrameState *frame, unsigned int superblock_size,
+                                  unsigned int unit_size) {
+    unsigned int index;
+    if (unit_size == 0U ||
+        frame->tile_column_count >= sizeof(frame->tile_column_start_sb) /
+                                        sizeof(frame->tile_column_start_sb[0]) ||
+        frame->tile_row_count >= sizeof(frame->tile_row_start_sb) /
+                                     sizeof(frame->tile_row_start_sb[0]))
+        return 0;
+    for (index = 1U; index < frame->tile_column_count; ++index) {
+        if ((size_t)frame->tile_column_start_sb[index] * superblock_size % unit_size != 0U)
+            return 0;
+    }
+    for (index = 1U; index < frame->tile_row_count; ++index) {
+        if ((size_t)frame->tile_row_start_sb[index] * superblock_size % unit_size != 0U)
+            return 0;
+    }
+    return 1;
+}
+
+int av2h_tile_gdf_controls_supported(const Av2hSequenceState *sequence,
+                                     const Av2hFrameState *frame) {
+    /* The filter's frame-wide vertical stripe grid cannot restart at tile rows. */
+    return frame->gdf_mode == 2U && frame->tile_row_count == 1U &&
+           av2h_tile_filter_grid_aligned(frame, sequence->superblock_size, frame->gdf_block_size);
+}
+
+static Av2hStatus tile_gdf_entropy_init(Av2hTileDecoder *decoder,
+                                       const Av2hTileContextStorage *storage) {
+    const Av2hSequenceState *sequence = decoder->entropy_state.sequence;
+    const Av2hFrameState *frame = decoder->entropy_state.frame;
+    Av2hGdfEntropyState *state = &decoder->entropy_state.gdf_entropy;
+    const Av2hTileTraversalState *tile = &decoder->traversal;
+    Av2hStatus status;
+    size_t unit_mi;
+    size_t x0, x1;
+    if (frame->tile_column_count <= 1U || !av2h_tile_gdf_controls_supported(sequence, frame)) {
+        return av2h_gdf_entropy_state_init(state, sequence, frame, storage->gdf_block_flags,
+                                           storage->gdf_block_flag_capacity);
+    }
+    status = av2h_gdf_entropy_state_init_preserving_controls(
+        state, sequence, frame, storage->gdf_block_flags, storage->gdf_block_flag_capacity);
+    if (status != AV2H_OK)
+        return status;
+
+    unit_mi = state->block_size / 4U;
+    if (tile->tile_start_column % unit_mi != 0U || tile->tile_start_row != 0U ||
+        (tile->tile_end_column != tile->mi_columns && tile->tile_end_column % unit_mi != 0U) ||
+        tile->tile_end_row != tile->mi_rows)
+        return AV2H_INVALID_DATA;
+    x0 = tile->tile_start_column / unit_mi;
+    x1 = (tile->tile_end_column + unit_mi - 1U) / unit_mi;
+    if (x0 >= x1 || x1 > state->block_columns)
+        return AV2H_INVALID_DATA;
+    state->tile_start_block_column = (uint16_t)x0;
+    state->tile_block_columns = (uint16_t)(x1 - x0);
+    return AV2H_OK;
+}
+
 static Av2hStatus tile_restoration_entropy_init(Av2hRestorationEntropyState *state,
                                                 const Av2hSequenceState *sequence,
                                                 const Av2hFrameState *frame,
@@ -796,9 +855,7 @@ Av2hStatus av2h_tile_decoder_init(Av2hTileDecoder *decoder, Av2hSpan entropy,
     status = av2h_leaf_cdfs_init(&decoder->entropy_state.leaf_cdfs);
     if (status != AV2H_OK)
         return av2h_tile_decoder_fail(decoder, status);
-    status =
-        av2h_gdf_entropy_state_init(&decoder->entropy_state.gdf_entropy, sequence, frame,
-                                    storage->gdf_block_flags, storage->gdf_block_flag_capacity);
+    status = tile_gdf_entropy_init(decoder, storage);
     if (status != AV2H_OK)
         return av2h_tile_decoder_fail(decoder, status);
     status = tile_id != UINT16_MAX && tile_id != 0U && storage->independent_tile == 0U

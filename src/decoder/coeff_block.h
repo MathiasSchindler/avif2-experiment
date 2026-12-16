@@ -110,6 +110,63 @@ uint8_t av2h_tcq_next_state(uint8_t state, uint32_t absolute_level);
 uint16_t av2h_coeff_scan_position(uint16_t scan_index, uint16_t width, uint16_t height,
                                   uint8_t vertical, uint8_t column_scan);
 
+typedef struct {
+    unsigned int row;
+    unsigned int column;
+} Av2hCoeffScanCursor;
+
+/* Sequential decode only needs the random-access scan once per block. */
+static inline Av2hCoeffScanCursor av2h_coeff_scan_start(uint16_t scan_index, uint16_t width,
+                                                        uint16_t height, uint8_t vertical,
+                                                        uint8_t column_scan) {
+    unsigned int position =
+        av2h_coeff_scan_position(scan_index, width, height, vertical, column_scan);
+    Av2hCoeffScanCursor cursor = {position / width, position % width};
+    return cursor;
+}
+
+static inline uint16_t av2h_coeff_scan_cursor_position(Av2hCoeffScanCursor cursor, uint16_t width) {
+    return (uint16_t)(cursor.row * width + cursor.column);
+}
+
+static inline void av2h_coeff_scan_prev(Av2hCoeffScanCursor *cursor, uint16_t width,
+                                        uint16_t height, uint8_t vertical, uint8_t column_scan) {
+    if (column_scan) {
+        if (cursor->row != 0U) {
+            --cursor->row;
+        } else if (cursor->column != 0U) {
+            cursor->row = height - 1U;
+            --cursor->column;
+        }
+    } else if (vertical) {
+        if (cursor->column != 0U) {
+            --cursor->column;
+        } else if (cursor->row != 0U) {
+            cursor->column = width - 1U;
+            --cursor->row;
+        }
+    } else if (cursor->column != 0U && cursor->row + 1U < height) {
+        ++cursor->row;
+        --cursor->column;
+    } else if (cursor->row + cursor->column != 0U) {
+        unsigned int diagonal = cursor->row + cursor->column - 1U;
+        cursor->column = diagonal < width ? diagonal : width - 1U;
+        cursor->row = diagonal - cursor->column;
+    }
+}
+
+static inline void av2h_coeff_scan_next_diagonal(Av2hCoeffScanCursor *cursor, uint16_t width,
+                                                 uint16_t height) {
+    if (cursor->row != 0U && cursor->column + 1U < width) {
+        --cursor->row;
+        ++cursor->column;
+    } else {
+        unsigned int diagonal = cursor->row + cursor->column + 1U;
+        cursor->row = diagonal < height ? diagonal : height - 1U;
+        cursor->column = diagonal - cursor->row;
+    }
+}
+
 _Static_assert(AV2H_COEFF_CAPACITY == 32U * 32U,
                "coefficient capacity must hold a 32x32 coefficient block");
 _Static_assert(AV2H_COEFF_CAPACITY <= AV2H_RECON_SAMPLE_CAPACITY,

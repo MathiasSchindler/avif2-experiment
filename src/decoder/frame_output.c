@@ -19,6 +19,7 @@ typedef struct {
     Av2hTileDecoder *decoder;
     Av2hFrameDecodeResult *decoded;
     Av2hFrameDecodeScratch *scratch;
+    size_t gdf_decoded_count;
     uint8_t pending_chroma_count;
 } Av2hFrameDecodeContext;
 
@@ -547,6 +548,7 @@ static Av2hStatus finish_frame_tiles(Av2hFrameDecodeContext *context,
             }
         }
     }
+    context->decoder->entropy_state.gdf_entropy.decoded_count = context->gdf_decoded_count;
     status = av2h_tile_filter_controls_handoff(context->decoder, &filter_controls);
     if (status != AV2H_OK) {
         return frame_decode_failure(context, status, AV2H_FRAME_DECODE_STAGE_COMPLETENESS, 0U, NULL,
@@ -646,6 +648,7 @@ static Av2hStatus filter_and_output_frame(Av2hFrameDecodeContext *context, uint8
 
 static Av2hStatus decode_one_tile(Av2hFrameDecodeContext *context, Av2hSpan entropy,
                                   uint16_t tile_id, uint8_t *initialized) {
+    const Av2hGdfEntropyState *gdf = &context->decoder->entropy_state.gdf_entropy;
     Av2hStatus status;
     *initialized = 0U;
     context->pending_chroma_count = 0U;
@@ -670,6 +673,11 @@ static Av2hStatus decode_one_tile(Av2hFrameDecodeContext *context, Av2hSpan entr
         return frame_decode_failure(context, AV2H_INVALID_DATA,
                                     AV2H_FRAME_DECODE_STAGE_COMPLETENESS, 0U, NULL, 0U);
     }
+    if (gdf->mode == 2U && gdf->tile_block_columns != gdf->block_columns &&
+        gdf->decoded_count != (size_t)gdf->tile_block_columns * gdf->block_rows) {
+        return frame_decode_failure(context, AV2H_UNSUPPORTED,
+                                    AV2H_FRAME_DECODE_STAGE_COMPLETENESS, 0U, NULL, 0U);
+    }
     return AV2H_OK;
 }
 
@@ -679,14 +687,13 @@ static int decode_tile_batch(size_t begin, size_t end, unsigned int worker_index
     (void)worker_index;
     for (index = begin; index < end; ++index) {
         Av2hFrameTileWorker *worker = &batch->context->workspace->tile_workers[index];
-        Av2hFrameDecodeContext context = {batch->context->sequence,
-                                          batch->context->frame,
-                                          &worker->workspace,
-                                          batch->context->domain,
-                                          &worker->workspace.decode_scratch->tile_decoder,
-                                          &worker->decoded,
-                                          worker->workspace.decode_scratch,
-                                          0U};
+        Av2hFrameDecodeContext context = {.sequence = batch->context->sequence,
+                                          .frame = batch->context->frame,
+                                          .workspace = &worker->workspace,
+                                          .domain = batch->context->domain,
+                                          .decoder = &worker->workspace.decode_scratch->tile_decoder,
+                                          .decoded = &worker->decoded,
+                                          .scratch = worker->workspace.decode_scratch};
         av2h_memory_fill(&worker->decoded, 0U, sizeof(worker->decoded));
         reset_frame_diagnostics(&context);
         worker->status =
@@ -699,27 +706,15 @@ static int decode_tile_batch(size_t begin, size_t end, unsigned int worker_index
 static int tiles_parallel_safe(const Av2hFrameDecodeContext *context) {
     const Av2hFrameState *frame = context->frame;
     unsigned int plane;
-    unsigned int index;
     unsigned int ccso_size = av2h_filter_ccso_unit_size(frame);
-    if (frame->gdf_mode >= 2U)
+    if (frame->gdf_mode >= 2U && !av2h_tile_gdf_controls_supported(context->sequence, frame))
         return 0;
     for (plane = 0U; plane < av2h_frame_plane_count(frame); ++plane) {
         if (frame->restoration_type[plane] != AV2H_RESTORE_NONE)
             return 0;
-        if (frame->ccso[plane].enabled != 0U) {
-            for (index = 1U; index < frame->tile_column_count; ++index) {
-                if ((size_t)frame->tile_column_start_sb[index] *
-                        context->sequence->superblock_size % ccso_size !=
-                    0U)
-                    return 0;
-            }
-            for (index = 1U; index < frame->tile_row_count; ++index) {
-                if ((size_t)frame->tile_row_start_sb[index] * context->sequence->superblock_size %
-                        ccso_size !=
-                    0U)
-                    return 0;
-            }
-        }
+        if (frame->ccso[plane].enabled != 0U &&
+            !av2h_tile_filter_grid_aligned(frame, context->sequence->superblock_size, ccso_size))
+            return 0;
     }
 #if defined(AV2HEIF_ENABLE_DIAGNOSTICS)
     if (context->workspace->diagnostics != NULL &&
@@ -820,6 +815,7 @@ static AV2H_NOINLINE Av2hStatus decode_parallel_tiles(Av2hFrameDecodeContext *co
         }
         for (index = 0U; index < count; ++index) {
             Av2hFrameTileWorker *worker = &workspace->tile_workers[index];
+            const Av2hGdfEntropyState *gdf;
             size_t luma = context->decoded->luma_leaf_count;
             size_t chroma = context->decoded->chroma_leaf_count;
             unsigned int plane;
@@ -839,8 +835,16 @@ static AV2H_NOINLINE Av2hStatus decode_parallel_tiles(Av2hFrameDecodeContext *co
 #endif
             if (worker->status != AV2H_OK)
                 return worker->status;
+            gdf = &context->decoder->entropy_state.gdf_entropy;
+            context->gdf_decoded_count += gdf->decoded_count;
             if (index == 0U)
                 continue;
+            if (context->frame->gdf_mode == 2U) {
+                tile_controls_merge(workspace->tile_context.gdf_block_flags, gdf->block_flags,
+                                    gdf->block_columns, gdf->block_rows,
+                                    workspace->tile_context.gdf_block_flag_capacity, gdf->block_size,
+                                    context->decoder);
+            }
             if (context->frame->cdef_strength_count > 1U) {
                 const Av2hCdefEntropyState *state = &context->decoder->entropy_state.cdef_entropy;
                 tile_controls_merge(workspace->tile_context.cdef_unit_strengths,
@@ -848,6 +852,12 @@ static AV2H_NOINLINE Av2hStatus decode_parallel_tiles(Av2hFrameDecodeContext *co
                                     state->unit_columns, state->unit_rows,
                                     workspace->tile_context.cdef_unit_strength_capacity, 64U,
                                     context->decoder);
+            }
+            if (context->frame->gdf_mode == 2U) {
+                context->decoder->entropy_state.gdf_entropy.block_flags =
+                    workspace->tile_context.gdf_block_flags;
+                context->decoder->entropy_state.gdf_entropy.block_flag_capacity =
+                    workspace->tile_context.gdf_block_flag_capacity;
             }
             for (plane = 0U; plane < av2h_frame_plane_count(context->frame); ++plane) {
                 if (context->frame->ccso[plane].enabled != 0U) {
@@ -936,6 +946,7 @@ static AV2H_NOINLINE Av2hStatus decode_frame_tiles_planar(
             av2h_memory_fill(&decoded, 0U, sizeof(decoded));
             reset_frame_diagnostics(&context);
             context.decoder = &context.scratch->tile_decoder;
+            context.gdf_decoded_count = 0U;
             replayed_failure = 1;
         }
     } else {
@@ -950,6 +961,7 @@ static AV2H_NOINLINE Av2hStatus decode_frame_tiles_planar(
                 return status;
             if (status != AV2H_OK)
                 goto finished;
+            context.gdf_decoded_count += context.decoder->entropy_state.gdf_entropy.decoded_count;
         }
     }
     if (parallel_failure != AV2H_OK) {

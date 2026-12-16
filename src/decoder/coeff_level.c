@@ -225,8 +225,11 @@ static Av2hStatus read_fsc_block(Av2hRangeDecoder *decoder, Av2hCoeffLevelCdfs *
     block->dc_value = 0;
     block->before_levels_bits = av2h_range_tell(decoder);
     bob = (uint16_t)(block->coefficient_count - prefix->eob);
+    const Av2hCoeffScanCursor first =
+        av2h_coeff_scan_start(bob, block->width, block->height, 0U, 0U);
+    Av2hCoeffScanCursor scan = first;
     {
-        uint16_t position = av2h_coeff_scan_position(bob, block->width, block->height, 0U, 0U);
+        uint16_t position = av2h_coeff_scan_cursor_position(scan, block->width);
         uint8_t context = bob <= block->coefficient_count / 8U   ? 0U
                           : bob <= block->coefficient_count / 4U ? 1U
                                                                  : 2U;
@@ -257,8 +260,8 @@ static Av2hStatus read_fsc_block(Av2hRangeDecoder *decoder, Av2hCoeffLevelCdfs *
         }
     }
     for (scan_index = (uint16_t)(bob + 1U); scan_index < block->coefficient_count; ++scan_index) {
-        uint16_t position =
-            av2h_coeff_scan_position(scan_index, block->width, block->height, 0U, 0U);
+        av2h_coeff_scan_next_diagonal(&scan, block->width, block->height);
+        uint16_t position = av2h_coeff_scan_cursor_position(scan, block->width);
         uint8_t context = av2h_coeff_fsc_base_context(block, position);
         uint16_t *cdf = cdfs->fsc_base_all[tx_context][context];
         uint32_t symbol;
@@ -285,9 +288,9 @@ static Av2hStatus read_fsc_block(Av2hRangeDecoder *decoder, Av2hCoeffLevelCdfs *
         }
     }
     block->after_levels_bits = av2h_range_tell(decoder);
-    for (scan_index = bob; scan_index < block->coefficient_count; ++scan_index) {
-        uint16_t position =
-            av2h_coeff_scan_position(scan_index, block->width, block->height, 0U, 0U);
+    for (scan_index = bob, scan = first; scan_index < block->coefficient_count;
+         ++scan_index, av2h_coeff_scan_next_diagonal(&scan, block->width, block->height)) {
+        uint16_t position = av2h_coeff_scan_cursor_position(scan, block->width);
         uint32_t final_level = block->base_levels[position];
         uint8_t context;
         uint16_t *cdf;
@@ -328,6 +331,12 @@ static Av2hStatus read_fsc_block(Av2hRangeDecoder *decoder, Av2hCoeffLevelCdfs *
     block->cul_level = av2h_coeff_finalize_cul_level(cul_level, block->dc_value);
     block->after_coefficients_bits = av2h_range_tell(decoder);
     return AV2H_OK;
+}
+
+static inline uint8_t scan_is_low(Av2hCoeffScanCursor scan, uint8_t vertical, uint8_t column_scan) {
+    return (uint8_t)(vertical      ? scan.row < 2U
+                     : column_scan ? scan.column < 2U
+                                   : scan.row + scan.column < 4U);
 }
 
 Av2hStatus av2h_coeff_block_read(Av2hRangeDecoder *decoder, Av2hCoeffLevelCdfs *cdfs,
@@ -413,11 +422,12 @@ Av2hStatus av2h_coeff_block_read(Av2hRangeDecoder *decoder, Av2hCoeffLevelCdfs *
     block->nonzero_count = 0U;
     block->before_levels_bits = av2h_range_tell(decoder);
     scan_index = (uint16_t)(prefix->eob - 1U);
+    const Av2hCoeffScanCursor last =
+        av2h_coeff_scan_start(scan_index, block->width, block->height, vertical, column_scan);
+    Av2hCoeffScanCursor scan = last;
     {
-        uint16_t position = av2h_coeff_scan_position(scan_index, block->width, block->height,
-                                                     vertical, column_scan);
-        uint8_t low =
-            (uint8_t)av2h_coeff_is_low_frequency(position, block->width, vertical, column_scan);
+        uint16_t position = av2h_coeff_scan_cursor_position(scan, block->width);
+        uint8_t low = scan_is_low(scan, vertical, column_scan);
         uint8_t level;
         context = av2h_coeff_eob_context(scan_index, block->coefficient_count);
         block->diagnostic_position = position;
@@ -506,9 +516,9 @@ Av2hStatus av2h_coeff_block_read(Av2hRangeDecoder *decoder, Av2hCoeffLevelCdfs *
         uint8_t low;
         uint8_t level = 0U;
         --scan_index;
-        position = av2h_coeff_scan_position(scan_index, block->width, block->height, vertical,
-                                            column_scan);
-        low = (uint8_t)av2h_coeff_is_low_frequency(position, block->width, vertical, column_scan);
+        av2h_coeff_scan_prev(&scan, block->width, block->height, vertical, column_scan);
+        position = av2h_coeff_scan_cursor_position(scan, block->width);
+        low = scan_is_low(scan, vertical, column_scan);
         status =
             read_base_level(decoder, cdfs, block, tx_context, position, vertical, low, column_scan,
                             tcq_mode ? av2h_tcq_quantizer(tcq_state) : 0U, &level);
@@ -519,13 +529,12 @@ Av2hStatus av2h_coeff_block_read(Av2hRangeDecoder *decoder, Av2hCoeffLevelCdfs *
             tcq_state = av2h_tcq_next_state(tcq_state, level);
     }
     if (parity_hiding) {
-        uint16_t hidden_position =
-            av2h_coeff_scan_position(0U, block->width, block->height, vertical, column_scan);
+        const uint16_t hidden_position = 0U;
         unsigned int nonzero_count = 0U;
         unsigned int level_sum = 0U;
-        for (scan_index = (uint16_t)(prefix->eob - 1U); scan_index != 0U; --scan_index) {
-            uint16_t position = av2h_coeff_scan_position(scan_index, block->width, block->height,
-                                                         vertical, column_scan);
+        for (scan_index = (uint16_t)(prefix->eob - 1U), scan = last; scan_index != 0U; --scan_index,
+            av2h_coeff_scan_prev(&scan, block->width, block->height, vertical, column_scan)) {
+            uint16_t position = av2h_coeff_scan_cursor_position(scan, block->width);
             uint8_t level = block->base_levels[position];
             if (level != 0U) {
                 ++nonzero_count;
@@ -549,10 +558,8 @@ Av2hStatus av2h_coeff_block_read(Av2hRangeDecoder *decoder, Av2hCoeffLevelCdfs *
             parity_hidden = 1U;
         } else {
             uint8_t level = 0U;
-            uint8_t low = (uint8_t)av2h_coeff_is_low_frequency(hidden_position, block->width,
-                                                               vertical, column_scan);
             status = read_base_level(decoder, cdfs, block, tx_context, hidden_position, vertical,
-                                     low, column_scan, 0U, &level);
+                                     1U, column_scan, 0U, &level);
             if (status != AV2H_OK)
                 return status;
             block->base_levels[hidden_position] = level;
@@ -561,7 +568,8 @@ Av2hStatus av2h_coeff_block_read(Av2hRangeDecoder *decoder, Av2hCoeffLevelCdfs *
     block->after_levels_bits = av2h_range_tell(decoder);
     block->after_levels_range = decoder->range;
     block->after_levels_value = decoder->value;
-    for (scan_index = prefix->eob; scan_index != 0U;) {
+    for (scan_index = prefix->eob, scan = last; scan_index != 0U;
+         av2h_coeff_scan_prev(&scan, block->width, block->height, vertical, column_scan)) {
         uint16_t position;
         uint8_t level;
         uint8_t low;
@@ -572,8 +580,7 @@ Av2hStatus av2h_coeff_block_read(Av2hRangeDecoder *decoder, Av2hCoeffLevelCdfs *
         uint8_t dequant_shift = geometry.dequant_shift;
         uint8_t tcq_quantizer = tcq_mode ? av2h_tcq_quantizer(dequant_state) : 0U;
         --scan_index;
-        position = av2h_coeff_scan_position(scan_index, block->width, block->height, vertical,
-                                            column_scan);
+        position = av2h_coeff_scan_cursor_position(scan, block->width);
         level = block->base_levels[position];
         if (level == 0U) {
             if (tcq_mode) {
@@ -581,9 +588,8 @@ Av2hStatus av2h_coeff_block_read(Av2hRangeDecoder *decoder, Av2hCoeffLevelCdfs *
             }
             continue;
         }
-        uint8_t adaptive_sign =
-            (uint8_t)(scan_index == 0U || (vertical && position / block->width == 0U) ||
-                      (column_scan && position % block->width == 0U));
+        uint8_t adaptive_sign = (uint8_t)(scan_index == 0U || (vertical && scan.row == 0U) ||
+                                          (column_scan && scan.column == 0U));
         uint8_t sign_context = scan_index == 0U ? dc_sign_context : 0U;
         block->diagnostic_position = position;
         block->diagnostic_context = sign_context;
@@ -601,7 +607,7 @@ Av2hStatus av2h_coeff_block_read(Av2hRangeDecoder *decoder, Av2hCoeffLevelCdfs *
             return av2h_range_status(decoder);
         }
         final_level = level;
-        low = (uint8_t)av2h_coeff_is_low_frequency(position, block->width, vertical, column_scan);
+        low = scan_is_low(scan, vertical, column_scan);
         if (parity_hidden != 0U && scan_index == 0U && final_level >= 6U) {
             uint32_t high;
             status = read_high_range(decoder, high_average >> 1U, &high);
@@ -738,9 +744,11 @@ static Av2hStatus read_chroma_block(Av2hRangeDecoder *decoder, Av2hCoeffLevelCdf
         block->diagnostic_kind = 105U;
         return AV2H_UNSUPPORTED;
     }
+    const Av2hCoeffScanCursor last =
+        av2h_coeff_scan_start((uint16_t)(prefix->eob - 1U), block->width, block->height, 0U, 0U);
+    Av2hCoeffScanCursor scan = last;
     {
-        uint16_t position = av2h_coeff_scan_position((uint16_t)(prefix->eob - 1U), block->width,
-                                                     block->height, 0U, 0U);
+        uint16_t position = av2h_coeff_scan_cursor_position(scan, block->width);
         uint8_t context =
             av2h_coeff_eob_context((uint16_t)(prefix->eob - 1U), block->coefficient_count);
         uint8_t low = (uint8_t)(position == 0U);
@@ -766,7 +774,8 @@ static Av2hStatus read_chroma_block(Av2hRangeDecoder *decoder, Av2hCoeffLevelCdf
         uint16_t *cdf;
         uint32_t symbol;
         --scan_index;
-        position = av2h_coeff_scan_position(scan_index, block->width, block->height, 0U, 0U);
+        av2h_coeff_scan_prev(&scan, block->width, block->height, 0U, 0U);
+        position = av2h_coeff_scan_cursor_position(scan, block->width);
         low = (uint8_t)(position == 0U);
         context = av2h_coeff_uv_level_context(block, position, plane, low);
         if (context >= 12U)
@@ -798,13 +807,14 @@ static Av2hStatus read_chroma_block(Av2hRangeDecoder *decoder, Av2hCoeffLevelCdf
         return status;
     dc_step = dequant_steps.dc;
     ac_step = dequant_steps.ac;
-    for (scan_index = prefix->eob; scan_index != 0U;) {
+    for (scan_index = prefix->eob, scan = last; scan_index != 0U;
+         av2h_coeff_scan_prev(&scan, block->width, block->height, 0U, 0U)) {
         uint16_t position;
         uint32_t final_level;
         uint8_t sign;
         uint32_t step;
         --scan_index;
-        position = av2h_coeff_scan_position(scan_index, block->width, block->height, 0U, 0U);
+        position = av2h_coeff_scan_cursor_position(scan, block->width);
         final_level = block->base_levels[position];
         if (final_level == 0U)
             continue;

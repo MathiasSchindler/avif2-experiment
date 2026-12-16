@@ -116,6 +116,14 @@ static void test_macos_execution(void) {
         for (size_t i = 0U; i < 17U; ++i)
             CHECK(coverage[i] == 1U);
     }
+    frame.width = 960U;
+    frame.height = 800U;
+    execution = av2h_cli_macos_execution(&frame);
+    CHECK(execution != NULL && execution->width == 6U);
+    frame.width = 1440U;
+    frame.height = 960U;
+    execution = av2h_cli_macos_execution(&frame);
+    CHECK(execution != NULL && execution->width == 8U);
     frame.width = frame.height = 320U;
     frame.gdf_mode = 0U;
     frame.tile_column_count = 2U;
@@ -125,8 +133,31 @@ static void test_macos_execution(void) {
 }
 #endif
 
-static void test_tile_reuse(const char *path, Av2hTestPool *pool) {
-    Av2hOwnedMemory input = read_input(path);
+typedef struct {
+    Av2hTestPool *pool;
+    size_t first_ranges;
+    unsigned int first_workers;
+} TileDispatchProbe;
+
+static int probe_dispatch(void *context, size_t count, size_t min_chunk, Av2hParallelBody body,
+                          void *argument) {
+    TileDispatchProbe *probe = context;
+    unsigned int previous_workers = probe->pool->workers_used;
+    int first = probe->first_ranges == 0U;
+    int status;
+    if (first)
+        probe->pool->workers_used = 0U;
+    status = av2h_test_pool_dispatch(probe->pool, count, min_chunk, body, argument);
+    if (first) {
+        probe->first_ranges = count;
+        probe->first_workers = probe->pool->workers_used;
+        probe->pool->workers_used |= previous_workers;
+    }
+    return status;
+}
+
+static void test_tile_reuse_input(const char *path, Av2hSpan input, Av2hTestPool *pool,
+                                  int check_gdf) {
     Av2hObu entries[32];
     Av2hObuLedger ledger = {entries, 32U, 0U};
     const Av2hObu *sequence_obu = NULL;
@@ -140,19 +171,20 @@ static void test_tile_reuse(const char *path, Av2hTestPool *pool) {
     Av2hFrameDecodeWorkspace workspace[2];
     Av2hFilterWorkspace filter[2];
     Av2hFilterWorkspaceStorage storage[2];
-    Av2hExecution execution = av2h_test_pool_execution(pool);
+    TileDispatchProbe probe = {.pool = pool};
+    Av2hExecution execution = {&probe, probe_dispatch, pool->width};
     uint8_t *memory[2];
     uint8_t *output[2];
-    uint8_t *corrupt = malloc(input.size);
+    uint8_t *corrupt = check_gdf ? NULL : malloc(input.size);
     size_t output_size;
     size_t bytes;
     size_t index;
     unsigned int copy;
     unsigned int variant;
-    CHECK(corrupt != NULL);
-    if (corrupt == NULL)
+    CHECK(check_gdf || corrupt != NULL);
+    if (!check_gdf && corrupt == NULL)
         exit(2);
-    CHECK(av2h_obu_parse((Av2hSpan){input.memory, input.size}, &ledger, &error) == AV2H_OK);
+    CHECK(av2h_obu_parse(input, &ledger, &error) == AV2H_OK);
     for (index = 0U; index < ledger.count; ++index) {
         if (entries[index].type == AV2H_OBU_SEQUENCE_HEADER && sequence_obu == NULL)
             sequence_obu = &entries[index];
@@ -162,14 +194,13 @@ static void test_tile_reuse(const char *path, Av2hTestPool *pool) {
     CHECK(sequence_obu != NULL && frame_obu != NULL);
     if (sequence_obu == NULL || frame_obu == NULL)
         exit(2);
-    CHECK(av2h_sequence_state_parse((Av2hSpan){input.memory, input.size}, sequence_obu, &sequence,
-                                    &error) == AV2H_OK);
+    CHECK(av2h_sequence_state_parse(input, sequence_obu, &sequence, &error) == AV2H_OK);
     CHECK(av2h_frame_header_closed_key_parse(
-              (Av2hSpan){(uint8_t *)input.memory + frame_obu->payload_offset,
-                         frame_obu->payload_size},
+              (Av2hSpan){input.data + frame_obu->payload_offset, frame_obu->payload_size},
               &sequence, &frame, &syntax, NULL, NULL) == AV2H_OK);
-    CHECK(av2h_tile_groups_ledger_parse((Av2hSpan){input.memory, input.size}, &ledger, &frame,
-                                        &original) == AV2H_OK);
+    CHECK(av2h_tile_groups_ledger_parse(input, &ledger, &frame, &original) == AV2H_OK);
+    if (check_gdf)
+        CHECK(frame.gdf_mode == 2U && frame.tile_row_count == 1U && original.tile_count == 3U);
     bytes = sequence.info.bit_depth_idc == 1U ? 1U : 2U;
     CHECK(av2h_planar_output_size(&frame, bytes, &output_size) == AV2H_OK);
     for (copy = 0U; copy < 2U; ++copy) {
@@ -251,11 +282,11 @@ static void test_tile_reuse(const char *path, Av2hTestPool *pool) {
             CHECK(capped[0].size_bytes == capped[1].size_bytes);
         }
     }
-    for (variant = 0U; variant < 25U; ++variant) {
+    for (variant = 0U; variant < (check_gdf ? 2U : 25U); ++variant) {
         Av2hTileGroup group = original;
         Av2hFrameDecodeResult results[2];
         Av2hStatus status[2];
-        if (variant != 0U && variant % 6U != 0U) {
+        if (!check_gdf && variant != 0U && variant % 6U != 0U) {
             size_t tile = (variant - 1U) % group.tile_count;
             size_t kind = (variant - 1U) / group.tile_count;
             if (kind % 4U == 0U)
@@ -287,6 +318,28 @@ static void test_tile_reuse(const char *path, Av2hTestPool *pool) {
                         frame.gdf_mode, frame.restoration_type[0], frame.restoration_type[1],
                         frame.restoration_type[2]);
             CHECK(workspace[1].tile_workers[1].initialized != 0U);
+        }
+        if (check_gdf) {
+            const uint8_t *serial_flags = filter[0].gdf_controls.flags;
+            const uint8_t *parallel_flags = filter[1].gdf_controls.flags;
+            size_t lanes = original.tile_count < pool->width ? original.tile_count : pool->width;
+            unsigned int enabled = 0U;
+            CHECK(status[0] == AV2H_OK && status[1] == AV2H_OK);
+            CHECK(probe.first_ranges == lanes && probe.first_workers == (1U << lanes) - 1U);
+            CHECK(serial_flags != NULL && parallel_flags != NULL);
+            if (serial_flags != NULL && parallel_flags != NULL) {
+                for (index = 0U; index < frame.gdf_block_count; ++index) {
+                    CHECK(serial_flags[index] == parallel_flags[index]);
+                    enabled += serial_flags[index];
+                }
+            }
+            CHECK(enabled != 0U && enabled < frame.gdf_block_count);
+            if (variant == 0U && status[0] == AV2H_OK) {
+                uint64_t hash = UINT64_C(14695981039346656037);
+                for (index = 0U; index < output_size; ++index)
+                    hash = (hash ^ output[0][index]) * UINT64_C(1099511628211);
+                CHECK(hash == UINT64_C(0xa696d288761742a5));
+            }
         }
         if (status[0] != status[1] || !results_equal(results[0], results[1])) {
             fprintf(stderr, "tile reuse mismatch: %s variant %u status %d/%d stage %u/%u\n", path,
@@ -322,6 +375,9 @@ static void test_tile_reuse(const char *path, Av2hTestPool *pool) {
         }
     }
     CHECK((pool->workers_used & ~1U) != 0U);
+    if (check_gdf)
+        printf("GDF mode 2 tile batch: width %u, %zu ranges, workers 0x%x, native=%d\n",
+               pool->width, probe.first_ranges, probe.first_workers, AV2H_TEST_NATIVE_THREADS);
     {
         Av2hFrameDecodeResult results[2];
         for (copy = 0U; copy < 2U; ++copy) {
@@ -369,7 +425,26 @@ static void test_tile_reuse(const char *path, Av2hTestPool *pool) {
         free(output[copy]);
     }
     free(corrupt);
+}
+
+static void test_tile_reuse(const char *path, Av2hTestPool *pool) {
+    Av2hOwnedMemory input = read_input(path);
+    test_tile_reuse_input(path, (Av2hSpan){input.memory, input.size}, pool, 0);
     free(input.memory);
+}
+
+static void test_gdf_tiles(Av2hTestPool *pool) {
+    /* AVM-encoded and reference-decoded 192x128 synthetic image with three aligned tile columns. */
+    static const uint8_t stream[] = {
+        0x01, 0x08, 0x0c, 0x04, 0x82, 0x04, 0x9d, 0xaf, 0xff, 0x8c, 0x3f, 0x37,
+        0x8f, 0x88, 0x80, 0x46, 0x10, 0xf1, 0xc6, 0x40, 0x3f, 0x8b, 0x80, 0x0b,
+        0x16, 0x70, 0xc4, 0x63, 0xaa, 0x66, 0xb9, 0xc2, 0xa5, 0xd4, 0x47, 0xd3,
+        0x1b, 0xd0, 0xe3, 0x1b, 0xa9, 0xbf, 0xd3, 0xe7, 0xb2, 0xed, 0x40, 0x25,
+        0x50, 0x9a, 0xd1, 0xfe, 0x5d, 0xe8, 0xcf, 0xad, 0xe3, 0x26, 0x41, 0xa5,
+        0xd4, 0x44, 0x1b, 0x03, 0x32, 0x1a, 0xcf, 0x25, 0x2d, 0x15, 0x44, 0x0a,
+        0x31, 0xfa, 0xde, 0x44, 0x4c, 0x22, 0x1c, 0x4b, 0x60, 0x7f, 0xbc, 0x28,
+        0x86, 0x70};
+    test_tile_reuse_input("synthetic tiled GDF mode 2", (Av2hSpan){stream, sizeof(stream)}, pool, 1);
 }
 
 static int ordered_failure(size_t begin, size_t end, unsigned int worker, void *argument) {
@@ -418,6 +493,7 @@ int main(int argc, char **argv) {
                 compare_image(paths[index], (Av2hCliDecodeOptions){.execution = &execution});
             test_tile_reuse(paths[0], &pool);
             test_tile_reuse(paths[1], &pool);
+            test_gdf_tiles(&pool);
         }
         printf("parallel width %u: %u dispatches, workers 0x%x, native=%d\n", width, pool.calls,
                pool.workers_used, AV2H_TEST_NATIVE_THREADS);

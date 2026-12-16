@@ -564,11 +564,13 @@ Before A5, the repository included a custom freestanding thread pool (`Av2hTaskP
   Rejected tile batches replay serially because legacy failure records can
   retain preceding-tile state; replay preserves exact diagnostics and
   failure-side writes, never converting a parallel failure into success.
-- Tile reconstruction conservatively remains serial for GDF mode 2+,
-  restoration, unaligned CCSO tile/control boundaries, and attached partition
-  traces. Their independent filter work can still run concurrently. This
-  does not broaden feature admission or implement A6. Supplying execution to
-  a serial-sized workspace also leaves tile reconstruction serial.
+- Tile reconstruction can now run concurrently for GDF mode 2 when a single
+  row of tiles partitions the horizontal GDF control grid. Workers decode
+  tile-local control counts and merge nonoverlapping flags in tile order.
+  Restoration, unaligned CCSO tile/control boundaries, and attached partition
+  traces still prevent concurrent tile reconstruction. Their independent
+  filter work can still run concurrently. Supplying execution to a
+  serial-sized workspace also leaves tile reconstruction serial.
 - A5 did not change the existing execution backends or frontend defaults.
   The hosted macOS CLI later added a
   [dispatch backend](../src/platform/macos/cli_execution.c) for the existing

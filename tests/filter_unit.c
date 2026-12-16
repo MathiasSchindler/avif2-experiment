@@ -2538,6 +2538,51 @@ static void test_wienerns_i444_stripe_and_frame_edges(void) {
     }
 }
 
+static void test_wienerns_i420_cache_edges(void) {
+    enum { luma_width = 133, luma_height = 67, uv_width = 67, uv_height = 34 };
+    static uint8_t luma[luma_width * luma_height], deblock[luma_width * luma_height];
+    static uint8_t chroma[uv_width * uv_height], uv_deblock[uv_width * uv_height];
+    static uint8_t output[uv_width * uv_height];
+    static const uint8_t flags[] = {AV2H_RESTORE_WIENER_NONSEP};
+    static const int16_t taps[AV2H_WIENER_NONSEP_MAX_TAPS] = {[14] = 32, [16] = 32};
+    static const struct {
+        size_t y, x;
+        uint8_t expected[3];
+    } samples[] = {
+        {0U, 0U, {106U, 106U, 106U}}, {0U, 66U, {101U, 101U, 101U}},
+        {27U, 63U, {17U, 17U, 17U}}, {27U, 64U, {77U, 139U, 139U}},
+        {28U, 64U, {37U, 100U, 100U}}, {33U, 66U, {100U, 100U, 100U}},
+    };
+    Av2hFilterPlanes input = {.plane = {{luma, luma_width, luma_width, luma_height},
+                                       {chroma, uv_width, uv_width, uv_height}}};
+    Av2hFilterPlanes deblocked = {.plane = {{deblock, luma_width, luma_width, luma_height},
+                                           {uv_deblock, uv_width, uv_width, uv_height}}};
+    Av2hFilterPlanes destination = {.plane = {[1] = {output, uv_width, uv_width, uv_height}}};
+    Av2hRestorationControlMap controls = {.unit_flags = {[1] = flags},
+                                         .unit_taps = {[1] = taps},
+                                         .unit_columns = {[1] = 1U},
+                                         .unit_rows = {[1] = 1U},
+                                         .unit_size = {[1] = 64U}};
+    Av2hSequenceState sequence = {0};
+    Av2hFrameState frame = {.restoration_type = {[1] = AV2H_RESTORE_WIENER_NONSEP},
+                            .restoration_num_filter_classes = {[1] = 1U}};
+    for (size_t y = 0U; y < luma_height; ++y) {
+        for (size_t x = 0U; x < luma_width; ++x) {
+            luma[y * luma_width + x] = (uint8_t)(65U + y + 3U * x + 9U * (x % 3U));
+            deblock[y * luma_width + x] = (uint8_t)(112U + 3U * y + 5U * x + 7U * (x % 3U));
+        }
+    }
+    memset(chroma, 100, sizeof(chroma));
+    memset(uv_deblock, 100, sizeof(uv_deblock));
+    for (uint8_t filter = 0U; filter < 3U; ++filter) {
+        sequence.cfl_downsample_filter_index = filter;
+        CHECK(av2h_wiener_nonsep_filter_rows(&destination, &input, &deblocked, &sequence, &frame,
+                                            &controls, 0U, SIZE_MAX) == AV2H_OK);
+        for (size_t i = 0U; i < sizeof(samples) / sizeof(samples[0]); ++i)
+            CHECK(output[samples[i].y * uv_width + samples[i].x] == samples[i].expected[filter]);
+    }
+}
+
 static int reference_rows_overlap(uintptr_t left, size_t left_stride, size_t left_width,
                                   size_t left_height, uintptr_t right, size_t right_stride,
                                   size_t right_width, size_t right_height, size_t sample_bytes) {
@@ -2992,6 +3037,7 @@ int main(void) {
     test_restoration_tx_skip_requirement();
     test_restoration_format_and_switchable_dispatch();
     test_wienerns_i444_stripe_and_frame_edges();
+    test_wienerns_i420_cache_edges();
     if (failures != 0) {
         fprintf(stderr, "%d filter checks failed\n", failures);
         return 1;

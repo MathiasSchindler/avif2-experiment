@@ -186,7 +186,9 @@ typedef struct {
     uint16_t block_size;
     uint16_t block_columns;
     uint16_t block_rows;
-    uint16_t superblock_mi;
+    uint16_t tile_start_block_column;
+    uint16_t tile_block_columns;
+    uint8_t superblock_mi;
     uint8_t mode;
 } Av2hGdfEntropyState;
 
@@ -233,6 +235,9 @@ Av2hStatus av2h_gdf_entropy_state_init(Av2hGdfEntropyState *state,
                                        const Av2hSequenceState *sequence,
                                        const Av2hFrameState *frame, uint8_t *block_flags,
                                        size_t block_flag_capacity);
+Av2hStatus av2h_gdf_entropy_state_init_preserving_controls(
+    Av2hGdfEntropyState *state, const Av2hSequenceState *sequence, const Av2hFrameState *frame,
+    uint8_t *block_flags, size_t block_flag_capacity);
 Av2hStatus av2h_cdef_entropy_state_init(Av2hCdefEntropyState *state,
                                         const Av2hSequenceState *sequence,
                                         const Av2hFrameState *frame, uint8_t *unit_strengths,

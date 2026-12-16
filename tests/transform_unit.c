@@ -1,3 +1,4 @@
+#include "decoder/internal/reconstruct_modules.h"
 #include "decoder/transform.h"
 #include "decoder/tx_geometry.h"
 #include "decoder_test_helpers.h"
@@ -786,7 +787,63 @@ static void test_chroma_wide_angle_uses_angle_delta(void) {
     CHECK(transform.primary_type == AV2H_TX_DCT_ADST);
 }
 
+static void test_inverse_dct_sparse_and_dense(void) {
+    static Av2hCoeffBlock coefficients;
+    static Av2hReconstructionScratch scratch;
+    static Av2hBlockReconstruction reconstruction;
+    static int32_t transposed[AV2H_COEFF_CAPACITY];
+    static int32_t expected[AV2H_COEFF_CAPACITY];
+    static const struct {
+        Av2hTxSize tx_size;
+        uint16_t size;
+        uint8_t row_shift;
+        uint8_t column_shift;
+    } shapes[] = {
+        {AV2H_TX_4X4, 4U, 7U, 10U},
+        {AV2H_TX_8X8, 8U, 7U, 11U},
+        {AV2H_TX_16X16, 16U, 6U, 13U},
+        {AV2H_TX_32X32, 32U, 6U, 13U},
+    };
+    const Av2hLeafMode mode = {.mode = AV2H_INTRA_DC};
+    const Av2hTransformType transform = {.primary_type = AV2H_TX_DCT_DCT};
+    for (size_t shape = 0U; shape < sizeof(shapes) / sizeof(shapes[0]); ++shape) {
+        const uint16_t size = shapes[shape].size;
+        const uint16_t count = (uint16_t)(size * size);
+        Av2hCoeffPrefix prefix = {.tx_size = shapes[shape].tx_size, .q_index = 128U};
+        coefficients.width = size;
+        coefficients.height = size;
+        coefficients.coefficient_count = count;
+        for (unsigned int pattern = 0U; pattern < 4U; ++pattern) {
+            prefix.eob = pattern == 0U ? 1U : count;
+            coefficients.nonzero_count = 0U;
+            for (uint16_t i = 0U; i < count; ++i) {
+                int32_t value = 0;
+                if (pattern == 0U && i == 0U)
+                    value = -1025;
+                else if (pattern == 1U && i == count - 1U)
+                    value = 12345;
+                else if (pattern == 2U)
+                    value = (int32_t)((unsigned int)i * 511U % 2001U) - 1000;
+                else if (pattern == 3U)
+                    value = i & 1U ? INT32_MIN : INT32_MAX;
+                coefficients.dequantized[i] = value;
+                coefficients.nonzero_count += (uint16_t)(value != 0);
+            }
+            CHECK(av2h_inverse_rows(coefficients.dequantized, transposed, size, size,
+                                    shapes[shape].row_shift, 0U, 0U, 0U) == AV2H_OK);
+            CHECK(av2h_inverse_columns(transposed, expected, size, size, shapes[shape].column_shift,
+                                       0U, 0U, 0U) == AV2H_OK);
+            CHECK(av2h_reconstruct_transform_generic(NULL, &mode, &prefix, &transform,
+                                                    &coefficients, NULL, 0U, &scratch,
+                                                    &reconstruction) == AV2H_OK);
+            for (uint16_t i = 0U; i < count; ++i)
+                CHECK(reconstruction.residual[i] == expected[i]);
+        }
+    }
+}
+
 int main(void) {
+    test_inverse_dct_sparse_and_dense();
     test_secondary_adst_set_adaptation_metadata();
     test_fsc_single_coefficient_uses_idtx();
     test_emerald_primary_mappings();

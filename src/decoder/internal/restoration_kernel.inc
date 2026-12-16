@@ -331,6 +331,61 @@ static void AV2H_KERNEL_NAME(wiener_nonsep_filter_chroma_region,
     static const int8_t uv_column[6] = {0, 1, 1, 1, 0, 2};
     static const int8_t luma_row[12] = {1, -1, 0, 0, 1, -1, -1, 1, 2, -2, 0, 0};
     static const int8_t luma_column[12] = {0, 0, 1, -1, 1, -1, 1, -1, 0, 0, 2, -2};
+    enum { cache_width = 64, halo = 2 };
+    if (chroma_shift == 1U) {
+        for (int x = x0; x < x1; x += cache_width) {
+            int end = x1 - x < cache_width ? x1 : x + cache_width;
+            AV2H_KERNEL_TYPE(uint8_t, uint16_t) cache[5][cache_width + 2 * halo];
+            AV2H_KERNEL_TYPE(uint8_t, uint16_t) *y[5] = {cache[0], cache[1], cache[2], cache[3], cache[4]};
+            for (int dy = -halo; dy < halo; ++dy) {
+                for (int col = x - halo; col < end + halo; ++col) {
+                    y[dy + halo][col - x + halo] = AV2H_KERNEL_NAME(
+                        wiener_nonsep_luma_sample,
+                        wiener_nonsep_luma_sample_u16)(luma, luma_filter_index, 1U, y0 + dy, col);
+                }
+            }
+            for (int row = y0; row < y1; ++row) {
+                const AV2H_KERNEL_TYPE(uint8_t, uint16_t) *uv[5];
+                for (int dy = -halo; dy <= halo; ++dy)
+                    uv[dy + halo] = AV2H_KERNEL_NAME(pc_wiener_source_row,
+                                                     pc_wiener_source_row_u16)(source, row + dy);
+                for (int col = x - halo; col < end + halo; ++col) {
+                    y[4][col - x + halo] = AV2H_KERNEL_NAME(
+                        wiener_nonsep_luma_sample,
+                        wiener_nonsep_luma_sample_u16)(luma, luma_filter_index, 1U, row + halo, col);
+                }
+                int last = source->source->width - 1;
+                AV2H_KERNEL_TYPE(
+                    uint8_t,
+                    uint16_t) *out = destination->data + (size_t)row * destination->stride_samples;
+                for (int col = x; col < end; ++col) {
+                    int index = col - x + halo;
+                    int center = uv[2][av2h_sample_clamp(col, 0, last)];
+                    int luma_center = y[2][index];
+                    int64_t value = (int64_t)center << 7U;
+                    for (unsigned int tap = 0U; tap < 6U; ++tap)
+                        value +=
+                            (int64_t)taps[tap] *
+                            ((int)uv[2 + uv_row[tap]]
+                                    [av2h_sample_clamp(col + uv_column[tap], 0, last)] +
+                             uv[2 - uv_row[tap]][av2h_sample_clamp(col - uv_column[tap], 0, last)] -
+                             2 * center);
+                    for (unsigned int tap = 0U; tap < 12U; ++tap)
+                        value +=
+                            (int64_t)taps[tap + 6U] *
+                            ((int)y[2 + luma_row[tap]][index + luma_column[tap]] - luma_center);
+                    out[col] = (AV2H_KERNEL_TYPE(uint8_t, uint16_t))av2h_sample_clip_to_domain(
+                        av2h_sample_round_pow2_signed(value, 7), domain);
+                }
+                /* Keep the overlapping four rows for the next output row. */
+                AV2H_KERNEL_TYPE(uint8_t, uint16_t) *first = y[0];
+                for (unsigned int i = 0U; i < 4U; ++i)
+                    y[i] = y[i + 1U];
+                y[4] = first;
+            }
+        }
+        return;
+    }
     int full_resolution = chroma_shift == 0U && luma->source->width == source->source->width &&
                           luma->source->height == source->source->height;
     int last_column = source->source->width - 1;

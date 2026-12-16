@@ -733,21 +733,87 @@ static Av2hStatus recon_kind_supported(Av2hRecon1dKind kind, uint16_t size) {
     return AV2H_UNSUPPORTED;
 }
 
-static const int8_t *recon_kernel_row(Av2hRecon1dKind kind, uint16_t size, uint16_t frequency) {
-    if (kind == RECON_1D_DCT) {
-        if (size == 4U)
-            return dct4[frequency];
-        if (size == 8U)
-            return dct8[frequency];
-        if (size == 16U)
-            return dct16[frequency];
-        return dct32[frequency];
-    }
+static const int8_t *recon_adst_kernel_row(uint16_t size, uint16_t frequency) {
     if (size == 4U)
         return adst4[frequency];
     if (size == 8U)
         return adst8[frequency];
     return adst16[frequency];
+}
+
+static inline int32_t recon_round_clamp(int64_t sum, uint8_t shift, int32_t minimum,
+                                        int32_t maximum) {
+    /* Recover a sign-extended shift without shifting a negative signed integer. */
+    const int64_t half = INT64_C(1) << (shift - 1U);
+    const int64_t sign_bit = INT64_C(1) << (63U - shift);
+    const int64_t biased = (int64_t)((uint64_t)(sum + half) >> shift) ^ sign_bit;
+    const int64_t rounded = biased - sign_bit;
+    return rounded < minimum ? minimum : rounded > maximum ? maximum : (int32_t)rounded;
+}
+
+static inline void recon_dct4_sums(int32_t dc, int32_t first, int32_t second, int32_t third,
+                                   int64_t sums[4U]) {
+    const int64_t even0 = ((int64_t)dc + second) * 64;
+    const int64_t even1 = ((int64_t)dc - second) * 64;
+    const int64_t odd0 = (int64_t)first * 83 + (int64_t)third * 35;
+    const int64_t odd1 = (int64_t)first * 35 - (int64_t)third * 83;
+    sums[0] = even0 + odd0;
+    sums[1] = even1 + odd1;
+    sums[2] = even1 - odd1;
+    sums[3] = even0 - odd0;
+}
+
+static inline void recon_small_dct(const int32_t *input, int32_t *output, uint16_t size,
+                                   uint8_t shift, int32_t minimum, int32_t maximum) {
+    int64_t sums[4U];
+    if (size == 4U) {
+        if ((input[1] | input[2] | input[3]) == 0) {
+            const int32_t dc = recon_round_clamp((int64_t)input[0] * 64, shift, minimum, maximum);
+            for (uint16_t i = 0U; i < 4U; ++i)
+                output[i] = dc;
+            return;
+        }
+        recon_dct4_sums(input[0], input[1], input[2], input[3], sums);
+        for (uint16_t i = 0U; i < 4U; ++i)
+            output[i] = recon_round_clamp(sums[i], shift, minimum, maximum);
+        return;
+    }
+    if ((input[1] | input[2] | input[3] | input[4] | input[5] | input[6] | input[7]) == 0) {
+        const int32_t dc = recon_round_clamp((int64_t)input[0] * 64, shift, minimum, maximum);
+        for (uint16_t i = 0U; i < 8U; ++i)
+            output[i] = dc;
+        return;
+    }
+    /* Even frequencies are the DCT4 matrix; odd frequencies are antisymmetric. */
+    recon_dct4_sums(input[0], input[2], input[4], input[6], sums);
+    for (uint16_t i = 0U; i < 4U; ++i) {
+        const int64_t odd = (int64_t)input[1] * dct8[1][i] + (int64_t)input[3] * dct8[3][i] +
+                            (int64_t)input[5] * dct8[5][i] + (int64_t)input[7] * dct8[7][i];
+        output[i] = recon_round_clamp(sums[i] + odd, shift, minimum, maximum);
+        output[7U - i] = recon_round_clamp(sums[i] - odd, shift, minimum, maximum);
+    }
+}
+
+static inline void recon_large_dct(const int32_t *input, int32_t *output, uint16_t size,
+                                   uint16_t frequency_count, uint8_t shift, int32_t minimum,
+                                   int32_t maximum) {
+    const uint16_t half = (uint16_t)(size / 2U);
+    int64_t even[16U] = {0};
+    int64_t odd[16U] = {0};
+    for (uint16_t frequency = 0U; frequency < frequency_count; ++frequency) {
+        const int64_t value = input[frequency];
+        if (value != 0) {
+            const int8_t *kernel = size == 16U ? dct16[frequency] : dct32[frequency];
+            int64_t *sums = (frequency & 1U) != 0U ? odd : even;
+            for (uint16_t i = 0U; i < half; ++i)
+                sums[i] += value * kernel[i];
+        }
+    }
+    /* Only the odd-frequency contribution changes sign in the mirrored output. */
+    for (uint16_t i = 0U; i < half; ++i) {
+        output[i] = recon_round_clamp(even[i] + odd[i], shift, minimum, maximum);
+        output[size - i - 1U] = recon_round_clamp(even[i] - odd[i], shift, minimum, maximum);
+    }
 }
 
 static AV2H_MULTIVERSION_INLINE void recon_transform_1d_impl(
@@ -758,16 +824,37 @@ static AV2H_MULTIVERSION_INLINE void recon_transform_1d_impl(
     int32_t maximum = ((int32_t)1 << magnitude_bits) - 1;
     uint16_t out;
     uint16_t frequency;
+    uint16_t frequency_count = size;
+    if (kind == RECON_1D_DCT && size <= 8U) {
+        recon_small_dct(input, output, size, shift, minimum, maximum);
+        return;
+    }
     if (kind == RECON_1D_IDENTITY) {
         for (out = 0U; out < size; ++out) {
-            output[out] = av2h_sample_clamp(
-                av2h_sample_round_pow2((int64_t)input[out] * identity_scale(size), shift), minimum,
-                maximum);
+            output[out] = recon_round_clamp((int64_t)input[out] * identity_scale(size), shift,
+                                            minimum, maximum);
+        }
+        return;
+    }
+    while (frequency_count != 0U && input[frequency_count - 1U] == 0)
+        --frequency_count;
+    if (frequency_count == 0U) {
+        for (out = 0U; out < size; ++out)
+            output[out] = 0;
+        return;
+    }
+    if (kind == RECON_1D_DCT) {
+        if (frequency_count == 1U) {
+            const int32_t dc = recon_round_clamp((int64_t)input[0] * 64, shift, minimum, maximum);
+            for (out = 0U; out < size; ++out)
+                output[out] = dc;
+        } else {
+            recon_large_dct(input, output, size, frequency_count, shift, minimum, maximum);
         }
         return;
     }
     int64_t sums[32U] = {0};
-    for (frequency = 0U; frequency < size; ++frequency) {
+    for (frequency = 0U; frequency < frequency_count; ++frequency) {
         int64_t value = input[frequency];
         const int8_t *kernel;
         if (value == 0)
@@ -775,14 +862,14 @@ static AV2H_MULTIVERSION_INLINE void recon_transform_1d_impl(
         /* FLIPADST reverses the outputs, but only sizes 4 and 16 negate odd frequencies. */
         if (kind == RECON_1D_FLIPADST && size != 8U && (frequency & 1U) != 0U)
             value = -value;
-        kernel = recon_kernel_row(kind, size, frequency);
+        kernel = recon_adst_kernel_row(size, frequency);
         for (out = 0U; out < size; ++out) {
             sums[out] += value * kernel[out];
         }
     }
     for (out = 0U; out < size; ++out) {
         unsigned int index = kind == RECON_1D_FLIPADST ? size - out - 1U : out;
-        output[index] = av2h_sample_clamp(av2h_sample_round_pow2(sums[out], shift), minimum, maximum);
+        output[index] = recon_round_clamp(sums[out], shift, minimum, maximum);
     }
 }
 

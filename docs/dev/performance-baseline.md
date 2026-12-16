@@ -682,3 +682,41 @@ measured passes. These wall-clock times include startup and raw file I/O.
 
 All 84 case medians improved (21.8-59.0%). Pitti ceiling I444 went from
 289.21 ms to 183.99 ms. The default CLI matched all 84 locked AVM outputs.
+
+### Follow-up: worker scaling and portable kernel reuse
+
+On the same Mac, the CLI now uses six workers for filter-heavy images from
+600,000 pixels and eight from 1,000,000 pixels. In the worker-only sweep, the
+median paired latency reduction relative to four workers was 7.3% on 15
+medium photos and 18.0% on 39 larger photos. One medium case took 2.4% longer;
+all 39 larger cases improved.
+
+Portable C changes reuse downsampled luma across nearby 4:2:0 Wiener taps
+and share GDF source-row selection and overlapping gradients across blocks.
+Serial decoding also advances a coefficient scan cursor instead of looking
+up each position from the start, and uses fixed 4/8-point and sparse 16/32-point
+inverse DCT kernels. The serial scan/DCT changes alone reduced summed median
+wall time by 4.0% on a 13-case probe with workers disabled.
+An entropy probability-offset table did not improve the lossless control
+and was not retained.
+
+Aligned single-row GDF mode-2 tiles can now reconstruct concurrently.
+An eight-tile 768x512 control went from 14.94 ms serial to 9.69 ms with
+eight workers and serial filtering. The dedicated sanitizer fixture verifies
+actual parallel tile participation and identical GDF flags and output.
+Tiled restoration still uses serial reconstruction.
+
+On all 84 current photos, comparing the combined changes with the previous
+four-worker CLI gave the following end-to-end timings (one warmup and three
+interleaved measured passes, including file I/O):
+
+| Format | Previous, ms | Updated, ms | Median paired latency reduction |
+|---|---:|---:|---:|
+| I400 | 39.74 | 28.77 | 20.1% |
+| I420 | 56.68 | 38.75 | 25.3% |
+| I444 | 62.78 | 47.63 | 16.8% |
+| All | 45.62 | 36.23 | 20.7% |
+
+All 84 case medians improved; Pitti ceiling I444 went from 186.02 ms to
+145.69 ms. The output of all 200 checked 8-bit and 46 retained 10-bit
+references matched AVM exactly.

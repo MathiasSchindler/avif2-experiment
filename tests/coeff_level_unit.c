@@ -1326,7 +1326,38 @@ static void test_custom_qmatrix(void) {
               AV2H_TX_DCT_DCT, 0U, 100U, &step) == AV2H_INVALID_DATA);
 }
 
+static void test_scan_cursor(void) {
+    for (uint16_t width = 4U; width <= 32U; width *= 2U) {
+        for (uint16_t height = 4U; height <= 32U; height *= 2U) {
+            const uint16_t count = (uint16_t)(width * height);
+            for (uint16_t i = 0U; i < count; ++i) {
+                Av2hCoeffScanCursor cursor =
+                    av2h_coeff_scan_start(i, width, height, 0U, 0U);
+                if (i + 1U < count) {
+                    av2h_coeff_scan_next_diagonal(&cursor, width, height);
+                    CHECK(av2h_coeff_scan_cursor_position(cursor, width) ==
+                          av2h_coeff_scan_position((uint16_t)(i + 1U), width, height, 0U, 0U));
+                }
+            }
+            for (uint8_t kind = 0U; kind < 3U; ++kind) {
+                const uint8_t vertical = (uint8_t)(kind == 1U);
+                const uint8_t horizontal = (uint8_t)(kind == 2U);
+                uint16_t i = (uint16_t)(count - 1U);
+                Av2hCoeffScanCursor cursor =
+                    av2h_coeff_scan_start(i, width, height, vertical, horizontal);
+                for (; i != 0U; --i) {
+                    CHECK(av2h_coeff_scan_cursor_position(cursor, width) ==
+                          av2h_coeff_scan_position(i, width, height, vertical, horizontal));
+                    av2h_coeff_scan_prev(&cursor, width, height, vertical, horizontal);
+                }
+                CHECK(av2h_coeff_scan_cursor_position(cursor, width) == 0U);
+            }
+        }
+    }
+}
+
 int main(void) {
+    test_scan_cursor();
     test_q_context_cdfs();
     test_chroma_all_zero_geometry();
     test_fsc_cdf_banks();

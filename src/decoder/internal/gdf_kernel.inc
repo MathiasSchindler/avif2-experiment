@@ -1,11 +1,9 @@
-static AV2H_MULTIVERSION_INLINE void AV2H_KERNEL_NAME(gdf_source_row, gdf_source_row_u16)(
-    AV2H_KERNEL_TYPE(uint8_t, uint16_t) *samples,
-    const AV2H_KERNEL_TYPE(Av2hFilterPlane, Av2hFilterPlaneU16) *cdef_luma,
-    const AV2H_KERNEL_TYPE(Av2hFilterPlane, Av2hFilterPlaneU16) *deblocked_luma, int x, int y,
-    int stripe_start, int stripe_end, const GdfTileBounds *bounds) {
+static AV2H_MULTIVERSION_INLINE const AV2H_KERNEL_TYPE(uint8_t, uint16_t) *
+    AV2H_KERNEL_NAME(
+        gdf_source_row,
+        gdf_source_row_u16)(const AV2H_KERNEL_TYPE(Av2hFilterPlane, Av2hFilterPlaneU16) *cdef_luma, const AV2H_KERNEL_TYPE(Av2hFilterPlane, Av2hFilterPlaneU16) *deblocked_luma, int y,
+               int stripe_start, int stripe_end, const GdfTileBounds *bounds) {
     const AV2H_KERNEL_TYPE(Av2hFilterPlane, Av2hFilterPlaneU16) *source = cdef_luma;
-    const AV2H_KERNEL_TYPE(uint8_t, uint16_t) *row;
-    int column;
     if (y < bounds->top)
         y = bounds->top;
     if (y >= bounds->bottom)
@@ -22,33 +20,14 @@ static AV2H_MULTIVERSION_INLINE void AV2H_KERNEL_NAME(gdf_source_row, gdf_source
         source = deblocked_luma;
     }
     y = av2h_sample_clamp(y, 0, (int)source->height - 1);
-    row = source->data + (size_t)y * source->stride_samples;
-    if (x >= bounds->left && x + GDF_WINDOW_STRIDE <= bounds->right &&
-        x >= 0 && x + GDF_WINDOW_STRIDE <= (int)source->width) {
-        for (column = 0; column < GDF_WINDOW_STRIDE; ++column)
-            samples[column] = row[x + column];
-    } else {
-        for (column = 0; column < GDF_WINDOW_STRIDE; ++column) {
-            int tile_x = av2h_sample_clamp(x + column, bounds->left, bounds->right - 1);
-            samples[column] = row[av2h_sample_clamp(tile_x, 0, (int)source->width - 1)];
-        }
-    }
+    return source->data + (size_t)y * source->stride_samples;
 }
 
-static AV2H_MULTIVERSION_INLINE void AV2H_KERNEL_NAME(gdf_filter_block, gdf_filter_block_u16)(
-    AV2H_KERNEL_TYPE(Av2hFilterPlane, Av2hFilterPlaneU16) *destination, const AV2H_KERNEL_TYPE(Av2hFilterPlane, Av2hFilterPlaneU16) *cdef_luma,
-                             const AV2H_KERNEL_TYPE(Av2hFilterPlane, Av2hFilterPlaneU16) *deblocked_luma, uint16_t block_x,
-                             uint16_t block_y, unsigned int qp_index, unsigned int pixel_scale,
-                             const GdfTileBounds *bounds
-#if AV2H_KERNEL_WIDE
-                             ,
-                             const Av2hSampleDomain *domain
-#endif
-) {
-    uint16_t gradient[4][6][6];
-    unsigned int gradient_sums[4][2][2];
-    AV2H_KERNEL_TYPE(uint8_t, uint16_t) samples[GDF_WINDOW_STRIDE * GDF_WINDOW_STRIDE];
-    uint8_t classes[2][2];
+static void AV2H_KERNEL_NAME(
+    gdf_source_rows,
+    gdf_source_rows_u16)(const AV2H_KERNEL_TYPE(uint8_t, uint16_t) *rows[GDF_WINDOW_STRIDE],
+                            const AV2H_KERNEL_TYPE(Av2hFilterPlane, Av2hFilterPlaneU16) *cdef_luma, const AV2H_KERNEL_TYPE(Av2hFilterPlane, Av2hFilterPlaneU16) *deblocked_luma,
+                            uint16_t block_y, const GdfTileBounds *bounds) {
     unsigned int stripe_number = ((unsigned int)block_y + 8U) / 64U;
     int stripe_start = (int)(stripe_number * 64U) - 8;
     int stripe_end = stripe_start + 63;
@@ -58,13 +37,51 @@ static AV2H_MULTIVERSION_INLINE void AV2H_KERNEL_NAME(gdf_filter_block, gdf_filt
     if (stripe_end >= bounds->bottom)
         stripe_end = bounds->bottom - 1;
     for (row = 0U; row < GDF_WINDOW_STRIDE; ++row) {
-        AV2H_KERNEL_NAME(gdf_source_row, gdf_source_row_u16)(
-            samples + row * GDF_WINDOW_STRIDE, cdef_luma, deblocked_luma, (int)block_x - 6,
-            (int)block_y - 6 + (int)row, stripe_start, stripe_end, bounds);
+        rows[row] = AV2H_KERNEL_NAME(
+            gdf_source_row,
+            gdf_source_row_u16)(cdef_luma, deblocked_luma, (int)block_y - 6 + (int)row,
+                                   stripe_start, stripe_end, bounds);
+    }
+}
+
+static AV2H_MULTIVERSION_INLINE void AV2H_KERNEL_NAME(gdf_filter_block, gdf_filter_block_u16)(
+    AV2H_KERNEL_TYPE(Av2hFilterPlane, Av2hFilterPlaneU16) *destination, const AV2H_KERNEL_TYPE(uint8_t, uint16_t) *const rows[GDF_WINDOW_STRIDE],
+                 uint16_t block_x, uint16_t block_y, unsigned int qp_index,
+                 unsigned int pixel_scale, const GdfTileBounds *bounds, uint16_t gradient[4][6][6],
+                 int reuse_gradients
+#if AV2H_KERNEL_WIDE
+                 ,
+                 const Av2hSampleDomain *domain
+#endif
+) {
+    unsigned int gradient_sums[4][2][2];
+    AV2H_KERNEL_TYPE(uint8_t, uint16_t) samples[GDF_WINDOW_STRIDE * GDF_WINDOW_STRIDE];
+    uint8_t classes[2][2];
+    int x0 = (int)block_x - 6;
+    unsigned int row;
+    if (x0 >= bounds->left && x0 + GDF_WINDOW_STRIDE <= bounds->right && x0 >= 0 &&
+        x0 + GDF_WINDOW_STRIDE <= destination->width) {
+        for (row = 0U; row < GDF_WINDOW_STRIDE; ++row) {
+            for (int col = 0; col < GDF_WINDOW_STRIDE; ++col)
+                samples[row * GDF_WINDOW_STRIDE + (unsigned int)col] = rows[row][x0 + col];
+        }
+    } else {
+        for (int col = 0; col < GDF_WINDOW_STRIDE; ++col) {
+            int x = av2h_sample_clamp(x0 + col, bounds->left, bounds->right - 1);
+            x = av2h_sample_clamp(x, 0, destination->width - 1);
+            for (row = 0U; row < GDF_WINDOW_STRIDE; ++row)
+                samples[row * GDF_WINDOW_STRIDE + (unsigned int)col] = rows[row][x];
+        }
     }
     for (row = 0U; row < 6U; ++row) {
         unsigned int column;
-        for (column = 0U; column < 6U; ++column) {
+        if (reuse_gradients) {
+            for (unsigned int direction = 0U; direction < 4U; ++direction) {
+                gradient[direction][row][0] = gradient[direction][row][4];
+                gradient[direction][row][1] = gradient[direction][row][5];
+            }
+        }
+        for (column = reuse_gradients ? 2U : 0U; column < 6U; ++column) {
             unsigned int direction;
             for (direction = 0U; direction < 4U; ++direction) {
                 static const int8_t direction_offset[4][2] = {{0, 1}, {1, 0}, {1, 1}, {1, -1}};
@@ -208,20 +225,23 @@ static AV2H_MULTIVERSION_INLINE void AV2H_KERNEL_NAME(gdf_filter_block, gdf_filt
     }
 }
 #if AV2H_AVX2
-static AV2H_TARGET_AVX2 void AV2H_KERNEL_NAME(gdf_block_avx2, gdf_block_u16_avx2)(
+static AV2H_TARGET_AVX2 void AV2H_KERNEL_NAME( gdf_block_avx2, gdf_block_u16_avx2)(
     AV2H_KERNEL_TYPE(Av2hFilterPlane, Av2hFilterPlaneU16) *destination,
-    const AV2H_KERNEL_TYPE(Av2hFilterPlane, Av2hFilterPlaneU16) *cdef_luma,
-    const AV2H_KERNEL_TYPE(Av2hFilterPlane, Av2hFilterPlaneU16) *deblocked_luma, uint16_t x,
-    uint16_t y, unsigned int qp_index, unsigned int pixel_scale, const GdfTileBounds *bounds
+                                            const AV2H_KERNEL_TYPE( uint8_t, uint16_t) *const rows[GDF_WINDOW_STRIDE],
+                                            uint16_t x, uint16_t y, unsigned int qp_index,
+                                            unsigned int pixel_scale, const GdfTileBounds *bounds,
+                                            uint16_t gradient[4][6][6], int reuse_gradients
 #if AV2H_KERNEL_WIDE
-    , const Av2hSampleDomain *domain
+                                            ,
+                                            const Av2hSampleDomain *domain
 #endif
 ) {
 #if AV2H_KERNEL_WIDE
-    gdf_filter_block_u16(destination, cdef_luma, deblocked_luma, x, y, qp_index, pixel_scale,
-                         bounds, domain);
+    gdf_filter_block_u16(destination, rows, x, y, qp_index, pixel_scale, bounds, gradient,
+                         reuse_gradients, domain);
 #else
-    gdf_filter_block(destination, cdef_luma, deblocked_luma, x, y, qp_index, pixel_scale, bounds);
+    gdf_filter_block(destination, rows, x, y, qp_index, pixel_scale, bounds, gradient,
+                     reuse_gradients);
 #endif
 }
 #endif
@@ -301,14 +321,17 @@ void AV2H_KERNEL_NAME(av2h_gdf_apply_rows, av2h_gdf_apply_rows_u16)(
 #endif
     for (row = (uint16_t)row_begin; row < destination->height && row < row_end;
          row = (uint16_t)(row + 4U)) {
+        const AV2H_KERNEL_TYPE(uint8_t, uint16_t) *source_rows[GDF_WINDOW_STRIDE];
+        uint16_t gradient[4][6][6];
+        GdfTileBounds bounds = {0, 0, 0, 0};
+        int whole_frame = sequence == NULL || sequence->disable_loopfilters_across_tiles == 0U ||
+                          (uint32_t)frame->tile_column_count * frame->tile_row_count <= 1U;
+        if (whole_frame)
+            bounds = (GdfTileBounds){0, 0, cdef_luma->width, cdef_luma->height};
+        int source_rows_ready = 0;
+        int previous_column = -8;
         uint16_t column;
         for (column = 0U; column < destination->width; column = (uint16_t)(column + 4U)) {
-            GdfTileBounds bounds = gdf_tile_bounds(sequence, frame, column, row);
-            if (sequence == NULL || sequence->disable_loopfilters_across_tiles == 0U ||
-                (uint32_t)frame->tile_column_count * frame->tile_row_count <= 1U) {
-                bounds.right = cdef_luma->width;
-                bounds.bottom = cdef_luma->height;
-            }
             if (frame->gdf_mode == 2U) {
                 size_t control_row = ((size_t)row + 8U) / controls->block_size;
                 if (control_row >= controls->rows) {
@@ -319,24 +342,40 @@ void AV2H_KERNEL_NAME(av2h_gdf_apply_rows, av2h_gdf_apply_rows_u16)(
                     continue;
                 }
             }
+            if (!source_rows_ready || (!whole_frame && (int)column >= bounds.right)) {
+                if (!whole_frame)
+                    bounds = gdf_tile_bounds(sequence, frame, column, row);
+                AV2H_KERNEL_NAME(
+                    gdf_source_rows,
+                    gdf_source_rows_u16)(source_rows, cdef_luma, deblocked_luma, row, &bounds);
+                source_rows_ready = 1;
+                previous_column = -8;
+            }
+            int reuse_gradients = (int)column == previous_column + 4;
+            previous_column = column;
 #if AV2H_AVX2
             if (use_avx2) {
-                AV2H_KERNEL_NAME(gdf_block_avx2, gdf_block_u16_avx2)(
-                    destination, cdef_luma, deblocked_luma, column, row, qp_index,
-                    (unsigned int)frame->gdf_scale_index + 1U, &bounds
+                AV2H_KERNEL_NAME(
+                gdf_block_avx2,
+                    gdf_block_u16_avx2)(destination, source_rows, column, row, qp_index,
+                               (unsigned int)frame->gdf_scale_index + 1U, &bounds, gradient,
+                               reuse_gradients
 #if AV2H_KERNEL_WIDE
-                    , domain
+                               ,
+                               domain
 #endif
                 );
                 continue;
             }
 #endif
 #if AV2H_KERNEL_WIDE
-            gdf_filter_block_u16(destination, cdef_luma, deblocked_luma, column, row, qp_index,
-                                 (unsigned int)frame->gdf_scale_index + 1U, &bounds, domain);
+            gdf_filter_block_u16(destination, source_rows, column, row, qp_index,
+                                 (unsigned int)frame->gdf_scale_index + 1U, &bounds, gradient,
+                                 reuse_gradients, domain);
 #else
-            gdf_filter_block(destination, cdef_luma, deblocked_luma, column, row, qp_index,
-                             (unsigned int)frame->gdf_scale_index + 1U, &bounds);
+            gdf_filter_block(destination, source_rows, column, row, qp_index,
+                             (unsigned int)frame->gdf_scale_index + 1U, &bounds, gradient,
+                             reuse_gradients);
 #endif
         }
     }

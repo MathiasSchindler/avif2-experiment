@@ -4,12 +4,10 @@
 
 #include <stddef.h>
 
-Av2hStatus av2h_gdf_entropy_state_init(Av2hGdfEntropyState *state,
-                                       const Av2hSequenceState *sequence,
-                                       const Av2hFrameState *frame, uint8_t *block_flags,
-                                       size_t block_flag_capacity) {
-    size_t index;
-    Av2hStatus status;
+static Av2hStatus gdf_entropy_state_init(Av2hGdfEntropyState *state,
+                                        const Av2hSequenceState *sequence,
+                                        const Av2hFrameState *frame, uint8_t *block_flags,
+                                        size_t block_flag_capacity, int preserve_controls) {
     if (state == NULL || sequence == NULL || frame == NULL) {
         return AV2H_INVALID_ARGUMENT;
     }
@@ -18,7 +16,7 @@ Av2hStatus av2h_gdf_entropy_state_init(Av2hGdfEntropyState *state,
     state->block_size = frame->gdf_block_size;
     state->block_columns = frame->gdf_block_columns;
     state->block_rows = frame->gdf_block_rows;
-    state->superblock_mi = (uint16_t)(sequence->superblock_size / 4U);
+    state->superblock_mi = (uint8_t)(sequence->superblock_size / 4U);
     if (frame->gdf_mode > 2U)
         return AV2H_INVALID_DATA;
     if (frame->gdf_mode < 2U)
@@ -50,13 +48,24 @@ Av2hStatus av2h_gdf_entropy_state_init(Av2hGdfEntropyState *state,
     }
     state->block_flags = block_flags;
     state->block_flag_capacity = block_flag_capacity;
-    for (index = 0U; index < frame->gdf_block_count; ++index) {
-        block_flags[index] = 0U;
+    state->tile_block_columns = frame->gdf_block_columns;
+    if (!preserve_controls) {
+        av2h_memory_fill(block_flags, 0U, frame->gdf_block_count);
     }
-    status = av2h_binary_cdf_init(state->cdf, (Av2hBinaryCdfSpec){14593U, 32U, 0U});
-    if (status != AV2H_OK)
-        return status;
-    return AV2H_OK;
+    return av2h_binary_cdf_init(state->cdf, (Av2hBinaryCdfSpec){14593U, 32U, 0U});
+}
+
+Av2hStatus av2h_gdf_entropy_state_init(Av2hGdfEntropyState *state,
+                                      const Av2hSequenceState *sequence,
+                                      const Av2hFrameState *frame, uint8_t *block_flags,
+                                      size_t block_flag_capacity) {
+    return gdf_entropy_state_init(state, sequence, frame, block_flags, block_flag_capacity, 0);
+}
+
+Av2hStatus av2h_gdf_entropy_state_init_preserving_controls(
+    Av2hGdfEntropyState *state, const Av2hSequenceState *sequence, const Av2hFrameState *frame,
+    uint8_t *block_flags, size_t block_flag_capacity) {
+    return gdf_entropy_state_init(state, sequence, frame, block_flags, block_flag_capacity, 1);
 }
 
 Av2hStatus av2h_leaf_read_gdf_entropy(Av2hRangeDecoder *decoder, const Av2hFrameState *frame,
@@ -77,7 +86,7 @@ Av2hStatus av2h_leaf_read_gdf_entropy(Av2hRangeDecoder *decoder, const Av2hFrame
     if (frame->gdf_mode < 2U)
         return AV2H_OK;
     if (state == NULL || state->mode != frame->gdf_mode || state->block_flags == NULL ||
-        state->block_size == 0U || state->superblock_mi == 0U ||
+        state->block_size == 0U || state->superblock_mi == 0U || state->tile_block_columns == 0U ||
         state->block_flag_capacity < frame->gdf_block_count) {
         return AV2H_UNSUPPORTED;
     }
@@ -94,13 +103,18 @@ Av2hStatus av2h_leaf_read_gdf_entropy(Av2hRangeDecoder *decoder, const Av2hFrame
              ++mi_column) {
             size_t pixel_column = mi_column * 4U;
             size_t block_index;
+            size_t expected_index;
             uint32_t value;
             if (pixel_column % state->block_size != 0U)
                 continue;
             block_index = (pixel_row / state->block_size) * state->block_columns +
                           pixel_column / state->block_size;
+            expected_index = state->tile_start_block_column +
+                             state->decoded_count / state->tile_block_columns *
+                                 state->block_columns +
+                             state->decoded_count % state->tile_block_columns;
             if (block_index >= frame->gdf_block_count ||
-                block_index >= state->block_flag_capacity || block_index != state->decoded_count) {
+                block_index >= state->block_flag_capacity || block_index != expected_index) {
                 return AV2H_INVALID_DATA;
             }
             value = av2h_range_read_adaptive(decoder, state->cdf, 2U);
