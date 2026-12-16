@@ -153,7 +153,7 @@ static unsigned int run_decoder(void) {
     Av2hOwnedMemory command_line = {NULL, 0U};
     Av2hOwnedMemory input = {NULL, 0U};
     Av2hCliAllocator allocator = {NULL, allocate_memory, release_memory};
-    Av2hCliDecodeOptions options = {NULL, 1, 1};
+    Av2hCliDecodeOptions options = {.validate_format_first = 1, .retain_trace = 1};
     Av2hCliImage image;
     Av2hCliOutput output;
     Av2hWindowsFile output_file;

@@ -90,6 +90,11 @@ make decoder
 ```
 
 That hosted executable is written to `build/native/av2heif-decoder`.
+The hosted macOS CLI automatically uses up to four decode workers for
+filter-heavy photos and eligible tiled images. Set `AV2H_DISABLE_THREADS=1`
+to run it serially; `--diagnostics` also uses serial decoding. The public
+library and no-libc builds are unchanged.
+
 On Linux, build the same hosted decoder with GCC using `make decoder CC=gcc`.
 Use a separate `NATIVE_BUILD_DIR` when switching compilers to avoid reusing
 objects from another toolchain.

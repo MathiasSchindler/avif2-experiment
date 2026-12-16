@@ -569,10 +569,11 @@ Before A5, the repository included a custom freestanding thread pool (`Av2hTaskP
   traces. Their independent filter work can still run concurrently. This
   does not broaden feature admission or implement A6. Supplying execution to
   a serial-sized workspace also leaves tile reconstruction serial.
-- The existing execution backends and frontend defaults are unchanged:
-  no new public threading API, POSIX CLI switch, or macOS/Windows worker
-  backend is introduced. Parallel callers supply the existing joined
-  [execution interface](../src/runtime/execution.h).
+- A5 did not change the existing execution backends or frontend defaults.
+  The hosted macOS CLI later added a
+  [dispatch backend](../src/platform/macos/cli_execution.c) for the existing
+  joined [execution interface](../src/runtime/execution.h). The public API
+  and other frontend defaults are unchanged.
 
 Both complete diagnostic configurations pass the C/ASan/UBSan and fuzz
 suites. The frozen 288-case filter matrix passes serial, reverse-order, and

@@ -2,6 +2,10 @@
 
 #include "shared/cli_common.h"
 
+#if defined(__APPLE__)
+#include "platform/macos/cli_execution.h"
+#endif
+
 #include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -86,7 +90,7 @@ static int write_json(const Av2hCliImage *image) {
 int main(int argc, char **argv) {
     Av2hOwnedMemory input = {NULL, 0U};
     Av2hCliAllocator allocator = {NULL, allocate_memory, release_memory};
-    Av2hCliDecodeOptions options = {NULL, 0, 0};
+    Av2hCliDecodeOptions options = {0};
     Av2hCliImage image;
     Av2hCliOutput output;
     Av2hPosixFile output_file;
@@ -107,6 +111,13 @@ int main(int argc, char **argv) {
                                      write_console, stderr);
         return 1;
     }
+#if defined(__APPLE__)
+    if (!diagnostics_enabled) {
+        const char *disable_threads = getenv("AV2H_DISABLE_THREADS");
+        if (disable_threads == NULL || strcmp(disable_threads, "1") != 0)
+            options.select_execution = av2h_cli_macos_execution;
+    }
+#endif
     status = av2h_cli_decode((Av2hSpan){input.memory, input.size}, &allocator, &options, &image);
     if (status != AV2H_OK) {
         int reported = !diagnostics_enabled || write_json(&image);

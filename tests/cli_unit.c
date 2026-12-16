@@ -345,7 +345,9 @@ static void test_decode_ownership(void) {
             for (retain = 0; retain <= 1; ++retain) {
                 TestAllocator state = { 0U, 0U, 0U, 0 };
                 Av2hCliAllocator allocator = { &state, allocate, release };
-                Av2hCliDecodeOptions options = { NULL, early, retain };
+                Av2hCliDecodeOptions options = {
+                    .validate_format_first = early, .retain_trace = retain
+                };
                 Av2hCliImage image;
                 size_t count;
                 size_t fail;

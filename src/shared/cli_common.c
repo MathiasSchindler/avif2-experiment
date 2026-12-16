@@ -102,6 +102,7 @@ static Av2hStatus decode_image(Av2hSpan input, const Av2hLimits *limits,
     Av2hFilterWorkspace filter_workspace;
     Av2hFilterWorkspaceStorage filter_storage;
     Av2hFrameDecodeWorkspaceLayout layout;
+    const Av2hExecution *execution = options->execution;
     size_t pixels;
     size_t output_size;
     size_t bytes_per_sample;
@@ -172,8 +173,17 @@ static Av2hStatus decode_image(Av2hSpan input, const Av2hLimits *limits,
         return status;
     if (output_size > active_limits->max_output_size)
         return AV2H_LIMIT_EXCEEDED;
-    status = av2h_frame_decode_workspace_query(&sequence, &frame, bytes_per_sample,
-                                               options->execution, &layout);
+    int auto_execution = execution == NULL && options->select_execution != NULL;
+    if (auto_execution)
+        execution = options->select_execution(&frame);
+    status =
+        av2h_frame_decode_workspace_query(&sequence, &frame, bytes_per_sample, execution, &layout);
+    if (auto_execution && execution != NULL && status == AV2H_OK &&
+        layout.size_bytes > active_limits->max_workspace_size) {
+        execution = NULL;
+        status =
+            av2h_frame_decode_workspace_query(&sequence, &frame, bytes_per_sample, NULL, &layout);
+    }
     if (status != AV2H_OK)
         return status;
     if (layout.size_bytes > active_limits->max_workspace_size)
@@ -196,7 +206,7 @@ static Av2hStatus decode_image(Av2hSpan input, const Av2hLimits *limits,
 #endif
     status = av2h_frame_decode_workspace_init(
         &sequence, &frame, bytes_per_sample, &layout, workspace_memory.memory,
-        workspace_memory.size, &workspace, &filter_workspace, &filter_storage, options->execution);
+        workspace_memory.size, &workspace, &filter_workspace, &filter_storage, execution);
     if (status == AV2H_OK) {
         Av2hDecodePreparation *preparation = &workspace.decode_scratch->preparation;
         av2h_memory_copy(&preparation->sequence, &sequence, sizeof(sequence));
@@ -224,7 +234,7 @@ static Av2hStatus decode_image(Av2hSpan input, const Av2hLimits *limits,
         if (status == AV2H_OK)
             status = av2h_decode_frame_group_planar_private(
                 preparation->group, &preparation->sequence, &preparation->frame, &workspace,
-                image->output.memory, image->output.size, &image->result, options->execution);
+                image->output.memory, image->output.size, &image->result, execution);
     }
     if (image->diagnostic_memory.memory == NULL) {
         image->result.diagnostics = NULL;

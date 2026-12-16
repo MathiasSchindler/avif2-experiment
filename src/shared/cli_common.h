@@ -21,6 +21,8 @@ typedef struct {
     const Av2hExecution *execution;
     uint8_t validate_format_first;
     uint8_t retain_trace;
+    /* Optional automatic policy, called after frame validation if execution is NULL. */
+    const Av2hExecution *(*select_execution)(const Av2hFrameState *frame);
 } Av2hCliDecodeOptions;
 
 typedef struct {

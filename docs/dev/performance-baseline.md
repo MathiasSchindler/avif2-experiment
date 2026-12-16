@@ -625,3 +625,60 @@ case went from 445.77 ms to 294.26 ms. All 200 checked 8-bit photographic
 and 46 retained 10-bit AVM references remained exact. The sanitizer filter
 suite covers stripe transitions, picture edges, and untouched row padding
 with nonzero luma and chroma taps.
+
+## macOS worker-pool experiment
+
+The current hosted decoder (`2ab4132`) ran on the M4 Max through the existing
+execution interface with serial execution or a reused 2- or 4-worker pthread
+test pool. The calling thread counts as one worker. Each width ran one
+untimed AVM pixel comparison and six interleaved measurements per image.
+Times exclude file I/O and pool creation/destruction but include workspace
+allocation, decode, and output release. CPU time includes all threads in the
+process.
+
+| Format | Cases | Serial, ms | 2 workers, ms | 4 workers, ms | Paired wall-time reduction, 2 / 4 workers |
+|---|---:|---:|---:|---:|---:|
+| I400 | 28 | 72.76 | 49.49 | 33.71 | 36.8% / 54.6% |
+| I420 | 28 | 94.75 | 67.22 | 49.90 | 34.8% / 51.5% |
+| I444 | 28 | 112.01 | 79.17 | 56.92 | 31.7% / 45.3% |
+| All | 84 | 82.03 | 55.30 | 40.03 | 34.0% / 50.3% |
+
+Both widths improved every photographic case (0.38-2.07 megapixels), with
+median paired total CPU changes of +0.1% and +0.5%, respectively. Pitti
+ceiling I444 went from 282.81 ms to 212.37 ms and 177.84 ms. Pool setup
+plus join took a median 0.043 ms at either width, measured separately.
+All 84 cases and eight additional controls matched AVM at each width.
+
+The controls do not support an area-only cutoff. The 16x16 and 17x15
+controls never dispatched, the 96x80 high-detail I444 case was essentially
+flat, and a 160x106 restoration case improved with two workers but did not
+use a third or fourth. At 320x320, the uniform two-tile still gained from
+two workers but not four; the nonuniform four-tile still went from 7.73 ms
+to 4.99 ms and 3.19 ms. The 896x598 lossless Pastel remained near 71 ms at
+all widths. An initial macOS policy could use four workers for lossy photos
+in the measured size range, keep tiny/filter-light frames serial, and
+consider independent tiles or active filter work for smaller images. This
+experiment does not change CLI behavior or establish a universal cutoff.
+
+### Hosted macOS CLI
+
+The hosted CLI now uses [joined macOS dispatch](../../src/platform/macos/cli_execution.c)
+with four work lanes for GDF/restoration pictures from 375,000 pixels and
+two or four lanes for tiled pictures from 65,536 pixels. The tile threshold
+is an initial policy, not a measured crossover. Tiny and filter-light
+single-tile images stay serial. Diagnostics and `AV2H_DISABLE_THREADS=1`
+also select serial execution; the public API and no-libc builds are unchanged.
+
+The actual CLI ran the same 84 cases on the M4 Max, comparing its default
+against `AV2H_DISABLE_THREADS=1` with one warmup and three interleaved
+measured passes. These wall-clock times include startup and raw file I/O.
+
+| Format | Serial, ms | Automatic, ms | Median paired latency reduction |
+|---|---:|---:|---:|
+| I400 | 78.20 | 39.50 | 47.9% |
+| I420 | 98.36 | 54.81 | 47.6% |
+| I444 | 119.11 | 61.81 | 42.8% |
+| All | 87.40 | 44.84 | 46.2% |
+
+All 84 case medians improved (21.8-59.0%). Pitti ceiling I444 went from
+289.21 ms to 183.99 ms. The default CLI matched all 84 locked AVM outputs.

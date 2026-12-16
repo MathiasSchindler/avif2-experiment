@@ -3,6 +3,10 @@
 #include "shared/cli_common.h"
 #include "parallel_test.h"
 
+#if defined(__APPLE__)
+#include "platform/macos/cli_execution.h"
+#endif
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -61,11 +65,10 @@ static int results_equal(Av2hFrameDecodeResult left, Av2hFrameDecodeResult right
     return memcmp(&left, &right, sizeof(left)) == 0;
 }
 
-static void compare_image(const char *path, Av2hTestPool *pool) {
+static void compare_image(const char *path, Av2hCliDecodeOptions parallel_options) {
     Av2hOwnedMemory input = read_input(path);
     Av2hCliAllocator allocator = {NULL, allocate_image, release_image};
-    Av2hExecution execution = av2h_test_pool_execution(pool);
-    Av2hCliDecodeOptions options[2] = {{NULL, 0U, 0U}, {&execution, 0U, 0U}};
+    Av2hCliDecodeOptions options[2] = {{0}, parallel_options};
     Av2hCliImage images[2];
     Av2hStatus status[2];
     unsigned int copy;
@@ -86,6 +89,41 @@ static void compare_image(const char *path, Av2hTestPool *pool) {
         av2h_cli_image_release(&allocator, &images[copy]);
     free(input.memory);
 }
+
+#if defined(__APPLE__)
+static int check_dispatch_range(size_t begin, size_t end, unsigned int worker, void *argument) {
+    unsigned int *coverage = argument;
+    if (begin >= end || end > 17U || worker >= 4U)
+        return 1;
+    for (size_t i = begin; i < end; ++i)
+        ++coverage[i];
+    return begin == 5U ? 2 : 0;
+}
+
+static void test_macos_execution(void) {
+    Av2hFrameState frame = {.width = 16U, .height = 16U};
+    CHECK(av2h_cli_macos_execution(&frame) == NULL);
+    frame.width = 896U;
+    frame.height = 598U;
+    CHECK(av2h_cli_macos_execution(&frame) == NULL);
+    frame.gdf_mode = 1U;
+    const Av2hExecution *execution = av2h_cli_macos_execution(&frame);
+    CHECK(execution != NULL && execution->width == 4U);
+    if (execution != NULL && execution->width == 4U) {
+        unsigned int coverage[17] = {0};
+        CHECK(execution->parallel_for(execution->context, 17U, 5U, check_dispatch_range,
+                                      coverage) == 2);
+        for (size_t i = 0U; i < 17U; ++i)
+            CHECK(coverage[i] == 1U);
+    }
+    frame.width = frame.height = 320U;
+    frame.gdf_mode = 0U;
+    frame.tile_column_count = 2U;
+    frame.tile_row_count = 1U;
+    execution = av2h_cli_macos_execution(&frame);
+    CHECK(execution != NULL && execution->width == 2U);
+}
+#endif
 
 static void test_tile_reuse(const char *path, Av2hTestPool *pool) {
     Av2hOwnedMemory input = read_input(path);
@@ -374,10 +412,10 @@ int main(int argc, char **argv) {
         if (argc > 1) {
             int argument;
             for (argument = 1; argument < argc; ++argument)
-                compare_image(argv[argument], &pool);
+                compare_image(argv[argument], (Av2hCliDecodeOptions){.execution = &execution});
         } else {
             for (index = 0U; index < sizeof(paths) / sizeof(paths[0]); ++index)
-                compare_image(paths[index], &pool);
+                compare_image(paths[index], (Av2hCliDecodeOptions){.execution = &execution});
             test_tile_reuse(paths[0], &pool);
             test_tile_reuse(paths[1], &pool);
         }
@@ -385,6 +423,20 @@ int main(int argc, char **argv) {
                pool.workers_used, AV2H_TEST_NATIVE_THREADS);
         av2h_test_pool_destroy(&pool);
     }
+#if defined(__APPLE__)
+    {
+        Av2hCliDecodeOptions options = {.select_execution = av2h_cli_macos_execution};
+        test_macos_execution();
+        if (argc > 1) {
+            for (int argument = 1; argument < argc; ++argument)
+                compare_image(argv[argument], options);
+        } else {
+            for (size_t index = 0U; index < sizeof(paths) / sizeof(paths[0]); ++index)
+                compare_image(paths[index], options);
+            compare_image("tests/fixtures/pc-wiener-restoration.obu", options);
+        }
+    }
+#endif
     if (failures != 0) {
         fprintf(stderr, "%d parallel checks failed\n", failures);
         return 1;

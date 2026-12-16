@@ -135,6 +135,12 @@ endif
 
 HOST_SYSTEM := $(shell uname -s 2>/dev/null)
 HOST_ARCH := $(shell uname -m 2>/dev/null)
+POSIX_DECODER_SOURCES := src/platform/posix/decoder.c
+ifeq ($(HOST_SYSTEM),Darwin)
+MACOS_CLI_EXECUTION := src/platform/macos/cli_execution.c
+POSIX_DECODER_SOURCES += $(MACOS_CLI_EXECUTION)
+POSIX_DECODER_HEADERS := src/platform/macos/cli_execution.h
+endif
 RUNTIME_C_SOURCES := src/runtime/concurrency.c
 RUNTIME_ASM_SOURCES :=
 ifeq ($(HOST_SYSTEM),Linux)
@@ -276,11 +282,11 @@ $(NATIVE_BUILD_DIR)/obj/cli/%.o: %.c
 	@mkdir -p $(@D)
 	$(COMPILE_CC) $(FREESTANDING_CFLAGS) -MMD -MP -c $< -o $@
 
-$(NATIVE_DECODER): src/platform/posix/decoder.c $(NATIVE_CLI_OBJECTS) $(NATIVE_LIBRARY)
+$(NATIVE_DECODER): $(POSIX_DECODER_SOURCES) $(POSIX_DECODER_HEADERS) $(NATIVE_CLI_OBJECTS) $(NATIVE_LIBRARY)
 	@mkdir -p $(@D)
 	$(CC) $(PRODUCTION_WARNINGS) -fwrapv $(AUTO_VAR_INIT_HOST_CFLAGS) \
 		$(HOST_STACK_PROTECTOR_CFLAGS) -Wframe-larger-than=4096 -O2 \
-		-Iinclude -Isrc $< $(NATIVE_CLI_OBJECTS) $(NATIVE_LIBRARY) -o $@
+		-Iinclude -Isrc $(POSIX_DECODER_SOURCES) $(NATIVE_CLI_OBJECTS) $(NATIVE_LIBRARY) -o $@
 
 $(NATIVE_FREESTANDING_STAMP): $(NATIVE_OBJECTS) $(NATIVE_CLI_OBJECTS) scripts/check-undefined-symbols.sh
 	@mkdir -p $(@D)
@@ -672,10 +678,10 @@ $(HOST_BUILD_DIR)/cli-unit: tests/cli_unit.c $(HOST_CLI_OBJECTS) $(HOST_LIBRARY)
 	$(CC) $(HOST_CFLAGS) $< $(HOST_CLI_OBJECTS) $(HOST_LIBRARY) $(HOST_LDFLAGS) -o $@
 
 $(HOST_BUILD_DIR)/decode-parallel-unit: tests/decode_parallel_unit.c tests/parallel_test.h \
-		$(HOST_CLI_OBJECTS) $(HOST_LIBRARY)
+		$(MACOS_CLI_EXECUTION) $(POSIX_DECODER_HEADERS) $(HOST_CLI_OBJECTS) $(HOST_LIBRARY)
 	@mkdir -p $(@D)
 	$(CC) $(HOST_CFLAGS) $(if $(filter Darwin Linux,$(HOST_SYSTEM)),-pthread) $< \
-		$(HOST_CLI_OBJECTS) $(HOST_LIBRARY) $(HOST_LDFLAGS) -o $@
+		$(MACOS_CLI_EXECUTION) $(HOST_CLI_OBJECTS) $(HOST_LIBRARY) $(HOST_LDFLAGS) -o $@
 
 $(HOST_BUILD_DIR)/filter-unit: tests/filter_unit.c tests/parallel_test.h $(HOST_LIBRARY)
 	@mkdir -p $(@D)
@@ -710,9 +716,10 @@ $(LIBFUZZER_BIN): tests/public_decode_fuzz.c tests/parallel_test.h \
 		-Iinclude -Isrc tests/public_decode_fuzz.c $(CORE_SOURCES) $(CLI_SOURCES) \
 		-o $@
 
-$(HOST_DECODER): src/platform/posix/decoder.c $(HOST_CLI_OBJECTS) $(HOST_LIBRARY)
+$(HOST_DECODER): $(POSIX_DECODER_SOURCES) $(POSIX_DECODER_HEADERS) $(HOST_CLI_OBJECTS) $(HOST_LIBRARY)
 	@mkdir -p $(@D)
-	$(CC) $(HOST_PRODUCTION_CFLAGS) $< $(HOST_CLI_OBJECTS) $(HOST_LIBRARY) $(HOST_LDFLAGS) -o $@
+	$(CC) $(HOST_PRODUCTION_CFLAGS) $(POSIX_DECODER_SOURCES) $(HOST_CLI_OBJECTS) \
+		$(HOST_LIBRARY) $(HOST_LDFLAGS) -o $@
 
 $(HOST_ARTIFACT_TOOL): tools/av2heif_artifact.c $(HOST_LIBRARY)
 	@mkdir -p $(@D)

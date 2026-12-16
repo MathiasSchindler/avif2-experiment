@@ -64,14 +64,14 @@ static Av2hTestPool *fuzz_worker_pool(void) {
 static void fuzz_raw_obu(const uint8_t *data, size_t size,
                          const Av2hLimits *limits) {
     Av2hCliAllocator allocator = { NULL, fuzz_allocate, fuzz_release };
-    Av2hCliDecodeOptions serial_options = { NULL, 0U, 0U };
+    Av2hCliDecodeOptions serial_options = {0};
     Av2hCliImage serial_image;
     Av2hStatus serial_status = av2h_cli_decode_with_limits(
         (Av2hSpan){ data, size }, limits, &allocator, &serial_options,
         &serial_image);
     if (serial_status == AV2H_OK) {
         Av2hExecution execution = av2h_test_pool_execution(fuzz_worker_pool());
-        Av2hCliDecodeOptions parallel_options = { &execution, 0U, 0U };
+        Av2hCliDecodeOptions parallel_options = {.execution = &execution};
         Av2hCliImage parallel_image;
         Av2hStatus parallel_status = av2h_cli_decode_with_limits(
             (Av2hSpan){ data, size }, limits, &allocator, &parallel_options,
