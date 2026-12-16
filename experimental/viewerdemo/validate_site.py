@@ -125,6 +125,9 @@ def main() -> None:
                 raise RuntimeError(
                     f"non-increasing {format_id} series for {scene.get('id')}"
                 )
+            av2_sizes = [variant["bytes"] for variant in variants]
+            if max(min(av2_sizes), series[0]["bytes"]) >= min(max(av2_sizes), series[-1]["bytes"]):
+                raise RuntimeError(f"no shared bitrate range for {scene['id']} / {format_id}")
 
     intermediates = list(assets.glob("*.i420"))
     if intermediates:

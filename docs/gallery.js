@@ -1,6 +1,7 @@
 const elements = {
   status: document.querySelector("#runtime-status"),
   preset: document.querySelector("#preset-select"),
+  variantCount: document.querySelector("#variant-count"),
   gallery: document.querySelector("#gallery"),
   revision: document.querySelector("#revision"),
   dialog: document.querySelector("#detail-dialog"),
@@ -71,14 +72,14 @@ function planarToCanvas(planar, width, height, channelCount, chromaFormat) {
     const yRow = row * width;
     const uvRow = (chromaFormat === 2 ? row : Math.floor(row / 2)) * chromaWidth;
     for (let column = 0; column < width; column += 1) {
-      const y = planar[yRow + column] - 16;
+      const y = planar[yRow + column];
       const uv = uvRow + (chromaFormat === 2 ? column : Math.floor(column / 2));
       const cb = channelCount === 1 ? 0 : planar[uOffset + uv] - 128;
       const cr = channelCount === 1 ? 0 : planar[vOffset + uv] - 128;
       const target = (yRow + column) * 4;
-      rgba[target] = Math.max(0, Math.min(255, (298 * y + 409 * cr + 128) >> 8));
-      rgba[target + 1] = Math.max(0, Math.min(255, (298 * y - 100 * cb - 208 * cr + 128) >> 8));
-      rgba[target + 2] = Math.max(0, Math.min(255, (298 * y + 516 * cb + 128) >> 8));
+      rgba[target] = y + 1.5748 * cr;
+      rgba[target + 1] = y - 0.187324 * cb - 0.468124 * cr;
+      rgba[target + 2] = y + 1.8556 * cb;
       rgba[target + 3] = 255;
     }
   }
@@ -136,6 +137,31 @@ function variantForPreset(source) {
     variant.pixel_format === pixelFormat &&
     variant.qp === Number(qp)
   );
+}
+
+function installPresets() {
+  const keys = source => source.variants.map(variant =>
+    `${variant.preparation}|${variant.pixel_format}|${variant.qp}`
+  );
+  const previous = elements.preset.value;
+  const common = new Set(keys(manifest.sources[0]));
+  for (const source of manifest.sources.slice(1)) {
+    const available = new Set(keys(source));
+    for (const key of common) {
+      if (!available.has(key)) common.delete(key);
+    }
+  }
+  if (!common.size) throw new Error("Gallery sources do not share a preset.");
+  elements.preset.replaceChildren(...manifest.sources[0].variants.flatMap(variant => {
+    const key = `${variant.preparation}|${variant.pixel_format}|${variant.qp}`;
+    if (!common.has(key)) return [];
+    const option = document.createElement("option");
+    option.value = key;
+    option.textContent = formatVariant(variant);
+    return [option];
+  }));
+  if (common.has(previous)) elements.preset.value = previous;
+  elements.variantCount.textContent = `${manifest.variant_count} encoded variants`;
 }
 
 function fillVariants(select, source, selectedId) {
@@ -297,15 +323,16 @@ async function initialize() {
   try {
     const [manifestResponse, wasmResponse] = await Promise.all([
       fetch("reference/manifest.json", { cache: "no-cache" }),
-      fetch("decoder.wasm?v=20261215-edges", { cache: "no-cache" }),
+      fetch("decoder.wasm?v=20261216-wasm", { cache: "no-cache" }),
     ]);
     if (!manifestResponse.ok || !wasmResponse.ok) throw new Error("Gallery assets are unavailable.");
     manifest = await manifestResponse.json();
-    if (manifest.schema !== "av2h-reference-gallery-v1") {
+    if (manifest.schema !== "av2h-reference-gallery-v1" || !manifest.sources?.length) {
       throw new Error("Unsupported gallery manifest.");
     }
     const instance = await WebAssembly.instantiate(await wasmResponse.arrayBuffer(), {});
     wasm = instance.instance.exports;
+    installPresets();
     elements.gallery.replaceChildren(...manifest.sources.map(createCard));
     elements.revision.textContent = `AVM ${manifest.avm_revision.slice(0, 12)} · ${manifest.source_count} sources · ${manifest.variant_count} variants`;
     elements.status.textContent = `${manifest.source_count} images ready`;

@@ -1,0 +1,48 @@
+{
+  "schema_version": 1,
+  "avm_revision": "b400d743d006a907a6bbbb6a49b0d0cde5c873c9",
+  "avm_install": "avm-current",
+  "suites": [
+    {
+      "id": "gallery-high-effort-8bit",
+      "lock_file": "gallery-high-effort-reference-lock.json",
+      "preparation_ids": ["le896", "le1440"],
+      "baseline_pixel_format": "i420",
+      "baseline_qps": [96, 152],
+      "format_coverage": {
+        "preparation_ids": ["le896", "le1440"],
+        "pixel_formats": ["i400", "i444"],
+        "qps": [96, 152]
+      },
+      "spectrum": {
+        "source_id": "pastel-chalks",
+        "preparation_id": "le896",
+        "pixel_format": "i420",
+        "additional_qps": [0, 48, 208, 255]
+      },
+      "preserve_obus": true,
+      "encode_timeout_seconds": 3600,
+      "supplemental_outputs": {
+        "decoded_yuv_alias": false,
+        "decoded_png": false
+      },
+      "encoder": {
+        "codec": "av2",
+        "container": "obu",
+        "frames": 1,
+        "passes": 1,
+        "deadline": "good",
+        "cpu_used": 0,
+        "thread_policy": "2 fixed threads",
+        "threads": 2,
+        "parallel_jobs": 8,
+        "row_mt": true,
+        "bit_depth": 8,
+        "input_bit_depth": 8,
+        "rate_control": "q",
+        "test_decode": "fatal",
+        "profile_arguments": []
+      }
+    }
+  ]
+}

@@ -16,7 +16,7 @@ DEFAULT_SITE = ROOT / "docs"
 
 
 def default_encoder() -> Path:
-    directory = ROOT / "build" / "reference" / "avm"
+    directory = ROOT / "build" / "reference" / "avm-current"
     names = (
         ("avmenc.exe", "avmenc")
         if os.name == "nt"

@@ -25,17 +25,32 @@ make wasm
 ```
 
 This rebuilds the interface and decoder, then validates the existing OBU and
-reference assets. Regenerate the complete asset series explicitly with:
+reference assets. Regenerate the AV2 series with current AVM's slowest built-in good-quality
+preset (`--good --cpu-used=0`). Encode in a staging directory to preserve
+the checked-in JPEG, WebP, and AVIF baseline bytes:
 
 ```sh
-make wasm VIEWER_BUILD_ARGS=
+make reference-avm-current
+python3 experimental/viewerdemo/generate_assets.py \
+  --av2-only docs/assets --output build/viewer-refresh/assets --jobs 5 --resume
+python3 experimental/viewerdemo/compare_decoders.py \
+  --assets build/viewer-refresh/assets --output build/viewer-refresh/parity
 ```
 
-Asset regeneration requires FFmpeg, ImageMagick, and the pinned AVM encoder.
-Resume an interrupted asset build without re-encoding completed files:
+Staging needs FFmpeg and the matching AVM build. Full baseline regeneration
+also needs ImageMagick. `--resume` checks the staged encoder and source
+identity before reusing completed AV2 files. Do not publish a partial series.
+To rebuild both pages, also generate and stage the
+[high-effort gallery](../../images/README.md#browser-gallery). Before
+replacing published assets, validate the staged site and exact browser
+output against AVM:
 
 ```sh
-make wasm VIEWER_BUILD_ARGS=--resume-assets
+cp docs/index.html docs/viewer.css docs/viewer.js build/viewer-refresh/
+cp docs/decoder.wasm build/viewer-refresh/
+python3 experimental/viewerdemo/validate_site.py build/viewer-refresh
+node experimental/viewerdemo/verify_web_streams.js \
+  build/viewer-refresh build/viewer-refresh/parity/report.json build/viewer-refresh/reference
 ```
 
 The same commands work on macOS, Linux, and Windows. Use `--clang`, `--wasm-ld`

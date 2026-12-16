@@ -30,7 +30,7 @@ EXPECTED_DECODER_SHA256 = (
 )
 
 
-def run(command: list[str]) -> str:
+def run(command: list[str], timeout: int | None = None) -> str:
     completed = subprocess.run(
         command,
         cwd=REPOSITORY_ROOT,
@@ -38,6 +38,7 @@ def run(command: list[str]) -> str:
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         text=True,
+        timeout=timeout,
     )
     if completed.returncode != 0:
         raise RuntimeError(
@@ -369,7 +370,7 @@ def generate_case(
             qp,
             threads,
         )
-        run(encode)
+        run(encode, timeout=suite.get("encode_timeout_seconds"))
         obu_ledger = reference_obu_ledger(obu, suite.get("preserve_obus", False))
         decode = decode_command(decoder, obu, decoded)
         run(decode)

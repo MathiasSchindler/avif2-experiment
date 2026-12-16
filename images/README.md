@@ -480,6 +480,29 @@ the aggregate manifest consumed by `docs/gallery.html`. The published OBU
 payload is 4.91 MiB; decoded planes and PNG previews are not duplicated because
 the gallery renders the streams through `docs/decoder.wasm`.
 
+To stage the full high-effort refresh from current AVM, generate the
+[gallery recipe](recipes/encodings-gallery.json) separately from the
+established decoder reference suites:
+
+```sh
+make reference-avm-current
+python3 tools/generate_image_references.py \
+  --recipe images/recipes/encodings-gallery.json --jobs 7 --resume
+python3 tools/verify_image_references.py \
+  --recipe images/recipes/encodings-gallery.json --require-files \
+  --decoder build/native/av2heif-decoder
+python3 tools/publish_reference_gallery.py \
+  --lock images/recipes/gallery-high-effort-reference-lock.json \
+  --output build/viewer-refresh/reference
+```
+
+The high-effort recipe has 12 shared views (both sizes, QP 96 and 152,
+I400/I420/I444) for each of the 14 sources, plus four Pastel Chalks spectrum
+variants. It uses `--good --cpu-used=0` with default still-picture coding tools.
+The gallery derives its available presets from the published manifest. Keep
+the existing gallery in place until the complete new bundle and Wasm pixel
+parity have passed.
+
 ## Licensing
 
 The repository root CC0 dedication does not apply to these photographs or to

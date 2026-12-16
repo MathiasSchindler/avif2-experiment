@@ -43,8 +43,8 @@ def display_name(source_id: str) -> str:
     return " ".join(word.capitalize() for word in source_id.split("-"))
 
 
-def publish(output: Path) -> None:
-    lock = json.loads(LOCK_PATH.read_text(encoding="utf-8"))
+def publish(output: Path, lock_path: Path = LOCK_PATH) -> None:
+    lock = json.loads(lock_path.read_text(encoding="utf-8"))
     references = lock["references"]
     by_source: dict[str, list[dict[str, object]]] = defaultdict(list)
 
@@ -124,6 +124,7 @@ def publish(output: Path) -> None:
         manifest = {
             "schema": "av2h-reference-gallery-v1",
             "avm_revision": lock["avm"]["revision"],
+            "encoder": lock["avm"],
             "source_count": len(sources),
             "variant_count": len(references),
             "sources": sources,
@@ -146,10 +147,11 @@ def publish(output: Path) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)
+    parser.add_argument("--lock", type=Path, default=LOCK_PATH)
     arguments = parser.parse_args()
     output = arguments.output.resolve()
     output.parent.mkdir(parents=True, exist_ok=True)
-    publish(output)
+    publish(output, arguments.lock)
 
 
 if __name__ == "__main__":

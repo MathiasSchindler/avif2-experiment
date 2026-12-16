@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import concurrent.futures
+import hashlib
 import json
 import os
 import shutil
@@ -19,7 +20,7 @@ DEFAULT_LOCAL = ROOT / "build" / (
     "windows-x86_64/av2heif-decoder.exe"
     if os.name == "nt" else "native/av2heif-decoder"
 )
-DEFAULT_AVM = ROOT / "build" / "reference" / "avm" / (
+DEFAULT_AVM = ROOT / "build" / "reference" / "avm-current" / (
     "avmdec.exe" if os.name == "nt" else "avmdec"
 )
 DEFAULT_OUTPUT = ROOT / "build" / "viewerdemo-parity"
@@ -136,6 +137,7 @@ def process_variant(
     avm_bytes = avm_output.read_bytes()
     record["local_size"] = len(local_bytes)
     record["avm_size"] = len(avm_bytes)
+    record["decoded_sha256"] = hashlib.sha256(avm_bytes).hexdigest()
     record["expected_size"] = expected_size
     if len(local_bytes) != expected_size or len(avm_bytes) != expected_size:
         record["result"] = "output_size_mismatch"
@@ -207,6 +209,8 @@ def main() -> None:
     report_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     print(f"Summary: {json.dumps(counts, sort_keys=True)}")
     print(f"Report: {report_path}")
+    if counts.get("exact") != len(work):
+        raise SystemExit("viewer AV2 files did not all match AVM")
 
 
 if __name__ == "__main__":

@@ -20,6 +20,8 @@ DEFAULT_SOURCE = DEMO / "source" / "palacio-pitti-2000.jpg"
 DEFAULT_OUTPUT = ROOT / "docs" / "assets"
 QP_VALUES = (0, 4, *range(8, 217, 8), *range(220, 253, 4))
 OUTPUT_SIZE = 960
+AV2_CPU_USED = 0
+AV2_THREADS = 2
 ACTIVE_PROCESSES: set[subprocess.Popen[str]] = set()
 ACTIVE_PROCESSES_LOCK = threading.Lock()
 
@@ -80,7 +82,7 @@ SCENES = (
 
 
 def default_encoder() -> Path:
-    directory = ROOT / "build" / "reference" / "avm"
+    directory = ROOT / "build" / "reference" / "avm-current"
     names = (
         ("avmenc.exe", "avmenc")
         if os.name == "nt"
@@ -98,12 +100,14 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--source", type=Path, default=DEFAULT_SOURCE)
     parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)
     parser.add_argument("--encoder", type=Path, default=default_encoder())
+    parser.add_argument("--av2-only", type=Path, metavar="BASELINE_ASSETS",
+                        help="Copy verified non-AV2 assets from this directory.")
     parser.add_argument(
         "--jobs", type=int, default=min(4, os.cpu_count() or 1)
     )
     parser.add_argument(
         "--resume", action="store_true",
-        help="Reuse nonempty encoded files already present in the output directory.",
+        help="Reuse completed AV2 files from a matching staged encode.",
     )
     return parser.parse_args()
 
@@ -127,7 +131,12 @@ def run(command: list[str]) -> None:
     with ACTIVE_PROCESSES_LOCK:
         ACTIVE_PROCESSES.add(process)
     try:
-        _, stderr = process.communicate()
+        try:
+            _, stderr = process.communicate(timeout=3600)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.communicate()
+            raise
     finally:
         with ACTIVE_PROCESSES_LOCK:
             ACTIVE_PROCESSES.discard(process)
@@ -291,8 +300,9 @@ def encode_variant(
                     "--passes=1",
                     "--limit=1",
                     "--good",
-                    "--cpu-used=9",
-                    "--threads=1",
+                    f"--cpu-used={AV2_CPU_USED}",
+                    f"--threads={AV2_THREADS}",
+                    "--row-mt=1",
                     "--profile=0",
                     f"--width={OUTPUT_SIZE}",
                     f"--height={OUTPUT_SIZE}",
@@ -336,10 +346,29 @@ def main() -> None:
         raise RuntimeError(f"missing source image: {source}")
     ffmpeg = require_tool("ffmpeg")
     ffprobe = require_tool("ffprobe")
-    magick = require_tool("magick")
+    magick = require_tool("magick") if args.av2_only is None else None
     encoder = require_tool(args.encoder)
+    revision = Path(encoder).with_name("oracle-revision.txt").read_text().strip()
+    source_hash = sha256(source)
     source_width, source_height = dimensions(ffprobe, source)
     output.mkdir(parents=True, exist_ok=True)
+    original = None
+    if args.av2_only is not None:
+        if args.av2_only.resolve() == output:
+            raise RuntimeError("stage AV2-only output outside the published asset directory")
+        original = json.loads((args.av2_only / "manifest.json").read_text(encoding="utf-8"))
+        if original["source"]["sha256"] != source_hash:
+            raise RuntimeError("comparison source differs from the existing baseline source")
+    encode_identity = {
+        "revision": revision, "sha256": sha256(Path(encoder)), "cpu_used": AV2_CPU_USED,
+        "threads": AV2_THREADS, "row_mt": True, "source_sha256": source_hash,
+        "script_sha256": sha256(Path(__file__)),
+    }
+    identity_path = output / ".av2-encode.json"
+    if args.resume and any(output.glob("*.obu")):
+        if not identity_path.is_file() or json.loads(identity_path.read_text()) != encode_identity:
+            raise RuntimeError("cannot resume OBUs from a different source, encoder, or recipe")
+    identity_path.write_text(json.dumps(encode_identity, indent=2) + "\n")
 
     scene_records = []
     for scene in SCENES:
@@ -368,28 +397,27 @@ def main() -> None:
                         job.cancel()
                     terminate_active_processes()
                     raise
-            make_reference_source(ffmpeg, source_i420, source_png)
-            baselines = []
-            for baseline_format in BASELINE_FORMATS:
-                for quality in baseline_format["qualities"]:
-                    baseline = {
-                        **baseline_format,
-                        "id": f"{baseline_format['id']}-q{quality:02d}",
-                        "quality": quality,
-                        "setting": (
-                            f"quality {quality} / "
-                            f"{baseline_format['setting_suffix']}"
-                        ),
-                    }
-                    target = output / (
-                        f"{scene_id}-{baseline['id']}."
-                        f"{baseline['extension']}"
-                    )
-                    baselines.append(
-                        encode_baseline(
-                            magick, source_png, target, baseline, args.resume
-                        )
-                    )
+            if original is not None:
+                old_scene = next(item for item in original["scenes"] if item["id"] == scene_id)
+                baselines = old_scene["baselines"]
+                for baseline in baselines:
+                    path = args.av2_only / baseline["file"]
+                    if path.stat().st_size != baseline["bytes"] or sha256(path) != baseline["sha256"]:
+                        raise RuntimeError(f"comparison baseline differs from manifest: {path}")
+                    shutil.copyfile(path, output / path.name)
+            else:
+                make_reference_source(ffmpeg, source_i420, source_png)
+                baselines = []
+                for baseline_format in BASELINE_FORMATS:
+                    for quality in baseline_format["qualities"]:
+                        baseline = {
+                            **baseline_format,
+                            "id": f"{baseline_format['id']}-q{quality:02d}",
+                            "quality": quality,
+                            "setting": f"quality {quality} / {baseline_format['setting_suffix']}",
+                        }
+                        target = output / f"{scene_id}-{baseline['id']}.{baseline['extension']}"
+                        baselines.append(encode_baseline(magick, source_png, target, baseline, args.resume))
         finally:
             source_i420.unlink(missing_ok=True)
             source_png.unlink(missing_ok=True)
@@ -432,7 +460,7 @@ def main() -> None:
                 "width": source_width,
                 "height": source_height,
             },
-            "sha256": sha256(source),
+            "sha256": source_hash,
             "changes": (
                 "Scaled, cropped, rotated, converted to I420, and encoded "
                 "as AV2, JPEG, WebP, and AVIF."
@@ -441,13 +469,17 @@ def main() -> None:
         "encoder": {
             "codec": "AV2",
             "implementation": "AVM",
-            "cpu_used": 9,
+            "avm_revision": revision,
+            "avmenc_sha256": encode_identity["sha256"],
+            "cpu_used": AV2_CPU_USED,
+            "threads": AV2_THREADS,
+            "row_mt": True,
             "profile": 0,
             "bit_depth": 8,
             "pixel_format": "I420",
             "qp_values": list(QP_VALUES),
         },
-        "baseline_encoder": {
+        "baseline_encoder": original["baseline_encoder"] if original is not None else {
             "implementation": "ImageMagick",
             "qualities": {
                 baseline_format["id"]: list(baseline_format["qualities"])
