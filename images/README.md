@@ -271,10 +271,11 @@ host. This is measured local reproducibility, not yet a cross-platform claim.
 ### Current prepared-image corpus
 
 The `current-prepared-8bit` research suite pins upstream AVM `main` at
-`a2354de79c2827628a7bedf80932dbd5433ae47f` (15 December 2026) in
+`b400d743d006a907a6bbbb6a49b0d0cde5c873c9` (resolved 16 December 2026) in
 [`recipes/encodings-current.json`](recipes/encodings-current.json). It
 adds 84 raw AV2 still streams: I400, I420, and I444 at QP 152 for each of the
-28 preparations, using the encoder's default coding tools at `cpu-used=9`.
+28 preparations, using the encoder's default still-picture coding tools at
+`cpu-used=9` rather than the legacy limited-tool recipe.
 The original OBU bytes are kept, along with AVM-decoded planes and a manifest
 per case. The [suite lock](recipes/current-prepared-reference-lock.json)
 records their hashes and the exact encoder and decoder binary hashes.
@@ -294,7 +295,7 @@ node tools/validate_image_references_wasm.js docs/decoder.wasm \
 ```
 
 The media are ignored by Git and written under
-`reference/avm-a2354de79c2827628a7bedf80932dbd5433ae47f/current-prepared-8bit/`.
+`reference/avm-b400d743d006a907a6bbbb6a49b0d0cde5c873c9/current-prepared-8bit/`.
 The separate pin does not replace the AVM v1.0.0 baseline or claim AVIF2
 conformance. It can be refreshed when newer encodes give better coverage.
 

@@ -2,16 +2,16 @@
   "schema_version": 1,
   "generated_by": "tools/generate_image_references.py",
   "avm": {
-    "revision": "a2354de79c2827628a7bedf80932dbd5433ae47f",
-    "encoder_sha256": "81a767757e70b01f52e14fe7848dddc088b2e313242219b2e2b245fb93ecd8e2",
-    "decoder_sha256": "886896663092edd47f02dfff1d8e9789dae06715e0dda21edde37f5d68572310"
+    "revision": "b400d743d006a907a6bbbb6a49b0d0cde5c873c9",
+    "encoder_sha256": "031ada9a11c4ab7d6804ba41c15d383c6c9923616c20c2ad322c7c459dab1689",
+    "decoder_sha256": "ab0205a8932097cd6815152a71b1a241abf28ad026ecc7d16082a46662a2f92e"
   },
   "encoder_threads": 4,
   "generation_jobs": 6,
   "references": [
     {
-      "manifest": "reference/avm-a2354de79c2827628a7bedf80932dbd5433ae47f/current-prepared-8bit/baya-weaver-le1440-i400-qp152/manifest.json",
-      "manifest_sha256": "ba921c2bb346e24f33f432d91c5500c276202f623277f7fcc5fd6a3a4384c6d5",
+      "manifest": "reference/avm-b400d743d006a907a6bbbb6a49b0d0cde5c873c9/current-prepared-8bit/baya-weaver-le1440-i400-qp152/manifest.json",
+      "manifest_sha256": "c72747eb3a2cfe61364806deb4d41718cda1d094ed2be59ac23fb973e6669adc",
       "case_id": "baya-weaver-le1440-i400-qp152",
       "suite_id": "current-prepared-8bit",
       "source_id": "baya-weaver",
@@ -36,8 +36,8 @@
       }
     },
     {
-      "manifest": "reference/avm-a2354de79c2827628a7bedf80932dbd5433ae47f/current-prepared-8bit/baya-weaver-le1440-i420-qp152/manifest.json",
-      "manifest_sha256": "af6ec2eb1f28fdc9e9d45571b8b3408b292e72e513ec323b20e8547ac269a85f",
+      "manifest": "reference/avm-b400d743d006a907a6bbbb6a49b0d0cde5c873c9/current-prepared-8bit/baya-weaver-le1440-i420-qp152/manifest.json",
+      "manifest_sha256": "4c7a1a6b7450ff5ecc47ae9c4a34a39792566f203971ac7bd13b49d26ad55a6c",
       "case_id": "baya-weaver-le1440-i420-qp152",
       "suite_id": "current-prepared-8bit",
       "source_id": "baya-weaver",
@@ -62,8 +62,8 @@
       }
     },
     {
-      "manifest": "reference/avm-a2354de79c2827628a7bedf80932dbd5433ae47f/current-prepared-8bit/baya-weaver-le1440-i444-qp152/manifest.json",
-      "manifest_sha256": "64e2eed4335ed6ebcee54a967ef501fbe76b82c8e785d4ad3631c0f9d795a51a",
+      "manifest": "reference/avm-b400d743d006a907a6bbbb6a49b0d0cde5c873c9/current-prepared-8bit/baya-weaver-le1440-i444-qp152/manifest.json",
+      "manifest_sha256": "aab67c45d66fd8b64105602022656207c7eedb719014948dff68f684525e8aa2",
       "case_id": "baya-weaver-le1440-i444-qp152",
       "suite_id": "current-prepared-8bit",
       "source_id": "baya-weaver",
@@ -88,8 +88,8 @@
       }
     },
     {
-      "manifest": "reference/avm-a2354de79c2827628a7bedf80932dbd5433ae47f/current-prepared-8bit/baya-weaver-le896-i400-qp152/manifest.json",
-      "manifest_sha256": "6ba9e3547820948bf1fe3ccd339a35ceff5bf6b2f8014d4a5665142d3684c46a",
+      "manifest": "reference/avm-b400d743d006a907a6bbbb6a49b0d0cde5c873c9/current-prepared-8bit/baya-weaver-le896-i400-qp152/manifest.json",
+      "manifest_sha256": "1f86b47ac590f49829104c6777de84b1523f5023d32fa7147d407c25a9fd30a9",
       "case_id": "baya-weaver-le896-i400-qp152",
       "suite_id": "current-prepared-8bit",
       "source_id": "baya-weaver",
@@ -114,8 +114,8 @@
       }
     },
     {
-      "manifest": "reference/avm-a2354de79c2827628a7bedf80932dbd5433ae47f/current-prepared-8bit/baya-weaver-le896-i420-qp152/manifest.json",
-      "manifest_sha256": "579f99f5300b975c31bc858a0cc9d00e297c922684188260da7a41d638154897",
+      "manifest": "reference/avm-b400d743d006a907a6bbbb6a49b0d0cde5c873c9/current-prepared-8bit/baya-weaver-le896-i420-qp152/manifest.json",
+      "manifest_sha256": "742c84a4c1cb9b86fe3a25a90aeae6c59413949f80437e9d724958dc6e8c9a18",
       "case_id": "baya-weaver-le896-i420-qp152",
       "suite_id": "current-prepared-8bit",
       "source_id": "baya-weaver",
@@ -140,8 +140,8 @@
       }
     },
     {
-      "manifest": "reference/avm-a2354de79c2827628a7bedf80932dbd5433ae47f/current-prepared-8bit/baya-weaver-le896-i444-qp152/manifest.json",
-      "manifest_sha256": "71414eb3f0a0164c99ab050de4955293ecdc7c68d993832d14509178a86f68ee",
+      "manifest": "reference/avm-b400d743d006a907a6bbbb6a49b0d0cde5c873c9/current-prepared-8bit/baya-weaver-le896-i444-qp152/manifest.json",
+      "manifest_sha256": "2c789b434157b71dae61f78cce7a5c278f5d3c61222eddcb3fd08c7af961ebf7",
       "case_id": "baya-weaver-le896-i444-qp152",
       "suite_id": "current-prepared-8bit",
       "source_id": "baya-weaver",
@@ -166,8 +166,8 @@
       }
     },
     {
-      "manifest": "reference/avm-a2354de79c2827628a7bedf80932dbd5433ae47f/current-prepared-8bit/chinnathurai-church-le1440-i400-qp152/manifest.json",
-      "manifest_sha256": "08e418f5c77c34dda20f88b934db7b56b7197f1bee15421965e28deae7d352bf",
+      "manifest": "reference/avm-b400d743d006a907a6bbbb6a49b0d0cde5c873c9/current-prepared-8bit/chinnathurai-church-le1440-i400-qp152/manifest.json",
+      "manifest_sha256": "7fb9852ae38382c7eac7c98351993789e4197fa599b7574d312a2ef633271783",
       "case_id": "chinnathurai-church-le1440-i400-qp152",
       "suite_id": "current-prepared-8bit",
       "source_id": "chinnathurai-church",
@@ -192,8 +192,8 @@
       }
     },
     {
-      "manifest": "reference/avm-a2354de79c2827628a7bedf80932dbd5433ae47f/current-prepared-8bit/chinnathurai-church-le1440-i420-qp152/manifest.json",
-      "manifest_sha256": "a3875422555048458e221d236951480084f1491e4f9c3bff07221c60e76bf47d",
+      "manifest": "reference/avm-b400d743d006a907a6bbbb6a49b0d0cde5c873c9/current-prepared-8bit/chinnathurai-church-le1440-i420-qp152/manifest.json",
+      "manifest_sha256": "1ebababc183e81eb250393dd3869189d789ff6c54092b0797a1a02930808b148",
       "case_id": "chinnathurai-church-le1440-i420-qp152",
       "suite_id": "current-prepared-8bit",
       "source_id": "chinnathurai-church",
@@ -218,8 +218,8 @@
       }
     },
     {
-      "manifest": "reference/avm-a2354de79c2827628a7bedf80932dbd5433ae47f/current-prepared-8bit/chinnathurai-church-le1440-i444-qp152/manifest.json",
-      "manifest_sha256": "6938b607e299044a3501c249fad36f75ed6554c26627a274b728e1c6d271334e",
+      "manifest": "reference/avm-b400d743d006a907a6bbbb6a49b0d0cde5c873c9/current-prepared-8bit/chinnathurai-church-le1440-i444-qp152/manifest.json",
+      "manifest_sha256": "18d2274862e904d9a3dd30072b1a5f8380a5d1b7f08c6b0a165555b420c57611",
       "case_id": "chinnathurai-church-le1440-i444-qp152",
       "suite_id": "current-prepared-8bit",
       "source_id": "chinnathurai-church",
@@ -244,8 +244,8 @@
       }
     },
     {
-      "manifest": "reference/avm-a2354de79c2827628a7bedf80932dbd5433ae47f/current-prepared-8bit/chinnathurai-church-le896-i400-qp152/manifest.json",
-      "manifest_sha256": "ddc84209a68837723f2f7aa6d31d34a5b1a6b50ea886b7438215f6adaf5b7a24",
+      "manifest": "reference/avm-b400d743d006a907a6bbbb6a49b0d0cde5c873c9/current-prepared-8bit/chinnathurai-church-le896-i400-qp152/manifest.json",
+      "manifest_sha256": "abf4d1e4f3d8e235e9ef1fc75657da86da98606c6f08b2666195ceed34719265",
       "case_id": "chinnathurai-church-le896-i400-qp152",
       "suite_id": "current-prepared-8bit",
       "source_id": "chinnathurai-church",
@@ -270,8 +270,8 @@
       }
     },
     {
-      "manifest": "reference/avm-a2354de79c2827628a7bedf80932dbd5433ae47f/current-prepared-8bit/chinnathurai-church-le896-i420-qp152/manifest.json",
-      "manifest_sha256": "850480a3b63023cb082486643c7986866a252f05004dc1637054c938b95d399d",
+      "manifest": "reference/avm-b400d743d006a907a6bbbb6a49b0d0cde5c873c9/current-prepared-8bit/chinnathurai-church-le896-i420-qp152/manifest.json",
+      "manifest_sha256": "4b92bbe3228ca7a1dc2f495b2785b0f3ae78276240010ea61e512d683bf9be48",
       "case_id": "chinnathurai-church-le896-i420-qp152",
       "suite_id": "current-prepared-8bit",
       "source_id": "chinnathurai-church",
@@ -296,8 +296,8 @@
       }
     },
     {
-      "manifest": "reference/avm-a2354de79c2827628a7bedf80932dbd5433ae47f/current-prepared-8bit/chinnathurai-church-le896-i444-qp152/manifest.json",
-      "manifest_sha256": "f365c90acc42a5368d5f1a3fe6ab03868278e67cca88fb3316a0f5e11c22fa50",
+      "manifest": "reference/avm-b400d743d006a907a6bbbb6a49b0d0cde5c873c9/current-prepared-8bit/chinnathurai-church-le896-i444-qp152/manifest.json",
+      "manifest_sha256": "b83ee79daaaa1864f2ca0e7d2c06db82b836c5310839ebb1500b9404b1a6298b",
       "case_id": "chinnathurai-church-le896-i444-qp152",
       "suite_id": "current-prepared-8bit",
       "source_id": "chinnathurai-church",
@@ -322,8 +322,8 @@
       }
     },
     {
-      "manifest": "reference/avm-a2354de79c2827628a7bedf80932dbd5433ae47f/current-prepared-8bit/elbrus-milky-way-le1440-i400-qp152/manifest.json",
-      "manifest_sha256": "5f0d6c0d24423c4f85f6a666f4b69b00d70102c4b0e903feace6d2779787b5a3",
+      "manifest": "reference/avm-b400d743d006a907a6bbbb6a49b0d0cde5c873c9/current-prepared-8bit/elbrus-milky-way-le1440-i400-qp152/manifest.json",
+      "manifest_sha256": "2c6186dfc94ff5c30cc452c00d925435e2afcae32aeab30b1d3a1558abea7520",
       "case_id": "elbrus-milky-way-le1440-i400-qp152",
       "suite_id": "current-prepared-8bit",
       "source_id": "elbrus-milky-way",
@@ -348,8 +348,8 @@
       }
     },
     {
-      "manifest": "reference/avm-a2354de79c2827628a7bedf80932dbd5433ae47f/current-prepared-8bit/elbrus-milky-way-le1440-i420-qp152/manifest.json",
-      "manifest_sha256": "25b73d8e5dd7908d91b08fbe7e412391423e3c6f17f60b58c6ccefbbc1035fcf",
+      "manifest": "reference/avm-b400d743d006a907a6bbbb6a49b0d0cde5c873c9/current-prepared-8bit/elbrus-milky-way-le1440-i420-qp152/manifest.json",
+      "manifest_sha256": "a7324f167c68cafc3a5f9f8b0982737bccca5949db43d1690a01c5e8d99c77e1",
       "case_id": "elbrus-milky-way-le1440-i420-qp152",
       "suite_id": "current-prepared-8bit",
       "source_id": "elbrus-milky-way",
@@ -374,8 +374,8 @@
       }
     },
     {
-      "manifest": "reference/avm-a2354de79c2827628a7bedf80932dbd5433ae47f/current-prepared-8bit/elbrus-milky-way-le1440-i444-qp152/manifest.json",
-      "manifest_sha256": "90a7ac084aa4d461e22b7e55c2ebc702e1d0e30141bd33a5eee5110f640286ba",
+      "manifest": "reference/avm-b400d743d006a907a6bbbb6a49b0d0cde5c873c9/current-prepared-8bit/elbrus-milky-way-le1440-i444-qp152/manifest.json",
+      "manifest_sha256": "4cbf0bb2b58d6808e5bd9685489f4ec5389ac6db301a22ef40745907ada0005a",
       "case_id": "elbrus-milky-way-le1440-i444-qp152",
       "suite_id": "current-prepared-8bit",
       "source_id": "elbrus-milky-way",
@@ -400,8 +400,8 @@
       }
     },
     {
-      "manifest": "reference/avm-a2354de79c2827628a7bedf80932dbd5433ae47f/current-prepared-8bit/elbrus-milky-way-le896-i400-qp152/manifest.json",
-      "manifest_sha256": "a15bf5bc5665a43a60ad3bd5f8d2987580b5bde59002402b252f41d3d0e1579d",
+      "manifest": "reference/avm-b400d743d006a907a6bbbb6a49b0d0cde5c873c9/current-prepared-8bit/elbrus-milky-way-le896-i400-qp152/manifest.json",
+      "manifest_sha256": "5280f7df376d6438ba42243432775d76c93ca49a51bb147ef77eaa5165e55f47",
       "case_id": "elbrus-milky-way-le896-i400-qp152",
       "suite_id": "current-prepared-8bit",
       "source_id": "elbrus-milky-way",
@@ -426,8 +426,8 @@
       }
     },
     {
-      "manifest": "reference/avm-a2354de79c2827628a7bedf80932dbd5433ae47f/current-prepared-8bit/elbrus-milky-way-le896-i420-qp152/manifest.json",
-      "manifest_sha256": "3159d1a57388942bd7ccad8befabe03fb5592f76fb121bd6c55490c36d9cbd22",
+      "manifest": "reference/avm-b400d743d006a907a6bbbb6a49b0d0cde5c873c9/current-prepared-8bit/elbrus-milky-way-le896-i420-qp152/manifest.json",
+      "manifest_sha256": "de4a7d71a3d409d6bd435f31127e305f7000a2a5db6fcbc6dfe0ac3c6fd2c499",
       "case_id": "elbrus-milky-way-le896-i420-qp152",
       "suite_id": "current-prepared-8bit",
       "source_id": "elbrus-milky-way",
@@ -452,8 +452,8 @@
       }
     },
     {
-      "manifest": "reference/avm-a2354de79c2827628a7bedf80932dbd5433ae47f/current-prepared-8bit/elbrus-milky-way-le896-i444-qp152/manifest.json",
-      "manifest_sha256": "c7a7b43efb0328da4adc3e75f00582584ab9d451b17a8728a61ec53f58db7468",
+      "manifest": "reference/avm-b400d743d006a907a6bbbb6a49b0d0cde5c873c9/current-prepared-8bit/elbrus-milky-way-le896-i444-qp152/manifest.json",
+      "manifest_sha256": "3e662066ee39557f890fb7edc9017dd3f0e27d0c5c7f78dd288a6ebf80c2c561",
       "case_id": "elbrus-milky-way-le896-i444-qp152",
       "suite_id": "current-prepared-8bit",
       "source_id": "elbrus-milky-way",
@@ -478,8 +478,8 @@
       }
     },
     {
-      "manifest": "reference/avm-a2354de79c2827628a7bedf80932dbd5433ae47f/current-prepared-8bit/emerald-swift-le1440-i400-qp152/manifest.json",
-      "manifest_sha256": "958a2e31205c54820670358e4f1fd806174a9348e9657326af57dc921d8f9c58",
+      "manifest": "reference/avm-b400d743d006a907a6bbbb6a49b0d0cde5c873c9/current-prepared-8bit/emerald-swift-le1440-i400-qp152/manifest.json",
+      "manifest_sha256": "4dec94ec1ba2df21321e97bcd264bd8833b0b43a6b45ba68541a5829041a0740",
       "case_id": "emerald-swift-le1440-i400-qp152",
       "suite_id": "current-prepared-8bit",
       "source_id": "emerald-swift",
@@ -504,8 +504,8 @@
       }
     },
     {
-      "manifest": "reference/avm-a2354de79c2827628a7bedf80932dbd5433ae47f/current-prepared-8bit/emerald-swift-le1440-i420-qp152/manifest.json",
-      "manifest_sha256": "d3a5c161b7dfcab7a68b2fd10d2202f00969e2f10df5c5cdd4feaeb7488de5f5",
+      "manifest": "reference/avm-b400d743d006a907a6bbbb6a49b0d0cde5c873c9/current-prepared-8bit/emerald-swift-le1440-i420-qp152/manifest.json",
+      "manifest_sha256": "1ef1eec5d0ffc4ddc56f6bad8fd1dd3393a9256535465ce88eae35ca93d25c48",
       "case_id": "emerald-swift-le1440-i420-qp152",
       "suite_id": "current-prepared-8bit",
       "source_id": "emerald-swift",
@@ -530,8 +530,8 @@
       }
     },
     {
-      "manifest": "reference/avm-a2354de79c2827628a7bedf80932dbd5433ae47f/current-prepared-8bit/emerald-swift-le1440-i444-qp152/manifest.json",
-      "manifest_sha256": "4b1154f70de51b75c0aa97a757fe782856d92827cfadda966e3117acb870f02d",
+      "manifest": "reference/avm-b400d743d006a907a6bbbb6a49b0d0cde5c873c9/current-prepared-8bit/emerald-swift-le1440-i444-qp152/manifest.json",
+      "manifest_sha256": "5878f648f3126227f8da1ae624b74bcfc5ecacd35be121a6f11167360781da17",
       "case_id": "emerald-swift-le1440-i444-qp152",
       "suite_id": "current-prepared-8bit",
       "source_id": "emerald-swift",
@@ -556,8 +556,8 @@
       }
     },
     {
-      "manifest": "reference/avm-a2354de79c2827628a7bedf80932dbd5433ae47f/current-prepared-8bit/emerald-swift-le896-i400-qp152/manifest.json",
-      "manifest_sha256": "ce69f81d936c045580ea0c07ff2557344899e7ebbfbd62cf828fc5f2f207739e",
+      "manifest": "reference/avm-b400d743d006a907a6bbbb6a49b0d0cde5c873c9/current-prepared-8bit/emerald-swift-le896-i400-qp152/manifest.json",
+      "manifest_sha256": "20e764bc229223084313669ee6655e30e69c55cbd208e426058db86b4e345de8",
       "case_id": "emerald-swift-le896-i400-qp152",
       "suite_id": "current-prepared-8bit",
       "source_id": "emerald-swift",
@@ -582,8 +582,8 @@
       }
     },
     {
-      "manifest": "reference/avm-a2354de79c2827628a7bedf80932dbd5433ae47f/current-prepared-8bit/emerald-swift-le896-i420-qp152/manifest.json",
-      "manifest_sha256": "d495f7505f32cd76aa9d5cda30a4a3cddb7d0c39c978899feb596a14a2b03227",
+      "manifest": "reference/avm-b400d743d006a907a6bbbb6a49b0d0cde5c873c9/current-prepared-8bit/emerald-swift-le896-i420-qp152/manifest.json",
+      "manifest_sha256": "cb114f192ec3064a5d3c255926f35a12459da64a43593b91518ffd806525d7fd",
       "case_id": "emerald-swift-le896-i420-qp152",
       "suite_id": "current-prepared-8bit",
       "source_id": "emerald-swift",
@@ -608,8 +608,8 @@
       }
     },
     {
-      "manifest": "reference/avm-a2354de79c2827628a7bedf80932dbd5433ae47f/current-prepared-8bit/emerald-swift-le896-i444-qp152/manifest.json",
-      "manifest_sha256": "fb772ee157d8a90f524479441f57449f48b84f53911651df05b226ceb4192cb4",
+      "manifest": "reference/avm-b400d743d006a907a6bbbb6a49b0d0cde5c873c9/current-prepared-8bit/emerald-swift-le896-i444-qp152/manifest.json",
+      "manifest_sha256": "e3c2e709c5d1d6357bab0aceedee88a6a30501f1d9e349397c22e3118a50b2e0",
       "case_id": "emerald-swift-le896-i444-qp152",
       "suite_id": "current-prepared-8bit",
       "source_id": "emerald-swift",
@@ -634,8 +634,8 @@
       }
     },
     {
-      "manifest": "reference/avm-a2354de79c2827628a7bedf80932dbd5433ae47f/current-prepared-8bit/finland-warbirds-le1440-i400-qp152/manifest.json",
-      "manifest_sha256": "fd159150c40f8967f3037384721939d8b32d539696d8613a2e52b0b7debc0bc6",
+      "manifest": "reference/avm-b400d743d006a907a6bbbb6a49b0d0cde5c873c9/current-prepared-8bit/finland-warbirds-le1440-i400-qp152/manifest.json",
+      "manifest_sha256": "8dd2a82706ab892b8be44ee255db8930390559720e0cc3a530a885ab8be7e63c",
       "case_id": "finland-warbirds-le1440-i400-qp152",
       "suite_id": "current-prepared-8bit",
       "source_id": "finland-warbirds",
@@ -660,8 +660,8 @@
       }
     },
     {
-      "manifest": "reference/avm-a2354de79c2827628a7bedf80932dbd5433ae47f/current-prepared-8bit/finland-warbirds-le1440-i420-qp152/manifest.json",
-      "manifest_sha256": "05bf775b41dd1618519e371b5e35fdb371b7ff113bd1cebdca1366d41648ff82",
+      "manifest": "reference/avm-b400d743d006a907a6bbbb6a49b0d0cde5c873c9/current-prepared-8bit/finland-warbirds-le1440-i420-qp152/manifest.json",
+      "manifest_sha256": "3ca54a3b43e77dfcc6b5b754663a73530cfe250305442d462af8f9a7940dce0b",
       "case_id": "finland-warbirds-le1440-i420-qp152",
       "suite_id": "current-prepared-8bit",
       "source_id": "finland-warbirds",
@@ -686,8 +686,8 @@
       }
     },
     {
-      "manifest": "reference/avm-a2354de79c2827628a7bedf80932dbd5433ae47f/current-prepared-8bit/finland-warbirds-le1440-i444-qp152/manifest.json",
-      "manifest_sha256": "e838d6b7c4b5bdece5c7963b39a81f2d40c9ae3ca014f3e4beb41bfe43ead466",
+      "manifest": "reference/avm-b400d743d006a907a6bbbb6a49b0d0cde5c873c9/current-prepared-8bit/finland-warbirds-le1440-i444-qp152/manifest.json",
+      "manifest_sha256": "f7a5db00d73bd48b6d27cfd7bbc7e3ca70cca7ac21c85f52af1dee2cac57e1aa",
       "case_id": "finland-warbirds-le1440-i444-qp152",
       "suite_id": "current-prepared-8bit",
       "source_id": "finland-warbirds",
@@ -712,8 +712,8 @@
       }
     },
     {
-      "manifest": "reference/avm-a2354de79c2827628a7bedf80932dbd5433ae47f/current-prepared-8bit/finland-warbirds-le896-i400-qp152/manifest.json",
-      "manifest_sha256": "eb073c7aaf714ef9a8cdfbdfaebad7b888d526374d2279e42c57927034a06ef3",
+      "manifest": "reference/avm-b400d743d006a907a6bbbb6a49b0d0cde5c873c9/current-prepared-8bit/finland-warbirds-le896-i400-qp152/manifest.json",
+      "manifest_sha256": "db1dd0c27a8d6d304e9a87c3b6f0c526b1281621bf377a905a0cc38247b426ff",
       "case_id": "finland-warbirds-le896-i400-qp152",
       "suite_id": "current-prepared-8bit",
       "source_id": "finland-warbirds",
@@ -738,8 +738,8 @@
       }
     },
     {
-      "manifest": "reference/avm-a2354de79c2827628a7bedf80932dbd5433ae47f/current-prepared-8bit/finland-warbirds-le896-i420-qp152/manifest.json",
-      "manifest_sha256": "cd81c26d79cf7dcfce0105230fc2ecd2076bcb618f95be374f01ca734bdb8dfe",
+      "manifest": "reference/avm-b400d743d006a907a6bbbb6a49b0d0cde5c873c9/current-prepared-8bit/finland-warbirds-le896-i420-qp152/manifest.json",
+      "manifest_sha256": "f133f5fcc94620c8a66059d7757d8b845e26711ee5888974062653cb1a3ae694",
       "case_id": "finland-warbirds-le896-i420-qp152",
       "suite_id": "current-prepared-8bit",
       "source_id": "finland-warbirds",
@@ -764,8 +764,8 @@
       }
     },
     {
-      "manifest": "reference/avm-a2354de79c2827628a7bedf80932dbd5433ae47f/current-prepared-8bit/finland-warbirds-le896-i444-qp152/manifest.json",
-      "manifest_sha256": "bca76c399a66ee7103eb90065190b6f332ca0524502537a7317b40d115d3bb0b",
+      "manifest": "reference/avm-b400d743d006a907a6bbbb6a49b0d0cde5c873c9/current-prepared-8bit/finland-warbirds-le896-i444-qp152/manifest.json",
+      "manifest_sha256": "73fa2648175457cdfd32a014c712d3c2cc03027be8130bb3d41a7f836f4911d3",
       "case_id": "finland-warbirds-le896-i444-qp152",
       "suite_id": "current-prepared-8bit",
       "source_id": "finland-warbirds",
@@ -790,8 +790,8 @@
       }
     },
     {
-      "manifest": "reference/avm-a2354de79c2827628a7bedf80932dbd5433ae47f/current-prepared-8bit/freiburg-minster-columns-le1440-i400-qp152/manifest.json",
-      "manifest_sha256": "d5fca7cc0a13bd69c1f2363f13a480c78f43ff7e8b593687d1ed4ca4d1679d16",
+      "manifest": "reference/avm-b400d743d006a907a6bbbb6a49b0d0cde5c873c9/current-prepared-8bit/freiburg-minster-columns-le1440-i400-qp152/manifest.json",
+      "manifest_sha256": "73297437e802163ca50cfd26a0bd3ced0ed3c2c6e5e87919e3fc1dc3d55026a9",
       "case_id": "freiburg-minster-columns-le1440-i400-qp152",
       "suite_id": "current-prepared-8bit",
       "source_id": "freiburg-minster-columns",
@@ -816,8 +816,8 @@
       }
     },
     {
-      "manifest": "reference/avm-a2354de79c2827628a7bedf80932dbd5433ae47f/current-prepared-8bit/freiburg-minster-columns-le1440-i420-qp152/manifest.json",
-      "manifest_sha256": "fa119d94d815f0f4493accf8b2f87044ba5a9db31b18d3849eae26bc19abecf9",
+      "manifest": "reference/avm-b400d743d006a907a6bbbb6a49b0d0cde5c873c9/current-prepared-8bit/freiburg-minster-columns-le1440-i420-qp152/manifest.json",
+      "manifest_sha256": "20cc5349b7211d4c7edc2fefcab17cc20dce6154bc69c40e95fe1719dff9099c",
       "case_id": "freiburg-minster-columns-le1440-i420-qp152",
       "suite_id": "current-prepared-8bit",
       "source_id": "freiburg-minster-columns",
@@ -842,8 +842,8 @@
       }
     },
     {
-      "manifest": "reference/avm-a2354de79c2827628a7bedf80932dbd5433ae47f/current-prepared-8bit/freiburg-minster-columns-le1440-i444-qp152/manifest.json",
-      "manifest_sha256": "c989e08082a20d6d7f2a85dcde631a70285b940d5ad2b11a0f4c9a365c3568d7",
+      "manifest": "reference/avm-b400d743d006a907a6bbbb6a49b0d0cde5c873c9/current-prepared-8bit/freiburg-minster-columns-le1440-i444-qp152/manifest.json",
+      "manifest_sha256": "aca7df583fb60cbc25919eb0a71bd114ea0621d88ab73910eb7ffcc923250005",
       "case_id": "freiburg-minster-columns-le1440-i444-qp152",
       "suite_id": "current-prepared-8bit",
       "source_id": "freiburg-minster-columns",
@@ -868,8 +868,8 @@
       }
     },
     {
-      "manifest": "reference/avm-a2354de79c2827628a7bedf80932dbd5433ae47f/current-prepared-8bit/freiburg-minster-columns-le896-i400-qp152/manifest.json",
-      "manifest_sha256": "49d73750981eb6b6f9e959f48fe434f0c04b5774e6b19d533351efee1e93946f",
+      "manifest": "reference/avm-b400d743d006a907a6bbbb6a49b0d0cde5c873c9/current-prepared-8bit/freiburg-minster-columns-le896-i400-qp152/manifest.json",
+      "manifest_sha256": "0d0bfe628e37e1a57c00ad624e6be10e5aba7738cc55dbc785db9d1ba4a40b51",
       "case_id": "freiburg-minster-columns-le896-i400-qp152",
       "suite_id": "current-prepared-8bit",
       "source_id": "freiburg-minster-columns",
@@ -894,8 +894,8 @@
       }
     },
     {
-      "manifest": "reference/avm-a2354de79c2827628a7bedf80932dbd5433ae47f/current-prepared-8bit/freiburg-minster-columns-le896-i420-qp152/manifest.json",
-      "manifest_sha256": "46a69d772f7cb75fcd0f1f46487a7c4e975e9d2b28840b35b9536e3cf45e6a09",
+      "manifest": "reference/avm-b400d743d006a907a6bbbb6a49b0d0cde5c873c9/current-prepared-8bit/freiburg-minster-columns-le896-i420-qp152/manifest.json",
+      "manifest_sha256": "54e703d6dbd6919eaf91f015832088d3f04f9192dcfe732e9e51406e42dde722",
       "case_id": "freiburg-minster-columns-le896-i420-qp152",
       "suite_id": "current-prepared-8bit",
       "source_id": "freiburg-minster-columns",
@@ -920,8 +920,8 @@
       }
     },
     {
-      "manifest": "reference/avm-a2354de79c2827628a7bedf80932dbd5433ae47f/current-prepared-8bit/freiburg-minster-columns-le896-i444-qp152/manifest.json",
-      "manifest_sha256": "b9da5d03df8bcddfe541837bb707e0688278cc696f26679ee0e9b05277856d21",
+      "manifest": "reference/avm-b400d743d006a907a6bbbb6a49b0d0cde5c873c9/current-prepared-8bit/freiburg-minster-columns-le896-i444-qp152/manifest.json",
+      "manifest_sha256": "7ab0ce5cc6ee2cc71c4d884c59d3a303f1bfa27d4196b29ec236435487b9c3bd",
       "case_id": "freiburg-minster-columns-le896-i444-qp152",
       "suite_id": "current-prepared-8bit",
       "source_id": "freiburg-minster-columns",
@@ -946,8 +946,8 @@
       }
     },
     {
-      "manifest": "reference/avm-a2354de79c2827628a7bedf80932dbd5433ae47f/current-prepared-8bit/hong-kong-harbour-night-le1440-i400-qp152/manifest.json",
-      "manifest_sha256": "db03b02eb19a23e5540569915105bd9921ff6f9e7104e6fff9b07586d3417e11",
+      "manifest": "reference/avm-b400d743d006a907a6bbbb6a49b0d0cde5c873c9/current-prepared-8bit/hong-kong-harbour-night-le1440-i400-qp152/manifest.json",
+      "manifest_sha256": "8d3e023ae3a32419d1be3b84d9bc35d96dd7168a24d2c58174959b274ca2b71f",
       "case_id": "hong-kong-harbour-night-le1440-i400-qp152",
       "suite_id": "current-prepared-8bit",
       "source_id": "hong-kong-harbour-night",
@@ -972,8 +972,8 @@
       }
     },
     {
-      "manifest": "reference/avm-a2354de79c2827628a7bedf80932dbd5433ae47f/current-prepared-8bit/hong-kong-harbour-night-le1440-i420-qp152/manifest.json",
-      "manifest_sha256": "6ca86ba5d998f3478bbc66dc7c2d122c6f54567f44d34fb13e6e10c887e4d962",
+      "manifest": "reference/avm-b400d743d006a907a6bbbb6a49b0d0cde5c873c9/current-prepared-8bit/hong-kong-harbour-night-le1440-i420-qp152/manifest.json",
+      "manifest_sha256": "269341cd54f1e044cae3c74d9c1f6e29cc3af06c9a6146cccc8f97518e47d15d",
       "case_id": "hong-kong-harbour-night-le1440-i420-qp152",
       "suite_id": "current-prepared-8bit",
       "source_id": "hong-kong-harbour-night",
@@ -998,8 +998,8 @@
       }
     },
     {
-      "manifest": "reference/avm-a2354de79c2827628a7bedf80932dbd5433ae47f/current-prepared-8bit/hong-kong-harbour-night-le1440-i444-qp152/manifest.json",
-      "manifest_sha256": "f0bfae077705d0014af93c3953e6a115fb8b019249ac3b42fbe503031e4d6522",
+      "manifest": "reference/avm-b400d743d006a907a6bbbb6a49b0d0cde5c873c9/current-prepared-8bit/hong-kong-harbour-night-le1440-i444-qp152/manifest.json",
+      "manifest_sha256": "69dd781288a6af6d221bfa0edd07fb058b8472d8b17cae3a183148a79d0a012e",
       "case_id": "hong-kong-harbour-night-le1440-i444-qp152",
       "suite_id": "current-prepared-8bit",
       "source_id": "hong-kong-harbour-night",
@@ -1024,8 +1024,8 @@
       }
     },
     {
-      "manifest": "reference/avm-a2354de79c2827628a7bedf80932dbd5433ae47f/current-prepared-8bit/hong-kong-harbour-night-le896-i400-qp152/manifest.json",
-      "manifest_sha256": "c29bfc9cf04801ff96cd3859f03adb6e45dec222ce198cc48d5a45a92f9883b6",
+      "manifest": "reference/avm-b400d743d006a907a6bbbb6a49b0d0cde5c873c9/current-prepared-8bit/hong-kong-harbour-night-le896-i400-qp152/manifest.json",
+      "manifest_sha256": "3e1b3cb6c4d45baf3728bca85914b9a0109ad153b537a21015ca06bb613c8e8a",
       "case_id": "hong-kong-harbour-night-le896-i400-qp152",
       "suite_id": "current-prepared-8bit",
       "source_id": "hong-kong-harbour-night",
@@ -1050,8 +1050,8 @@
       }
     },
     {
-      "manifest": "reference/avm-a2354de79c2827628a7bedf80932dbd5433ae47f/current-prepared-8bit/hong-kong-harbour-night-le896-i420-qp152/manifest.json",
-      "manifest_sha256": "84af09b3fe4d02c68875216c1760cac621feeb0d0f3c632b2921bd28222c2390",
+      "manifest": "reference/avm-b400d743d006a907a6bbbb6a49b0d0cde5c873c9/current-prepared-8bit/hong-kong-harbour-night-le896-i420-qp152/manifest.json",
+      "manifest_sha256": "94d6498e26faf669131d6d88c729dbaea50e6e432c2eb903f65777ce8ff07646",
       "case_id": "hong-kong-harbour-night-le896-i420-qp152",
       "suite_id": "current-prepared-8bit",
       "source_id": "hong-kong-harbour-night",
@@ -1076,8 +1076,8 @@
       }
     },
     {
-      "manifest": "reference/avm-a2354de79c2827628a7bedf80932dbd5433ae47f/current-prepared-8bit/hong-kong-harbour-night-le896-i444-qp152/manifest.json",
-      "manifest_sha256": "7ed566149f73bc8a1b509e921894e8f7e75d3d5f663d43008c54233c2f11eda5",
+      "manifest": "reference/avm-b400d743d006a907a6bbbb6a49b0d0cde5c873c9/current-prepared-8bit/hong-kong-harbour-night-le896-i444-qp152/manifest.json",
+      "manifest_sha256": "43d9aaea222bdbfd5c71d22319d2b284b90a5e81560882e8973a44ea40f1f0d6",
       "case_id": "hong-kong-harbour-night-le896-i444-qp152",
       "suite_id": "current-prepared-8bit",
       "source_id": "hong-kong-harbour-night",
@@ -1102,8 +1102,8 @@
       }
     },
     {
-      "manifest": "reference/avm-a2354de79c2827628a7bedf80932dbd5433ae47f/current-prepared-8bit/jinan-grand-theater-le1440-i400-qp152/manifest.json",
-      "manifest_sha256": "ceff4f1eed1bf846f4e7d6005132390bf1ba20443f7a69444e6be4372bc077fe",
+      "manifest": "reference/avm-b400d743d006a907a6bbbb6a49b0d0cde5c873c9/current-prepared-8bit/jinan-grand-theater-le1440-i400-qp152/manifest.json",
+      "manifest_sha256": "627b667a242504f2c11651d8757da77b6f2be3d4f8c4303af58a879b491b788b",
       "case_id": "jinan-grand-theater-le1440-i400-qp152",
       "suite_id": "current-prepared-8bit",
       "source_id": "jinan-grand-theater",
@@ -1128,8 +1128,8 @@
       }
     },
     {
-      "manifest": "reference/avm-a2354de79c2827628a7bedf80932dbd5433ae47f/current-prepared-8bit/jinan-grand-theater-le1440-i420-qp152/manifest.json",
-      "manifest_sha256": "03025c533b92bd36764c672aba76d2476a05bd93ea0b4cf55f2ef29d7925459d",
+      "manifest": "reference/avm-b400d743d006a907a6bbbb6a49b0d0cde5c873c9/current-prepared-8bit/jinan-grand-theater-le1440-i420-qp152/manifest.json",
+      "manifest_sha256": "f9098e8d2e8d17970aabc0d037dd66a08008a83d1391c8cc6e071f6b91579e75",
       "case_id": "jinan-grand-theater-le1440-i420-qp152",
       "suite_id": "current-prepared-8bit",
       "source_id": "jinan-grand-theater",
@@ -1154,8 +1154,8 @@
       }
     },
     {
-      "manifest": "reference/avm-a2354de79c2827628a7bedf80932dbd5433ae47f/current-prepared-8bit/jinan-grand-theater-le1440-i444-qp152/manifest.json",
-      "manifest_sha256": "c4a71f742e88da123abeed768c6da9c5b12a52e4ff88a020780824bf806c122c",
+      "manifest": "reference/avm-b400d743d006a907a6bbbb6a49b0d0cde5c873c9/current-prepared-8bit/jinan-grand-theater-le1440-i444-qp152/manifest.json",
+      "manifest_sha256": "4a27815bb69f4383ad1c7d9c4f48f5283aaa395198d4e55de6240d12b95d812a",
       "case_id": "jinan-grand-theater-le1440-i444-qp152",
       "suite_id": "current-prepared-8bit",
       "source_id": "jinan-grand-theater",
@@ -1180,8 +1180,8 @@
       }
     },
     {
-      "manifest": "reference/avm-a2354de79c2827628a7bedf80932dbd5433ae47f/current-prepared-8bit/jinan-grand-theater-le896-i400-qp152/manifest.json",
-      "manifest_sha256": "3ac571fbb9c860a68d1d232eae008ac021a152a3a44b41c895608800e304005e",
+      "manifest": "reference/avm-b400d743d006a907a6bbbb6a49b0d0cde5c873c9/current-prepared-8bit/jinan-grand-theater-le896-i400-qp152/manifest.json",
+      "manifest_sha256": "06d17c8b06846acf6978daf0b7a7fe46f9ac79c8feae87cf09782e2608c07846",
       "case_id": "jinan-grand-theater-le896-i400-qp152",
       "suite_id": "current-prepared-8bit",
       "source_id": "jinan-grand-theater",
@@ -1206,8 +1206,8 @@
       }
     },
     {
-      "manifest": "reference/avm-a2354de79c2827628a7bedf80932dbd5433ae47f/current-prepared-8bit/jinan-grand-theater-le896-i420-qp152/manifest.json",
-      "manifest_sha256": "d70cf684e14d5d9f43388fb7882984020ee18a4d485ee3626bee898d3aa4fae9",
+      "manifest": "reference/avm-b400d743d006a907a6bbbb6a49b0d0cde5c873c9/current-prepared-8bit/jinan-grand-theater-le896-i420-qp152/manifest.json",
+      "manifest_sha256": "78322ec91748ca87637fd8f68399bdce7f5bb53a3c7f6f48bb89a3d676772ec7",
       "case_id": "jinan-grand-theater-le896-i420-qp152",
       "suite_id": "current-prepared-8bit",
       "source_id": "jinan-grand-theater",
@@ -1232,8 +1232,8 @@
       }
     },
     {
-      "manifest": "reference/avm-a2354de79c2827628a7bedf80932dbd5433ae47f/current-prepared-8bit/jinan-grand-theater-le896-i444-qp152/manifest.json",
-      "manifest_sha256": "43d8f89b63bd11d45571e6a509563e5b8eaf252f7b58c18a3106f93381ed83bd",
+      "manifest": "reference/avm-b400d743d006a907a6bbbb6a49b0d0cde5c873c9/current-prepared-8bit/jinan-grand-theater-le896-i444-qp152/manifest.json",
+      "manifest_sha256": "29693baee574936ac3b9c832963c5b488f1e63315f7d77a7f4e285a395bc3388",
       "case_id": "jinan-grand-theater-le896-i444-qp152",
       "suite_id": "current-prepared-8bit",
       "source_id": "jinan-grand-theater",
@@ -1258,8 +1258,8 @@
       }
     },
     {
-      "manifest": "reference/avm-a2354de79c2827628a7bedf80932dbd5433ae47f/current-prepared-8bit/pastel-chalks-le1440-i400-qp152/manifest.json",
-      "manifest_sha256": "62817cd2c9ef1c22242f40659ee409daf4a40cfd4f33447efb57a9aaedeb3127",
+      "manifest": "reference/avm-b400d743d006a907a6bbbb6a49b0d0cde5c873c9/current-prepared-8bit/pastel-chalks-le1440-i400-qp152/manifest.json",
+      "manifest_sha256": "d98463b4098204fb180dc71e1839954cc8ab58f56481fe0e70ba2c5ae77e9876",
       "case_id": "pastel-chalks-le1440-i400-qp152",
       "suite_id": "current-prepared-8bit",
       "source_id": "pastel-chalks",
@@ -1284,8 +1284,8 @@
       }
     },
     {
-      "manifest": "reference/avm-a2354de79c2827628a7bedf80932dbd5433ae47f/current-prepared-8bit/pastel-chalks-le1440-i420-qp152/manifest.json",
-      "manifest_sha256": "b9c2bb52839895d3eb2d3a04304b11875de3d6fbaecf742f0bda3518e498d690",
+      "manifest": "reference/avm-b400d743d006a907a6bbbb6a49b0d0cde5c873c9/current-prepared-8bit/pastel-chalks-le1440-i420-qp152/manifest.json",
+      "manifest_sha256": "f55a78d5f0c62a512d158b86b8f27a2078de5f91375474c83e31176d40583d84",
       "case_id": "pastel-chalks-le1440-i420-qp152",
       "suite_id": "current-prepared-8bit",
       "source_id": "pastel-chalks",
@@ -1310,8 +1310,8 @@
       }
     },
     {
-      "manifest": "reference/avm-a2354de79c2827628a7bedf80932dbd5433ae47f/current-prepared-8bit/pastel-chalks-le1440-i444-qp152/manifest.json",
-      "manifest_sha256": "2bb73e9ad89f94f803ad35f8f093bb83d91d3ba3025688e0ad898453006c68ba",
+      "manifest": "reference/avm-b400d743d006a907a6bbbb6a49b0d0cde5c873c9/current-prepared-8bit/pastel-chalks-le1440-i444-qp152/manifest.json",
+      "manifest_sha256": "c86d65fd569f4fedc0d9772f346c278726d77741067b2d7105a5ea2cbc14c422",
       "case_id": "pastel-chalks-le1440-i444-qp152",
       "suite_id": "current-prepared-8bit",
       "source_id": "pastel-chalks",
@@ -1336,8 +1336,8 @@
       }
     },
     {
-      "manifest": "reference/avm-a2354de79c2827628a7bedf80932dbd5433ae47f/current-prepared-8bit/pastel-chalks-le896-i400-qp152/manifest.json",
-      "manifest_sha256": "7d6f1b52573c09568e783eb29fde60e28947f73bb95e24f34d0bba3da837e46a",
+      "manifest": "reference/avm-b400d743d006a907a6bbbb6a49b0d0cde5c873c9/current-prepared-8bit/pastel-chalks-le896-i400-qp152/manifest.json",
+      "manifest_sha256": "ebedc9e4e21ab0512dfeacae2ea54edee6c49e72bf31f984be532d43b1dc5540",
       "case_id": "pastel-chalks-le896-i400-qp152",
       "suite_id": "current-prepared-8bit",
       "source_id": "pastel-chalks",
@@ -1362,8 +1362,8 @@
       }
     },
     {
-      "manifest": "reference/avm-a2354de79c2827628a7bedf80932dbd5433ae47f/current-prepared-8bit/pastel-chalks-le896-i420-qp152/manifest.json",
-      "manifest_sha256": "57a1ba7d941ae9c69234a517ba3ef873d0685d4cc161a22873b50ab985cb085b",
+      "manifest": "reference/avm-b400d743d006a907a6bbbb6a49b0d0cde5c873c9/current-prepared-8bit/pastel-chalks-le896-i420-qp152/manifest.json",
+      "manifest_sha256": "c02b3fd50b9502a7b9a94225d16eaa0f5be5de6e29a87976f0a553d4ac7b14f6",
       "case_id": "pastel-chalks-le896-i420-qp152",
       "suite_id": "current-prepared-8bit",
       "source_id": "pastel-chalks",
@@ -1388,8 +1388,8 @@
       }
     },
     {
-      "manifest": "reference/avm-a2354de79c2827628a7bedf80932dbd5433ae47f/current-prepared-8bit/pastel-chalks-le896-i444-qp152/manifest.json",
-      "manifest_sha256": "1bde4a396c81f5e4334bb1dca1d410e62182b0b4d9b0b7213e66709f4bf23f7a",
+      "manifest": "reference/avm-b400d743d006a907a6bbbb6a49b0d0cde5c873c9/current-prepared-8bit/pastel-chalks-le896-i444-qp152/manifest.json",
+      "manifest_sha256": "d6a814391059d4785b17eb617b1f4f9b4b3f025f59c7f426d1b5e1ab6f0de554",
       "case_id": "pastel-chalks-le896-i444-qp152",
       "suite_id": "current-prepared-8bit",
       "source_id": "pastel-chalks",
@@ -1414,8 +1414,8 @@
       }
     },
     {
-      "manifest": "reference/avm-a2354de79c2827628a7bedf80932dbd5433ae47f/current-prepared-8bit/pitti-ceiling-le1440-i400-qp152/manifest.json",
-      "manifest_sha256": "26f81e306afdde0f022f3ef96d0ede7944571ab52231277e71edb5941f83a13f",
+      "manifest": "reference/avm-b400d743d006a907a6bbbb6a49b0d0cde5c873c9/current-prepared-8bit/pitti-ceiling-le1440-i400-qp152/manifest.json",
+      "manifest_sha256": "897b11cdcc2affaeecf2ef233eeecdfa0eafc6796e381931025a6cd0163e8eb7",
       "case_id": "pitti-ceiling-le1440-i400-qp152",
       "suite_id": "current-prepared-8bit",
       "source_id": "pitti-ceiling",
@@ -1440,8 +1440,8 @@
       }
     },
     {
-      "manifest": "reference/avm-a2354de79c2827628a7bedf80932dbd5433ae47f/current-prepared-8bit/pitti-ceiling-le1440-i420-qp152/manifest.json",
-      "manifest_sha256": "b31663c32db60483a76be37b609a3706c5c902fbe367e11636d49413d388c3cc",
+      "manifest": "reference/avm-b400d743d006a907a6bbbb6a49b0d0cde5c873c9/current-prepared-8bit/pitti-ceiling-le1440-i420-qp152/manifest.json",
+      "manifest_sha256": "f5935fcc9dbdc24df0d1a120518b4d48a1a135c02522c9a5dfc9250a2f107ec8",
       "case_id": "pitti-ceiling-le1440-i420-qp152",
       "suite_id": "current-prepared-8bit",
       "source_id": "pitti-ceiling",
@@ -1466,8 +1466,8 @@
       }
     },
     {
-      "manifest": "reference/avm-a2354de79c2827628a7bedf80932dbd5433ae47f/current-prepared-8bit/pitti-ceiling-le1440-i444-qp152/manifest.json",
-      "manifest_sha256": "90f9a5091bc8528fd6d18aa3b8d6f342be86585f9b61c073b3c64c0dad2377fa",
+      "manifest": "reference/avm-b400d743d006a907a6bbbb6a49b0d0cde5c873c9/current-prepared-8bit/pitti-ceiling-le1440-i444-qp152/manifest.json",
+      "manifest_sha256": "4b09bef86b961ff72255a22489b0785a36ce3e0370fd9c420ffa3652cb6efcab",
       "case_id": "pitti-ceiling-le1440-i444-qp152",
       "suite_id": "current-prepared-8bit",
       "source_id": "pitti-ceiling",
@@ -1492,8 +1492,8 @@
       }
     },
     {
-      "manifest": "reference/avm-a2354de79c2827628a7bedf80932dbd5433ae47f/current-prepared-8bit/pitti-ceiling-le896-i400-qp152/manifest.json",
-      "manifest_sha256": "1ab5a8d6ee3ae62c2c48224e4a76678582ed744cf4b21a5da41c507276cfcfc7",
+      "manifest": "reference/avm-b400d743d006a907a6bbbb6a49b0d0cde5c873c9/current-prepared-8bit/pitti-ceiling-le896-i400-qp152/manifest.json",
+      "manifest_sha256": "b83483398e459fb994fa2228fa83239062c92e78f90bef9d6b8fa501ca775720",
       "case_id": "pitti-ceiling-le896-i400-qp152",
       "suite_id": "current-prepared-8bit",
       "source_id": "pitti-ceiling",
@@ -1518,8 +1518,8 @@
       }
     },
     {
-      "manifest": "reference/avm-a2354de79c2827628a7bedf80932dbd5433ae47f/current-prepared-8bit/pitti-ceiling-le896-i420-qp152/manifest.json",
-      "manifest_sha256": "ecbd7aa85a96b4ac12a39b150ab277879b9e64932f85f22ff25ca3d996fd7981",
+      "manifest": "reference/avm-b400d743d006a907a6bbbb6a49b0d0cde5c873c9/current-prepared-8bit/pitti-ceiling-le896-i420-qp152/manifest.json",
+      "manifest_sha256": "35324b2e7807e4bf890550afb414aace6878be16c91a56a51911c2eb0fe3bc02",
       "case_id": "pitti-ceiling-le896-i420-qp152",
       "suite_id": "current-prepared-8bit",
       "source_id": "pitti-ceiling",
@@ -1544,8 +1544,8 @@
       }
     },
     {
-      "manifest": "reference/avm-a2354de79c2827628a7bedf80932dbd5433ae47f/current-prepared-8bit/pitti-ceiling-le896-i444-qp152/manifest.json",
-      "manifest_sha256": "128c691773d1ffd817300fc9e756e17a6baa61a9feb6d9810859c7ff9e277a1c",
+      "manifest": "reference/avm-b400d743d006a907a6bbbb6a49b0d0cde5c873c9/current-prepared-8bit/pitti-ceiling-le896-i444-qp152/manifest.json",
+      "manifest_sha256": "cb4542165856890ecff31764da76ca826ddb0df89330ac61c8fd51f7bbc17251",
       "case_id": "pitti-ceiling-le896-i444-qp152",
       "suite_id": "current-prepared-8bit",
       "source_id": "pitti-ceiling",
@@ -1570,8 +1570,8 @@
       }
     },
     {
-      "manifest": "reference/avm-a2354de79c2827628a7bedf80932dbd5433ae47f/current-prepared-8bit/rome-ponte-blue-hour-le1440-i400-qp152/manifest.json",
-      "manifest_sha256": "26110e0fc631b52af8c71bfc60a8529105f058be9b328a77a899b96101d7e4f9",
+      "manifest": "reference/avm-b400d743d006a907a6bbbb6a49b0d0cde5c873c9/current-prepared-8bit/rome-ponte-blue-hour-le1440-i400-qp152/manifest.json",
+      "manifest_sha256": "fdd8b8a97fd2f4c5a847204259ff2ec3451eea5a50dd70c18f821db84e5e423e",
       "case_id": "rome-ponte-blue-hour-le1440-i400-qp152",
       "suite_id": "current-prepared-8bit",
       "source_id": "rome-ponte-blue-hour",
@@ -1596,8 +1596,8 @@
       }
     },
     {
-      "manifest": "reference/avm-a2354de79c2827628a7bedf80932dbd5433ae47f/current-prepared-8bit/rome-ponte-blue-hour-le1440-i420-qp152/manifest.json",
-      "manifest_sha256": "fd6504ce53b1cfd19643e1157151ecda3a594a5dafc10ec985fc52327542311c",
+      "manifest": "reference/avm-b400d743d006a907a6bbbb6a49b0d0cde5c873c9/current-prepared-8bit/rome-ponte-blue-hour-le1440-i420-qp152/manifest.json",
+      "manifest_sha256": "f59f1e814c0185e3fb30bd3dbf4c7f23c3c32935da4deaa77c6fa72cb70e4cc1",
       "case_id": "rome-ponte-blue-hour-le1440-i420-qp152",
       "suite_id": "current-prepared-8bit",
       "source_id": "rome-ponte-blue-hour",
@@ -1622,8 +1622,8 @@
       }
     },
     {
-      "manifest": "reference/avm-a2354de79c2827628a7bedf80932dbd5433ae47f/current-prepared-8bit/rome-ponte-blue-hour-le1440-i444-qp152/manifest.json",
-      "manifest_sha256": "5ab8d0a5bca2b29a17cae53318f7eef0cf95cc8ddbdc6429545fd3474c58f85a",
+      "manifest": "reference/avm-b400d743d006a907a6bbbb6a49b0d0cde5c873c9/current-prepared-8bit/rome-ponte-blue-hour-le1440-i444-qp152/manifest.json",
+      "manifest_sha256": "e92331c94b96453dc5bb5abd5471aa5a02c979fc157fc5a5b5511630192dc38e",
       "case_id": "rome-ponte-blue-hour-le1440-i444-qp152",
       "suite_id": "current-prepared-8bit",
       "source_id": "rome-ponte-blue-hour",
@@ -1648,8 +1648,8 @@
       }
     },
     {
-      "manifest": "reference/avm-a2354de79c2827628a7bedf80932dbd5433ae47f/current-prepared-8bit/rome-ponte-blue-hour-le896-i400-qp152/manifest.json",
-      "manifest_sha256": "ea76370dbb2321f1ce1207a30d575f8c69af993d5e3cfe94b976f83db4fd4d36",
+      "manifest": "reference/avm-b400d743d006a907a6bbbb6a49b0d0cde5c873c9/current-prepared-8bit/rome-ponte-blue-hour-le896-i400-qp152/manifest.json",
+      "manifest_sha256": "0d591ddd76c1e1c6f940ac236128f6c10ad3b4e0f0b8efef4d68d98609ba2a9d",
       "case_id": "rome-ponte-blue-hour-le896-i400-qp152",
       "suite_id": "current-prepared-8bit",
       "source_id": "rome-ponte-blue-hour",
@@ -1674,8 +1674,8 @@
       }
     },
     {
-      "manifest": "reference/avm-a2354de79c2827628a7bedf80932dbd5433ae47f/current-prepared-8bit/rome-ponte-blue-hour-le896-i420-qp152/manifest.json",
-      "manifest_sha256": "73a50eb397ea24c2908b7ce45b1a7db370df4b8231953a4c39a716f2ff74d403",
+      "manifest": "reference/avm-b400d743d006a907a6bbbb6a49b0d0cde5c873c9/current-prepared-8bit/rome-ponte-blue-hour-le896-i420-qp152/manifest.json",
+      "manifest_sha256": "c7a37aa22979de77aa6718be1b352b60466b9060a60bc43e4b39cff17f2198d7",
       "case_id": "rome-ponte-blue-hour-le896-i420-qp152",
       "suite_id": "current-prepared-8bit",
       "source_id": "rome-ponte-blue-hour",
@@ -1700,8 +1700,8 @@
       }
     },
     {
-      "manifest": "reference/avm-a2354de79c2827628a7bedf80932dbd5433ae47f/current-prepared-8bit/rome-ponte-blue-hour-le896-i444-qp152/manifest.json",
-      "manifest_sha256": "95515c9a56c2eb8ddc22dfcf633053615e869ce1b0b7c143782f9a320bef2a0d",
+      "manifest": "reference/avm-b400d743d006a907a6bbbb6a49b0d0cde5c873c9/current-prepared-8bit/rome-ponte-blue-hour-le896-i444-qp152/manifest.json",
+      "manifest_sha256": "41e47e8e2298c44c86a2acaee4f4fe1a62e0a262ec01519b1f999bf0a02430d0",
       "case_id": "rome-ponte-blue-hour-le896-i444-qp152",
       "suite_id": "current-prepared-8bit",
       "source_id": "rome-ponte-blue-hour",
@@ -1726,8 +1726,8 @@
       }
     },
     {
-      "manifest": "reference/avm-a2354de79c2827628a7bedf80932dbd5433ae47f/current-prepared-8bit/scarlet-flycatcher-le1440-i400-qp152/manifest.json",
-      "manifest_sha256": "09d8722f5693600381125069756c95621c53623968058a047cadef75f619b365",
+      "manifest": "reference/avm-b400d743d006a907a6bbbb6a49b0d0cde5c873c9/current-prepared-8bit/scarlet-flycatcher-le1440-i400-qp152/manifest.json",
+      "manifest_sha256": "0acb0355268bd4e02824419d8a320c6c2a508e9c54b3155da3dc68102fbebfbc",
       "case_id": "scarlet-flycatcher-le1440-i400-qp152",
       "suite_id": "current-prepared-8bit",
       "source_id": "scarlet-flycatcher",
@@ -1752,8 +1752,8 @@
       }
     },
     {
-      "manifest": "reference/avm-a2354de79c2827628a7bedf80932dbd5433ae47f/current-prepared-8bit/scarlet-flycatcher-le1440-i420-qp152/manifest.json",
-      "manifest_sha256": "1a432cdf8f4a797a8b401145036ad11af75bde44b25192426f37e10ccf27b1a5",
+      "manifest": "reference/avm-b400d743d006a907a6bbbb6a49b0d0cde5c873c9/current-prepared-8bit/scarlet-flycatcher-le1440-i420-qp152/manifest.json",
+      "manifest_sha256": "e7a5a78bbe046f9778681b2f5d70e5d038237c9c2c1db5fcb5c32399545f6bcb",
       "case_id": "scarlet-flycatcher-le1440-i420-qp152",
       "suite_id": "current-prepared-8bit",
       "source_id": "scarlet-flycatcher",
@@ -1778,8 +1778,8 @@
       }
     },
     {
-      "manifest": "reference/avm-a2354de79c2827628a7bedf80932dbd5433ae47f/current-prepared-8bit/scarlet-flycatcher-le1440-i444-qp152/manifest.json",
-      "manifest_sha256": "36d677f53068e166c81c99de1015b89850bd4f788ae979c27fef6d5e97133458",
+      "manifest": "reference/avm-b400d743d006a907a6bbbb6a49b0d0cde5c873c9/current-prepared-8bit/scarlet-flycatcher-le1440-i444-qp152/manifest.json",
+      "manifest_sha256": "45b4fa773ad181f4884f5e1864e6f19fb4de28607431bd7ce6c79f51db62fbb3",
       "case_id": "scarlet-flycatcher-le1440-i444-qp152",
       "suite_id": "current-prepared-8bit",
       "source_id": "scarlet-flycatcher",
@@ -1804,8 +1804,8 @@
       }
     },
     {
-      "manifest": "reference/avm-a2354de79c2827628a7bedf80932dbd5433ae47f/current-prepared-8bit/scarlet-flycatcher-le896-i400-qp152/manifest.json",
-      "manifest_sha256": "9dc5504d60e018f454aafa8e9d5738d917507efce49c5eb6b0329915873fc598",
+      "manifest": "reference/avm-b400d743d006a907a6bbbb6a49b0d0cde5c873c9/current-prepared-8bit/scarlet-flycatcher-le896-i400-qp152/manifest.json",
+      "manifest_sha256": "82965144048a74e62c38540c8c2fcc8c6ba3c5bf58ce32d3ed25dc3d46c7f3a2",
       "case_id": "scarlet-flycatcher-le896-i400-qp152",
       "suite_id": "current-prepared-8bit",
       "source_id": "scarlet-flycatcher",
@@ -1830,8 +1830,8 @@
       }
     },
     {
-      "manifest": "reference/avm-a2354de79c2827628a7bedf80932dbd5433ae47f/current-prepared-8bit/scarlet-flycatcher-le896-i420-qp152/manifest.json",
-      "manifest_sha256": "05e844d51a0fc12642ba2aa43ce4a49b462c7b00a28602442016d8322702df9e",
+      "manifest": "reference/avm-b400d743d006a907a6bbbb6a49b0d0cde5c873c9/current-prepared-8bit/scarlet-flycatcher-le896-i420-qp152/manifest.json",
+      "manifest_sha256": "b99daf227cd5d49ed68cc80392ae20324d30b158595250cb6679522c5228ac25",
       "case_id": "scarlet-flycatcher-le896-i420-qp152",
       "suite_id": "current-prepared-8bit",
       "source_id": "scarlet-flycatcher",
@@ -1856,8 +1856,8 @@
       }
     },
     {
-      "manifest": "reference/avm-a2354de79c2827628a7bedf80932dbd5433ae47f/current-prepared-8bit/scarlet-flycatcher-le896-i444-qp152/manifest.json",
-      "manifest_sha256": "32df5be27681e58d46d0aea17375f3b1e6c09e0928a004b19f8b292bb711aa36",
+      "manifest": "reference/avm-b400d743d006a907a6bbbb6a49b0d0cde5c873c9/current-prepared-8bit/scarlet-flycatcher-le896-i444-qp152/manifest.json",
+      "manifest_sha256": "2d445665dd10cd2fbc47cbef5bec577cd997aae37db5782ec0112180d2a11679",
       "case_id": "scarlet-flycatcher-le896-i444-qp152",
       "suite_id": "current-prepared-8bit",
       "source_id": "scarlet-flycatcher",
@@ -1882,8 +1882,8 @@
       }
     },
     {
-      "manifest": "reference/avm-a2354de79c2827628a7bedf80932dbd5433ae47f/current-prepared-8bit/succisa-flower-bud-le1440-i400-qp152/manifest.json",
-      "manifest_sha256": "c123db3f2dac16b3500947c8965cc57aeb0b1d2a492b65b06df40555656044a3",
+      "manifest": "reference/avm-b400d743d006a907a6bbbb6a49b0d0cde5c873c9/current-prepared-8bit/succisa-flower-bud-le1440-i400-qp152/manifest.json",
+      "manifest_sha256": "5b3e784c86ea4a4fc6dc4277f62e2f3eafa1534c5574edd0e6097fc86abebbe5",
       "case_id": "succisa-flower-bud-le1440-i400-qp152",
       "suite_id": "current-prepared-8bit",
       "source_id": "succisa-flower-bud",
@@ -1908,8 +1908,8 @@
       }
     },
     {
-      "manifest": "reference/avm-a2354de79c2827628a7bedf80932dbd5433ae47f/current-prepared-8bit/succisa-flower-bud-le1440-i420-qp152/manifest.json",
-      "manifest_sha256": "429a02688d201319db36b701ea09771d9c5b4e901d01ee8d7e8e74485cc2be05",
+      "manifest": "reference/avm-b400d743d006a907a6bbbb6a49b0d0cde5c873c9/current-prepared-8bit/succisa-flower-bud-le1440-i420-qp152/manifest.json",
+      "manifest_sha256": "07bbf72bed55b4a12dfb9739cf20da779d1b19282711579a21eac67374f16e6b",
       "case_id": "succisa-flower-bud-le1440-i420-qp152",
       "suite_id": "current-prepared-8bit",
       "source_id": "succisa-flower-bud",
@@ -1934,8 +1934,8 @@
       }
     },
     {
-      "manifest": "reference/avm-a2354de79c2827628a7bedf80932dbd5433ae47f/current-prepared-8bit/succisa-flower-bud-le1440-i444-qp152/manifest.json",
-      "manifest_sha256": "8b6dbf53e4847822275bfced7fb334321eb5ebcd652342f0c660206b53242f87",
+      "manifest": "reference/avm-b400d743d006a907a6bbbb6a49b0d0cde5c873c9/current-prepared-8bit/succisa-flower-bud-le1440-i444-qp152/manifest.json",
+      "manifest_sha256": "90f3a47a1b83bfbf8bd7c476d798dadcec34a3b481be3485379ea20e8900f097",
       "case_id": "succisa-flower-bud-le1440-i444-qp152",
       "suite_id": "current-prepared-8bit",
       "source_id": "succisa-flower-bud",
@@ -1960,8 +1960,8 @@
       }
     },
     {
-      "manifest": "reference/avm-a2354de79c2827628a7bedf80932dbd5433ae47f/current-prepared-8bit/succisa-flower-bud-le896-i400-qp152/manifest.json",
-      "manifest_sha256": "dbf240fa8c9f1eabb317231056f71eca948d661a46c444e3a5d70846b0f76cac",
+      "manifest": "reference/avm-b400d743d006a907a6bbbb6a49b0d0cde5c873c9/current-prepared-8bit/succisa-flower-bud-le896-i400-qp152/manifest.json",
+      "manifest_sha256": "da59912f8ffb45fc7fb0d647e8d54afa0db5981690968fdc59a0ab0b1bd6760d",
       "case_id": "succisa-flower-bud-le896-i400-qp152",
       "suite_id": "current-prepared-8bit",
       "source_id": "succisa-flower-bud",
@@ -1986,8 +1986,8 @@
       }
     },
     {
-      "manifest": "reference/avm-a2354de79c2827628a7bedf80932dbd5433ae47f/current-prepared-8bit/succisa-flower-bud-le896-i420-qp152/manifest.json",
-      "manifest_sha256": "44551e39d9660a2ab051561a55bf1c1c4f2a17b188e4c90b5e14296a2d46c52d",
+      "manifest": "reference/avm-b400d743d006a907a6bbbb6a49b0d0cde5c873c9/current-prepared-8bit/succisa-flower-bud-le896-i420-qp152/manifest.json",
+      "manifest_sha256": "66996f6365c1d08216c676c631fa06506c1fdbcc09199e3934f82b92bb2ce461",
       "case_id": "succisa-flower-bud-le896-i420-qp152",
       "suite_id": "current-prepared-8bit",
       "source_id": "succisa-flower-bud",
@@ -2012,8 +2012,8 @@
       }
     },
     {
-      "manifest": "reference/avm-a2354de79c2827628a7bedf80932dbd5433ae47f/current-prepared-8bit/succisa-flower-bud-le896-i444-qp152/manifest.json",
-      "manifest_sha256": "1ad877ce5049d2d12bc327edada4ed3be8e987ea71d23102e1e047cc33ed876a",
+      "manifest": "reference/avm-b400d743d006a907a6bbbb6a49b0d0cde5c873c9/current-prepared-8bit/succisa-flower-bud-le896-i444-qp152/manifest.json",
+      "manifest_sha256": "c3bff4a44f15355f1e03cbc53efb77877d3647b9947553a42e48e1736e45192b",
       "case_id": "succisa-flower-bud-le896-i444-qp152",
       "suite_id": "current-prepared-8bit",
       "source_id": "succisa-flower-bud",
@@ -2038,8 +2038,8 @@
       }
     },
     {
-      "manifest": "reference/avm-a2354de79c2827628a7bedf80932dbd5433ae47f/current-prepared-8bit/toco-toucan-le1440-i400-qp152/manifest.json",
-      "manifest_sha256": "448c0efbfc815a3681e1c3681e60f1741f5024fb2f960ae82493e80af0a7d91a",
+      "manifest": "reference/avm-b400d743d006a907a6bbbb6a49b0d0cde5c873c9/current-prepared-8bit/toco-toucan-le1440-i400-qp152/manifest.json",
+      "manifest_sha256": "0525385582f29f576b3ed9d57e05bd055ccda99605cd662b62e2b26109e69302",
       "case_id": "toco-toucan-le1440-i400-qp152",
       "suite_id": "current-prepared-8bit",
       "source_id": "toco-toucan",
@@ -2064,8 +2064,8 @@
       }
     },
     {
-      "manifest": "reference/avm-a2354de79c2827628a7bedf80932dbd5433ae47f/current-prepared-8bit/toco-toucan-le1440-i420-qp152/manifest.json",
-      "manifest_sha256": "fc6dd30f2971d7650dd87f90e54e997f934550b63b8efbddb976e4bf1eb04b08",
+      "manifest": "reference/avm-b400d743d006a907a6bbbb6a49b0d0cde5c873c9/current-prepared-8bit/toco-toucan-le1440-i420-qp152/manifest.json",
+      "manifest_sha256": "5cca005df5bd933a7c401c70a5476dfacb97adaccffcabc8fa7d132b36b6bf1c",
       "case_id": "toco-toucan-le1440-i420-qp152",
       "suite_id": "current-prepared-8bit",
       "source_id": "toco-toucan",
@@ -2090,8 +2090,8 @@
       }
     },
     {
-      "manifest": "reference/avm-a2354de79c2827628a7bedf80932dbd5433ae47f/current-prepared-8bit/toco-toucan-le1440-i444-qp152/manifest.json",
-      "manifest_sha256": "8ac52183f2123d18d35bf615047edbc886e68b23bc6a4e9172f0ac3b7f3b20dc",
+      "manifest": "reference/avm-b400d743d006a907a6bbbb6a49b0d0cde5c873c9/current-prepared-8bit/toco-toucan-le1440-i444-qp152/manifest.json",
+      "manifest_sha256": "3bb6d2d5f67494c1730502b81f87846b17b8185fb581e045d030194007431b36",
       "case_id": "toco-toucan-le1440-i444-qp152",
       "suite_id": "current-prepared-8bit",
       "source_id": "toco-toucan",
@@ -2116,8 +2116,8 @@
       }
     },
     {
-      "manifest": "reference/avm-a2354de79c2827628a7bedf80932dbd5433ae47f/current-prepared-8bit/toco-toucan-le896-i400-qp152/manifest.json",
-      "manifest_sha256": "460559ef717e4153b82639d90094c64c12984bcc2cc4d3da80c1bacb96f7c987",
+      "manifest": "reference/avm-b400d743d006a907a6bbbb6a49b0d0cde5c873c9/current-prepared-8bit/toco-toucan-le896-i400-qp152/manifest.json",
+      "manifest_sha256": "8211655e28d4230a9cf778ef9cecc87856f34cca744af5257961a7e61aac27d1",
       "case_id": "toco-toucan-le896-i400-qp152",
       "suite_id": "current-prepared-8bit",
       "source_id": "toco-toucan",
@@ -2142,8 +2142,8 @@
       }
     },
     {
-      "manifest": "reference/avm-a2354de79c2827628a7bedf80932dbd5433ae47f/current-prepared-8bit/toco-toucan-le896-i420-qp152/manifest.json",
-      "manifest_sha256": "3543fd807bd987b0166afda627708d68b7cee1fd7cfb3d84e7193e0d3ae4518f",
+      "manifest": "reference/avm-b400d743d006a907a6bbbb6a49b0d0cde5c873c9/current-prepared-8bit/toco-toucan-le896-i420-qp152/manifest.json",
+      "manifest_sha256": "9d1575366954ae4122f102c4bdeae90afefc0ab4584ed15e31bff67b57a352d0",
       "case_id": "toco-toucan-le896-i420-qp152",
       "suite_id": "current-prepared-8bit",
       "source_id": "toco-toucan",
@@ -2168,8 +2168,8 @@
       }
     },
     {
-      "manifest": "reference/avm-a2354de79c2827628a7bedf80932dbd5433ae47f/current-prepared-8bit/toco-toucan-le896-i444-qp152/manifest.json",
-      "manifest_sha256": "5bad94ac530105eeeb71aa875ff897318d47db22bb12cd012086124550114871",
+      "manifest": "reference/avm-b400d743d006a907a6bbbb6a49b0d0cde5c873c9/current-prepared-8bit/toco-toucan-le896-i444-qp152/manifest.json",
+      "manifest_sha256": "eb5b699e3d8c9c88bf957a8b3348423516672f29e920c67ed5b54a65121a1dcb",
       "case_id": "toco-toucan-le896-i444-qp152",
       "suite_id": "current-prepared-8bit",
       "source_id": "toco-toucan",
